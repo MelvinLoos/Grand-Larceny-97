@@ -1,0 +1,567 @@
+import { Application, Color, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
+import { MAP_SIZE, TILE } from '../config.js';
+import { LANDMARKS, isOnScreen } from '../city.js';
+import { bullets } from '../ecs/world.js';
+import { drawFoliageGround } from '../foliage.js';
+import { GRIME } from '../grime.js';
+import { drawRadar } from '../minimap.js';
+import { HAZARD, INK, ROUTE, WATER } from '../palette.js';
+import {
+    drawCharacter,
+    drawDangerChevrons,
+    drawExportBoard,
+    drawGroundTile,
+    drawLawProps,
+    drawNavigationArrows,
+    drawPayphone,
+    drawPickup
+} from '../render.js';
+import { drawBridgeRails, overlayTiles } from '../render-river.js';
+import {
+    camera,
+    exportBoard,
+    floatingTexts,
+    foliageGrid,
+    mapGrid,
+    mission,
+    payphones,
+    peds,
+    pickups,
+    player,
+    roadblocks,
+    spikeStrips,
+    view
+} from '../state.js';
+import { CHUNKS_X, CHUNK_PX, chunks } from '../world/chunks.js';
+import { colorStr } from '../world/colors.js';
+import { ANGLE_STEP, DT, RING, ring, ringStart } from '../world/decals.js';
+import { PF, particles } from '../world/pools.js';
+import { MiniPool, canvasTexture, drawRegion, makeCanvas } from './bake.js';
+import { CarLayer } from './cars.js';
+import { PAGE_PX, PageCache } from './decalpages.js';
+import { LAYERS, createLayers } from './layers.js';
+import { Scene } from './scene.js';
+
+// Pixi v8 backend, selected with ?renderer=pixi. It draws the same simulation state as the Canvas renderer and reuses
+// its art: ground and decals are baked onto page canvases with the Canvas routines, vehicles/characters/props are
+// sprites or small re-drawn canvases, buildings and canopies are textured quads and sprites in painter's order.
+// Not yet: lighting (PR 13) and the water animation.
+const WORLD_LAYERS = new Set([
+    'water',
+    'ground',
+    'decals',
+    'groundProps',
+    'street',
+    'deck',
+    'projectiles',
+    'particles',
+    'air'
+]);
+const GROUND_TILES = 4; // a ground page is 4 x 4 tiles
+const GROUND_PX = GROUND_TILES * TILE;
+const GROUND_RES = 0.75; // canvas px per world px for ground pages
+const DECAL_RES = 0.5;
+
+let app;
+let layers;
+let world;
+let scene;
+let carLayer;
+let walkers;
+let discTex;
+let ringTex;
+let bulletPool;
+let discPool;
+let squarePool;
+let ringPool;
+let itemMini;
+let bigMini;
+let missionRing;
+let paper;
+const overlay = { law: null, hud: null };
+const textPool = [];
+const pedSprites = [];
+const groundPages = new PageCache(90);
+const decalPages = new PageCache(40);
+const dirtyDecal = new Set();
+const seenWrites = new Uint32Array(chunks.decalCount.length);
+const tintCache = new Map();
+const tintOf = (css) => {
+    let t = tintCache.get(css);
+    if (t === undefined) tintCache.set(css, (t = new Color(css).toNumber()));
+    return t;
+};
+
+export const pixiStats = { build: 0, scene: 0, draw: 0 };
+if (typeof window !== 'undefined') window.__pixiStats = pixiStats;
+
+class Pool {
+    constructor(layer, texture) {
+        this.layer = layer;
+        this.texture = texture;
+        this.items = [];
+        this.n = 0;
+    }
+    begin() {
+        this.n = 0;
+    }
+    next() {
+        if (this.n === this.items.length) {
+            const sp = new Sprite(this.texture);
+            sp.anchor.set(0.5);
+            this.layer.addChild(sp);
+            this.items.push(sp);
+        }
+        const sp = this.items[this.n++];
+        sp.visible = true;
+        return sp;
+    }
+    end() {
+        for (let i = this.n; i < this.items.length; i++) {
+            if (!this.items[i].visible) break;
+            this.items[i].visible = false;
+        }
+    }
+}
+const dot = (pool, x, y, r, tint, alpha = 1) => {
+    const sp = pool.next();
+    sp.position.set(x, y);
+    sp.scale.set(r / 8);
+    sp.tint = tint;
+    sp.alpha = alpha;
+};
+
+export async function initPixi(wrapper, gameCanvas) {
+    app = new Application();
+    await app.init({
+        preference: 'webgl',
+        antialias: false,
+        roundPixels: true,
+        resolution: view.dpr,
+        autoDensity: true,
+        width: view.w,
+        height: view.h,
+        backgroundColor: WATER,
+        autoStart: false, // we render once per game frame ourselves; the ticker would draw the stage a second time
+        sharedTicker: false
+    });
+    app.canvas.style.pointerEvents = 'none';
+    app.canvas.style.position = 'absolute';
+    app.canvas.style.inset = '0';
+    wrapper.insertBefore(app.canvas, gameCanvas);
+    world = new Container({ isRenderGroup: true });
+    app.stage.addChild(world);
+    layers = createLayers(Container, app.stage);
+    for (const name of LAYERS) if (WORLD_LAYERS.has(name)) world.addChild(layers[name]);
+    app.stage.setChildIndex(world, 0);
+
+    const d = new Graphics().circle(8, 8, 8).fill(0xffffff);
+    discTex = app.renderer.generateTexture({ target: d, resolution: 2 });
+    d.destroy();
+    const r = new Graphics().circle(16, 16, 15).stroke({ width: 3, color: 0xffffff });
+    ringTex = app.renderer.generateTexture({ target: r, resolution: 2 });
+    r.destroy();
+
+    walkers = layers.street.addChild(new Container());
+    const shadows = layers.street.addChild(new Container());
+    const carBodies = layers.street.addChild(new Container());
+    const fallback = carBodies.addChild(new Graphics());
+    carLayer = new CarLayer(carBodies, shadows, layers.air, fallback);
+    bulletPool = new Pool(layers.projectiles, discTex);
+    discPool = new Pool(layers.particles, discTex);
+    squarePool = new Pool(layers.particles, Texture.WHITE);
+    ringPool = new Pool(layers.particles, ringTex);
+    itemMini = new MiniPool(layers.groundProps, 112);
+    bigMini = new MiniPool(layers.groundProps, 260);
+    missionRing = layers.groundProps.addChild(new Graphics());
+    scene = new Scene(layers.screen);
+
+    paper = new TilingSprite({ texture: canvasTexture(GRIME.paper), width: view.w, height: view.h });
+    paper.alpha = 0.9;
+    layers.paper.addChild(paper);
+    return app;
+}
+
+// --- GROUND: 4 x 4 tile pages, baked once with the Canvas tile routines ---
+function bakeGround(px, py) {
+    const tx0 = px * GROUND_TILES;
+    const ty0 = py * GROUND_TILES;
+    const x0 = tx0 * TILE;
+    const y0 = ty0 * TILE;
+    const size = (GROUND_PX + 2) * GROUND_RES;
+    const canvas = makeCanvas(size, size);
+    overlayTiles.length = 0;
+    drawRegion(canvas, x0, y0, GROUND_RES, (g) => {
+        const foliage = [];
+        for (let ty = ty0; ty < Math.min(MAP_SIZE, ty0 + GROUND_TILES); ty++)
+            for (let tx = tx0; tx < Math.min(MAP_SIZE, tx0 + GROUND_TILES); tx++) {
+                drawGroundTile(tx, ty, mapGrid[ty][tx], tx * TILE, ty * TILE, 0, 0, null);
+                const fl = foliageGrid.get(ty * MAP_SIZE + tx);
+                if (fl) foliage.push(...fl);
+            }
+        drawFoliageGround(g, foliage);
+    });
+    const sprites = [];
+    const add = (cv, layer) => {
+        const sp = new Sprite(canvasTexture(cv, true));
+        sp.position.set(x0, y0);
+        sp.scale.set(1 / GROUND_RES);
+        layer.addChild(sp);
+        sprites.push(sp);
+    };
+    add(canvas, layers.ground);
+    if (overlayTiles.length) {
+        // bridge guard-rails stand taller than a deck car: their own sprite on the deck layer
+        const rails = makeCanvas(size, size);
+        const tiles = overlayTiles.slice();
+        drawRegion(rails, x0, y0, GROUND_RES, (g) => {
+            for (let i = 0; i < tiles.length; i += 2) drawBridgeRails(g, tiles[i], tiles[i + 1]);
+        });
+        add(rails, layers.deck);
+    }
+    overlayTiles.length = 0;
+    return { destroy: () => sprites.forEach((s) => s.destroy({ texture: true, textureSource: true })) };
+}
+
+function updateGround(minTX, maxTX, minTY, maxTY) {
+    let budget = 8;
+    for (let py = Math.floor(minTY / GROUND_TILES); py <= Math.floor(maxTY / GROUND_TILES); py++)
+        for (let px = Math.floor(minTX / GROUND_TILES); px <= Math.floor(maxTX / GROUND_TILES); px++) {
+            const key = py * 64 + px;
+            if (!groundPages.has(key) && budget-- <= 0) continue; // spread first-sight bakes over a few frames
+            groundPages.touch(key, () => bakeGround(px, py));
+        }
+}
+
+// --- DECALS: 512 px world pages on small canvases, drawn with the same code as the Canvas renderer ---
+const decalKey = (px, py) => py * 4096 + px;
+function bakeDecals(page, px, py) {
+    const ox = px * PAGE_PX;
+    const oy = py * PAGE_PX;
+    drawRegion(page.canvas, ox, oy, DECAL_RES, (g) => {
+        for (let ci = 0; ci < chunks.decalCount.length; ci++) {
+            const cnt = chunks.decalCount[ci];
+            if (!cnt) continue;
+            const cx = (ci % CHUNKS_X) * CHUNK_PX;
+            const cy = Math.floor(ci / CHUNKS_X) * CHUNK_PX;
+            if (
+                cx + CHUNK_PX + 128 < ox ||
+                cx - 128 > ox + PAGE_PX ||
+                cy + CHUNK_PX + 128 < oy ||
+                cy - 128 > oy + PAGE_PX
+            )
+                continue;
+            const start = ringStart(ci);
+            for (let k = 0; k < cnt; k++) {
+                const i = ci * RING + ((start + k) % RING);
+                const type = ring.type[i];
+                if (type === DT.NONE || type === DT.CORPSE_HEAD) continue;
+                const dx = cx + ring.lx[i];
+                const dy = cy + ring.ly[i];
+                if (dx < ox - 40 || dx > ox + PAGE_PX + 40 || dy < oy - 40 || dy > oy + PAGE_PX + 40) continue;
+                const size = ring.size[i];
+                g.save();
+                g.translate(dx, dy);
+                g.rotate(ring.angle[i] * ANGLE_STEP);
+                if (type === DT.CORPSE) {
+                    const j = ci * RING + ((start + k + 1) % RING);
+                    const head = k + 1 < cnt && ring.type[j] === DT.CORPSE_HEAD ? colorStr[ring.color[j]] : '#fed7aa';
+                    GRIME.drawCorpse(g, size, colorStr[ring.color[i]], head);
+                } else if (type === DT.SCRAPE) {
+                    g.fillStyle = 'rgba(226, 218, 196, 0.3)';
+                    g.fillRect(-size, -0.8, size * 2, 1.6);
+                } else if (type === DT.SKID) {
+                    g.fillStyle = 'rgba(20, 19, 15, 0.30)';
+                    g.fillRect(-size, -2.5, size * 2, 5);
+                } else {
+                    g.fillStyle = colorStr[ring.color[i]];
+                    g.beginPath();
+                    g.arc(0, 0, size, 0, Math.PI * 2);
+                    g.fill();
+                }
+                g.restore();
+            }
+        }
+    });
+    page.sprite.texture.source.update();
+}
+
+function updateDecals(minX, maxX, minY, maxY) {
+    for (let ci = 0; ci < seenWrites.length; ci++) {
+        if (seenWrites[ci] === ring.writes[ci]) continue;
+        seenWrites[ci] = ring.writes[ci];
+        const cx = (ci % CHUNKS_X) * CHUNK_PX;
+        const cy = Math.floor(ci / CHUNKS_X) * CHUNK_PX;
+        for (let py = Math.floor((cy - 128) / PAGE_PX); py <= Math.floor((cy + CHUNK_PX + 128) / PAGE_PX); py++)
+            for (let px = Math.floor((cx - 128) / PAGE_PX); px <= Math.floor((cx + CHUNK_PX + 128) / PAGE_PX); px++)
+                dirtyDecal.add(decalKey(Math.max(0, px), Math.max(0, py)));
+    }
+    if (!dirtyDecal.size && decalPages.size === 0 && !anyDecals()) return;
+    let budget = 3;
+    for (let py = Math.floor(Math.max(0, minY) / PAGE_PX); py <= Math.floor(maxY / PAGE_PX); py++)
+        for (let px = Math.floor(Math.max(0, minX) / PAGE_PX); px <= Math.floor(maxX / PAGE_PX); px++) {
+            const key = decalKey(px, py);
+            const fresh = !decalPages.has(key);
+            if ((fresh || dirtyDecal.has(key)) && budget-- <= 0) continue;
+            const page = decalPages.touch(key, () => {
+                const canvas = makeCanvas(PAGE_PX * DECAL_RES, PAGE_PX * DECAL_RES);
+                const sprite = new Sprite(canvasTexture(canvas, true));
+                sprite.position.set(px * PAGE_PX, py * PAGE_PX);
+                sprite.scale.set(1 / DECAL_RES);
+                layers.decals.addChild(sprite);
+                return { canvas, sprite, destroy: () => sprite.destroy({ texture: true, textureSource: true }) };
+            });
+            if (fresh || dirtyDecal.has(key)) {
+                bakeDecals(page, px, py);
+                dirtyDecal.delete(key);
+            }
+        }
+}
+let anyFlag = false;
+function anyDecals() {
+    if (anyFlag) return true;
+    for (let i = 0; i < ring.writes.length; i++) if (ring.writes[i]) return (anyFlag = true);
+    return false;
+}
+
+// --- CHARACTERS: one small baked texture per look and walk frame, rotated into place ---
+const charTex = new PageCache(900);
+const CELL = 48;
+function characterTexture(key, draw) {
+    return charTex.touch(key, () => {
+        const canvas = makeCanvas(CELL, CELL);
+        drawRegion(canvas, -CELL / 2, -CELL / 2, 1, draw);
+        const tex = canvasTexture(canvas, false);
+        return { tex, destroy: () => tex.destroy(true) };
+    }).tex;
+}
+let pedUsed = 0;
+function drawWalker(x, y, angle, key, draw) {
+    let sp = pedSprites[pedUsed];
+    if (!sp) {
+        sp = pedSprites[pedUsed] = new Sprite(Texture.EMPTY);
+        sp.anchor.set(0.5);
+        walkers.addChild(sp);
+    }
+    pedUsed++;
+    sp.visible = true;
+    sp.texture = characterTexture(key, draw);
+    sp.position.set(x, y);
+    sp.rotation = angle;
+}
+const FRAMES = 12;
+const bucket = (cycle) => Math.floor(((((cycle / 6.28318) % 1) + 1) % 1) * FRAMES);
+
+function updateWalkers(halfW, halfH) {
+    pedUsed = 0;
+    for (const p of peds) {
+        if (Math.abs(p.x - camera.x) > halfW || Math.abs(p.y - camera.y) > halfH) continue;
+        const mv = Math.hypot(p.x - (p._px ?? p.x), p.y - (p._py ?? p.y));
+        p._px = p.x;
+        p._py = p.y;
+        p._ph = (p._ph || 0) + mv * 0.075;
+        const moving = mv > 0.05;
+        const skin = p.skin || '#fed7aa';
+        const b = bucket(p._ph);
+        const salt = ((p.x * 7) | 0) & 3;
+        const key = `n|${p.color}|${skin}|${p.hair}|${moving ? b : -1}|${p.hair ? 0 : salt}`;
+        drawWalker(p.x, p.y, p.angle, key, () =>
+            drawCharacter(0, 0, 0, p.color, skin, (b / FRAMES) * 6.28318, false, moving, salt, p.hair)
+        );
+    }
+    if (!player.inCar && player.deadTimer <= 0) {
+        const moving = player.walkCycle !== player._lastWC;
+        player._lastWC = player.walkCycle;
+        const b = bucket(player.walkCycle);
+        const armed = player.weaponIdx > 0;
+        drawWalker(player.x, player.y, player.angle, `p|${moving ? b : -1}|${armed}`, () =>
+            drawCharacter(0, 0, 0, HAZARD, '#f1c9a0', (b / FRAMES) * 6.28318, true, moving)
+        );
+    }
+    for (let i = pedUsed; i < pedSprites.length; i++) {
+        if (!pedSprites[i].visible) break;
+        pedSprites[i].visible = false;
+    }
+}
+
+// --- ITEMS: payphones, export board, pickups, mission ring: small canvases redrawn in place ---
+function updateItems(nowSec, halfW, halfH) {
+    itemMini.begin();
+    bigMini.begin();
+    const near = (o) => Math.abs(o.x - camera.x) < halfW && Math.abs(o.y - camera.y) < halfH;
+    for (const ph of payphones) if (near(ph)) itemMini.draw(ph.x, ph.y, () => drawPayphone(ph, nowSec));
+    for (const pk of pickups) if (near(pk)) itemMini.draw(pk.x, pk.y, () => drawPickup(pk, nowSec), 96);
+    const eb = LANDMARKS.exportBoard;
+    if (eb && exportBoard && near(eb)) bigMini.draw(eb.x, eb.y, () => drawExportBoard());
+    itemMini.end();
+    bigMini.end();
+
+    missionRing.clear();
+    if (mission.active) {
+        const col = mission.kind === 'kill' ? ROUTE : HAZARD;
+        const drop = mission.type === 'steal_deliver' && mission.stage === 2;
+        const r = (drop ? 95 : 34) + Math.sin(nowSec * 6) * 4;
+        missionRing.circle(mission.targetX, mission.targetY, r).fill({ color: col, alpha: 0.16 });
+        missionRing.circle(mission.targetX, mission.targetY, r).stroke({ width: 8, color: INK });
+        missionRing.circle(mission.targetX, mission.targetY, r).stroke({ width: 5, color: col });
+    }
+    // spike strips and roadblock props: a screen-sized canvas, only while there are any in the world
+    if (spikeStrips.length > 0 || roadblocks.length > 0) {
+        const s = 0.75;
+        const w = Math.ceil(halfW * 2 * s);
+        const h = Math.ceil(halfH * 2 * s);
+        if (!overlay.law || overlay.law.canvas.width !== w || overlay.law.canvas.height !== h) {
+            overlay.law?.sprite.destroy({ texture: true, textureSource: true });
+            const canvas = makeCanvas(w, h);
+            const sprite = new Sprite(canvasTexture(canvas, true));
+            layers.groundProps.addChild(sprite);
+            overlay.law = { canvas, sprite };
+        }
+        const o = overlay.law;
+        drawRegion(o.canvas, camera.x - halfW, camera.y - halfH, s, () => drawLawProps(nowSec, halfW, halfH));
+        o.sprite.texture.source.update();
+        o.sprite.position.set(camera.x - halfW, camera.y - halfH);
+        o.sprite.scale.set(1 / s);
+        o.sprite.visible = true;
+    } else if (overlay.law) overlay.law.sprite.visible = false;
+}
+
+// --- HUD OVERLAY: nav arrows and danger chevrons, drawn by the Canvas code onto a view-sized canvas ---
+function updateHud(shakeX, shakeY, nowSec) {
+    const s = Math.min(view.dpr, 1.5);
+    const w = Math.ceil(view.w * s);
+    const h = Math.ceil(view.h * s);
+    if (!overlay.hud || overlay.hud.canvas.width !== w || overlay.hud.canvas.height !== h) {
+        overlay.hud?.sprite.destroy({ texture: true, textureSource: true });
+        const canvas = makeCanvas(w, h);
+        const sprite = new Sprite(canvasTexture(canvas, true));
+        layers.uiWorld.addChild(sprite);
+        overlay.hud = { canvas, sprite };
+    }
+    const o = overlay.hud;
+    drawRegion(o.canvas, 0, 0, s, () => {
+        drawNavigationArrows(shakeX, shakeY);
+        drawDangerChevrons(shakeX, shakeY, nowSec);
+    });
+    o.sprite.texture.source.update();
+    o.sprite.scale.set(1 / s);
+}
+
+// --- FLOATING TEXT ---
+function updateTexts(shakeX, shakeY) {
+    const n = floatingTexts.count;
+    while (textPool.length < n) {
+        const t = new Text({
+            text: '',
+            style: {
+                fontFamily: 'Barlow Condensed',
+                fontWeight: '700',
+                fontSize: 24,
+                fill: '#ffffff',
+                stroke: { color: INK, width: 5 }
+            }
+        });
+        t.anchor.set(0.5);
+        layers.uiWorld.addChild(t);
+        textPool.push(t);
+    }
+    for (let i = 0; i < textPool.length; i++) {
+        const t = textPool[i];
+        if (i >= n) {
+            t.visible = false;
+            continue;
+        }
+        t.visible = true;
+        const txt = floatingTexts.text[i];
+        if (t.text !== txt) t.text = txt;
+        const fill = colorStr[floatingTexts.color[i]];
+        if (t.style.fill !== fill) t.style.fill = fill;
+        t.scale.set(floatingTexts.scale[i] || 1);
+        t.alpha = Math.min(1, Math.max(0, floatingTexts.life[i] / floatingTexts.maxLife[i]) * 3);
+        t.position.set(
+            (floatingTexts.x[i] - camera.x) * camera.zoom + view.w * 0.5 + shakeX,
+            (floatingTexts.y[i] - camera.y) * camera.zoom + view.h * 0.5 + shakeY
+        );
+    }
+}
+
+export function renderPixi() {
+    const t0 = performance.now();
+    const w = view.w;
+    const h = view.h;
+    if (app.screen.width !== w || app.screen.height !== h || app.renderer.resolution !== view.dpr) {
+        app.renderer.resize(w, h, view.dpr);
+        paper.width = w;
+        paper.height = h;
+    }
+    const nowSec = performance.now() * 0.001;
+    const shakeX = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
+    const shakeY = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
+    world.position.set(Math.round(w * 0.5 + shakeX), Math.round(h * 0.5 + shakeY));
+    world.scale.set(camera.zoom);
+    world.pivot.set(camera.x, camera.y);
+
+    const halfW = (w * 0.5) / camera.zoom + TILE * 2;
+    const halfH = (h * 0.5) / camera.zoom + TILE * 2;
+    const minTX = Math.max(0, Math.floor((camera.x - halfW) / TILE));
+    const maxTX = Math.min(MAP_SIZE - 1, Math.floor((camera.x + halfW) / TILE));
+    const minTY = Math.max(0, Math.floor((camera.y - halfH) / TILE));
+    const maxTY = Math.min(MAP_SIZE - 1, Math.floor((camera.y + halfH) / TILE));
+
+    updateGround(minTX, maxTX, minTY, maxTY);
+    updateDecals(camera.x - halfW, camera.x + halfW, camera.y - halfH, camera.y + halfH);
+    updateItems(nowSec, halfW, halfH);
+    updateWalkers(halfW, halfH);
+    carLayer.update(nowSec);
+
+    bulletPool.begin();
+    for (const b of bullets) {
+        if (b.explosive) {
+            dot(bulletPool, b.x, b.y, 6.5, 0x14130f);
+            dot(bulletPool, b.x, b.y, 5.5, 0xd23a2a);
+        } else dot(bulletPool, b.x, b.y, 3, 0x14130f);
+    }
+    bulletPool.end();
+    discPool.begin();
+    squarePool.begin();
+    ringPool.begin();
+    for (let i = 0; i < particles.count; i++) {
+        const frac = particles.life[i] / particles.maxLife[i];
+        const px = particles.x[i];
+        const py = particles.y[i];
+        if (!isOnScreen(px, py, 20)) continue;
+        const size = particles.size[i];
+        const flags = particles.flags[i];
+        const alpha = Math.max(0, frac);
+        const tint = tintOf(colorStr[particles.color[i]]);
+        if (flags & PF.RING) {
+            const sp = ringPool.next();
+            sp.position.set(px, py);
+            sp.scale.set((size + (1 - frac) * particles.grow[i]) / 15);
+            sp.tint = tint;
+            sp.alpha = alpha;
+        } else if (flags & PF.SQUARE) {
+            const sp = squarePool.next();
+            sp.position.set(px, py);
+            sp.width = sp.height = size;
+            sp.tint = tint;
+            sp.alpha = alpha;
+        } else dot(discPool, px, py, size, tint, alpha);
+    }
+    discPool.end();
+    squarePool.end();
+    ringPool.end();
+
+    const t1 = performance.now();
+    scene.update(shakeX, shakeY, minTX, maxTX, minTY, maxTY, nowSec);
+    updateTexts(shakeX, shakeY);
+    updateHud(shakeX, shakeY, nowSec);
+    paper.tilePosition.set(-(camera.x * camera.zoom) % 256, -(camera.y * camera.zoom) % 256);
+    const t2 = performance.now();
+    app.renderer.render(app.stage);
+    const t3 = performance.now();
+    pixiStats.build += (t1 - t0 - pixiStats.build) * 0.1;
+    pixiStats.scene += (t2 - t1 - pixiStats.scene) * 0.1;
+    pixiStats.draw += (t3 - t2 - pixiStats.draw) * 0.1;
+    drawRadar(nowSec);
+}

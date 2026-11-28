@@ -21,7 +21,19 @@ import {
     T_WATER
 } from './config.js';
 import { DISTRICTS, districtAtTile } from './districts.js';
-import { ctx } from './canvas.js';
+import { ctx as screenCtx } from './canvas.js';
+
+// The drawing context. Swappable so other backends can run these Canvas routines onto an offscreen canvas (see render/bake.js)
+let ctx = screenCtx;
+export function withCtx(c, fn) {
+    const prev = ctx;
+    ctx = c;
+    try {
+        return fn();
+    } finally {
+        ctx = prev;
+    }
+}
 import { CHUNKS_X, CHUNKS_Y, CHUNK_PX, chunks } from './world/chunks.js';
 import { colorStr } from './world/colors.js';
 import { ANGLE_STEP, DT, RING, ring as decalRing, ringStart } from './world/decals.js';
@@ -146,6 +158,216 @@ function bayFloorTile() {
     }));
 }
 
+// One ground tile at world (x, y). Bakers pass `out = null`; the live renderer collects building tiles in `out`.
+export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings) {
+    if (t === T_WATER) {
+        ctx.fillStyle = WATER;
+        ctx.fillRect(x, y, TILE + 1, TILE + 1);
+        ctx.drawImage(GRIME.water[(tx + ty) & 1], x, y, TILE + 1, TILE + 1);
+        ctx.strokeStyle = 'rgba(236, 230, 210, 0.30)';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (let k = 0; k < 3; k++) {
+            const wx = x + 16 + ((k * 47 + tx * 31 + ty * 17) % 78) + Math.sin(nowMs * 0.0012 + tx * 1.3 + ty + k) * 6;
+            const wy = y + 30 + k * 42;
+            ctx.moveTo(wx, wy);
+            ctx.lineTo(wx + 26, wy);
+        }
+        ctx.stroke();
+        ctx.lineCap = 'butt';
+        drawWaterDecor(ctx, tx, ty, x, y, nowMs);
+        drawTileBarriers(ctx, tx, ty);
+        const edgeH = ty === 0 || ty === MAP_SIZE - 1,
+            edgeV = tx === 0 || tx === MAP_SIZE - 1;
+        if ((edgeH && tx % 4 === 2 && !edgeV) || (edgeV && ty % 4 === 2 && !edgeH)) {
+            ctx.fillStyle = 'rgba(236, 230, 210, 0.85)';
+            ctx.font = 'italic 900 46px "Archivo", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(
+                edgeH ? String.fromCharCode(65 + (tx - 2) / 4) : String((ty - 2) / 4 + 1),
+                x + TILE * 0.5,
+                y + TILE * 0.5
+            );
+        }
+    } else if (t === T_GRASS) {
+        ctx.fillStyle = PARK;
+        ctx.fillRect(x, y, TILE + 1, TILE + 1);
+        ctx.drawImage(GRIME.grass[(tx * 3 + ty * 5) % 3], x, y, TILE + 1, TILE + 1);
+    } else if (t === T_PAVEMENT || t === T_BLDG) {
+        const gd = DISTRICTS[districtAtTile(tx, ty)].ground;
+        ctx.fillStyle = gd.walk;
+        ctx.fillRect(x, y, TILE + 1, TILE + 1);
+        ctx.drawImage(GRIME.walk[(tx * 7 + ty * 3) & 3], x, y, TILE + 1, TILE + 1);
+        ctx.strokeStyle = 'rgba(20, 19, 15, 0.12)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
+        if (gd.tiled) {
+            // Crisp tiled plaza: 3x3 slabs
+            ctx.strokeStyle = 'rgba(20, 19, 15, 0.14)';
+            ctx.beginPath();
+            for (let k = 1; k < 3; k++) {
+                ctx.moveTo(x + (TILE * k) / 3, y);
+                ctx.lineTo(x + (TILE * k) / 3, y + TILE);
+                ctx.moveTo(x, y + (TILE * k) / 3);
+                ctx.lineTo(x + TILE, y + (TILE * k) / 3);
+            }
+            ctx.stroke();
+        }
+        if (t === T_BLDG) visibleBuildings?.push({ tx, ty, meta: bldgMeta[ty][tx] });
+    } else if (t === T_ALLEY) {
+        ctx.drawImage(brickTile(), x, y, TILE + 1, TILE + 1);
+    } else if (t === T_BAY) {
+        ctx.drawImage(bayFloorTile(), x, y, TILE + 1, TILE + 1);
+        const bay = bayByTile.get(ty * MAP_SIZE + tx);
+        if (bay) {
+            drawHazardThreshold(x, y, bay);
+            visibleBuildings?.push({ tx, ty, meta: bay.meta, bay });
+        }
+    } else if (t === T_RAMP) {
+        drawRampTile(ctx, tx, ty, x, y, nowSec0);
+        drawTileBarriers(ctx, tx, ty);
+    } else if (t === T_ROAD_H && bldgMeta[ty][tx]?.kind === 'bridge') {
+        drawBridgeDeck(ctx, tx, ty, x, y);
+    } else if (t === T_ROAD_H || t === T_ROAD_V || t === T_ROAD_X) {
+        const gd = DISTRICTS[districtAtTile(tx, ty)].ground;
+        const curb = gd.walk;
+        ctx.fillStyle = gd.road;
+        ctx.fillRect(x, y, TILE + 1, TILE + 1);
+        ctx.drawImage(GRIME[gd.concrete ? 'concrete' : 'road'][(tx * 5 + ty * 11) & 3], x, y, TILE + 1, TILE + 1);
+        ctx.fillStyle = '#c9c6b4';
+        if (t === T_ROAD_H) {
+            for (let d = 12; d < TILE; d += 36) ctx.fillRect(x + d, y + TILE * 0.5 - 2, 20, 4);
+            ctx.fillStyle = curb;
+            ctx.fillRect(x, y, TILE + 1, 10);
+            ctx.fillRect(x, y + TILE - 10, TILE + 1, 10);
+            ctx.fillStyle = INK;
+            ctx.fillRect(x, y + 9, TILE + 1, 2.5);
+            ctx.fillRect(x, y + TILE - 11.5, TILE + 1, 2.5);
+            if (tx % 4 === 0 && STREETS_H[(ty - 2) / 4 + 1]) {
+                ctx.fillStyle = 'rgba(236, 230, 210, 0.45)';
+                ctx.font = '700 17px "Barlow Condensed", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(STREETS_H[(ty - 2) / 4 + 1], x + TILE * 0.5, y + 26);
+            }
+        } else if (t === T_ROAD_V) {
+            for (let d = 12; d < TILE; d += 36) ctx.fillRect(x + TILE * 0.5 - 2, y + d, 4, 20);
+            ctx.fillStyle = curb;
+            ctx.fillRect(x, y, 10, TILE + 1);
+            ctx.fillRect(x + TILE - 10, y, 10, TILE + 1);
+            ctx.fillStyle = INK;
+            ctx.fillRect(x + 9, y, 2.5, TILE + 1);
+            ctx.fillRect(x + TILE - 11.5, y, 2.5, TILE + 1);
+            if (ty % 4 === 0 && STREETS_V[(tx - 2) / 4 + 1]) {
+                ctx.save();
+                ctx.translate(x + 26, y + TILE * 0.5);
+                ctx.rotate(-Math.PI / 2);
+                ctx.fillStyle = 'rgba(236, 230, 210, 0.45)';
+                ctx.font = '700 17px "Barlow Condensed", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(STREETS_V[(tx - 2) / 4 + 1], 0, 0);
+                ctx.restore();
+            }
+        } else {
+            // Junction: zebra crossings only where a road arrives, kerb where the side is closed (T / corner)
+            const rN = isRoadCell(tx, ty - 1),
+                rS = isRoadCell(tx, ty + 1),
+                rW = isRoadCell(tx - 1, ty) || isRampCell(tx - 1, ty),
+                rE = isRoadCell(tx + 1, ty) || isRampCell(tx + 1, ty);
+            ctx.fillStyle = 'rgba(236, 230, 210, 0.35)';
+            for (let z = 20; z < TILE - 20; z += 18) {
+                if (rN) ctx.fillRect(x + z, y + 4, 10, 14);
+                if (rS) ctx.fillRect(x + z, y + TILE - 18, 10, 14);
+                if (rW) ctx.fillRect(x + 4, y + z, 14, 10);
+                if (rE) ctx.fillRect(x + TILE - 18, y + z, 14, 10);
+            }
+            if (!rN || !rS || !rW || !rE) {
+                ctx.fillStyle = curb;
+                if (!rN) ctx.fillRect(x, y, TILE + 1, 10);
+                if (!rS) ctx.fillRect(x, y + TILE - 10, TILE + 1, 10);
+                if (!rW) ctx.fillRect(x, y, 10, TILE + 1);
+                if (!rE) ctx.fillRect(x + TILE - 10, y, 10, TILE + 1);
+                ctx.fillStyle = INK;
+                if (!rN) ctx.fillRect(x, y + 9, TILE + 1, 2.5);
+                if (!rS) ctx.fillRect(x, y + TILE - 11.5, TILE + 1, 2.5);
+                if (!rW) ctx.fillRect(x + 9, y, 2.5, TILE + 1);
+                if (!rE) ctx.fillRect(x + TILE - 11.5, y, 2.5, TILE + 1);
+            }
+        }
+    }
+}
+
+// The roof plate of a building drawn at (x0, y0), rw x rh (screen px): colour plate, grime, trim, neon, helipad/AC/pool.
+// `bayFront` (optional) draws a garage front between the trim and the roof detail.
+export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
+    ctx.fillStyle = b.meta.roof;
+    ctx.fillRect(x0 - 1.5, y0 - 1, rw, rh); // colour plate printed slightly off the ink plate
+    ctx.drawImage(GRIME.roof[(b.tx * 7 + b.ty * 13) & 3], x0, y0, rw, rh);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x0, y0, rw, rh);
+
+    if (b.meta.kind === 'container') {
+        ctx.strokeStyle = 'rgba(20, 19, 15, 0.38)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let k = 1; k < 6; k++) {
+            ctx.moveTo(x0 + (rw * k) / 6, y0);
+            ctx.lineTo(x0 + (rw * k) / 6, y0 + rh);
+        }
+        ctx.stroke();
+        return;
+    }
+
+    const pad = Math.max(4, rw * 0.09);
+    ctx.strokeStyle = 'rgba(20, 19, 15, 0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x0 + pad, y0 + pad, rw - pad * 2, rh - pad * 2);
+    if (b.meta.neon) {
+        // Neon roof trim: wide soft halo + hot core
+        ctx.strokeStyle = b.meta.neon;
+        ctx.globalAlpha = 0.3;
+        ctx.lineWidth = 7;
+        ctx.strokeRect(x0 + pad, y0 + pad, rw - pad * 2, rh - pad * 2);
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(x0 + pad, y0 + pad, rw - pad * 2, rh - pad * 2);
+    }
+
+    ctx.globalAlpha = 1;
+    bayFront?.();
+
+    if (b.meta.style === 0) {
+        ctx.strokeStyle = 'rgba(20, 19, 15, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x0 + rw * 0.5, y0 + rh * 0.5, rw * 0.28, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(20, 19, 15, 0.55)';
+        ctx.font = `italic 900 ${Math.max(10, Math.floor(rw * 0.3))}px "Archivo", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('H', x0 + rw * 0.5, y0 + rh * 0.5);
+    } else if (b.meta.style === 1) {
+        ctx.fillStyle = shade(b.meta.roof, 0.72);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(x0 + rw * 0.2, y0 + rh * 0.22, rw * 0.22, rh * 0.22);
+        ctx.strokeRect(x0 + rw * 0.2, y0 + rh * 0.22, rw * 0.22, rh * 0.22);
+        ctx.fillRect(x0 + rw * 0.55, y0 + rh * 0.55, rw * 0.25, rh * 0.22);
+        ctx.strokeRect(x0 + rw * 0.55, y0 + rh * 0.55, rw * 0.25, rh * 0.22);
+    } else if (b.meta.style === 2) {
+        ctx.fillStyle = WATER;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(x0 + rw * 0.25, y0 + rh * 0.25, rw * 0.5, rh * 0.5);
+        ctx.strokeRect(x0 + rw * 0.25, y0 + rh * 0.25, rw * 0.5, rh * 0.5);
+    }
+}
+
 export function render() {
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     ctx.fillStyle = WATER;
@@ -181,151 +403,7 @@ export function render() {
             const x = tx * TILE;
             const y = ty * TILE;
 
-            if (t === T_WATER) {
-                ctx.fillStyle = WATER;
-                ctx.fillRect(x, y, TILE + 1, TILE + 1);
-                ctx.drawImage(GRIME.water[(tx + ty) & 1], x, y, TILE + 1, TILE + 1);
-                ctx.strokeStyle = 'rgba(236, 230, 210, 0.30)';
-                ctx.lineWidth = 3;
-                ctx.lineCap = 'round';
-                ctx.beginPath();
-                for (let k = 0; k < 3; k++) {
-                    const wx =
-                        x + 16 + ((k * 47 + tx * 31 + ty * 17) % 78) + Math.sin(nowMs * 0.0012 + tx * 1.3 + ty + k) * 6;
-                    const wy = y + 30 + k * 42;
-                    ctx.moveTo(wx, wy);
-                    ctx.lineTo(wx + 26, wy);
-                }
-                ctx.stroke();
-                ctx.lineCap = 'butt';
-                drawWaterDecor(ctx, tx, ty, x, y, nowMs);
-                drawTileBarriers(ctx, tx, ty);
-                const edgeH = ty === 0 || ty === MAP_SIZE - 1,
-                    edgeV = tx === 0 || tx === MAP_SIZE - 1;
-                if ((edgeH && tx % 4 === 2 && !edgeV) || (edgeV && ty % 4 === 2 && !edgeH)) {
-                    ctx.fillStyle = 'rgba(236, 230, 210, 0.85)';
-                    ctx.font = 'italic 900 46px "Archivo", sans-serif';
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText(
-                        edgeH ? String.fromCharCode(65 + (tx - 2) / 4) : String((ty - 2) / 4 + 1),
-                        x + TILE * 0.5,
-                        y + TILE * 0.5
-                    );
-                }
-            } else if (t === T_GRASS) {
-                ctx.fillStyle = PARK;
-                ctx.fillRect(x, y, TILE + 1, TILE + 1);
-                ctx.drawImage(GRIME.grass[(tx * 3 + ty * 5) % 3], x, y, TILE + 1, TILE + 1);
-            } else if (t === T_PAVEMENT || t === T_BLDG) {
-                const gd = DISTRICTS[districtAtTile(tx, ty)].ground;
-                ctx.fillStyle = gd.walk;
-                ctx.fillRect(x, y, TILE + 1, TILE + 1);
-                ctx.drawImage(GRIME.walk[(tx * 7 + ty * 3) & 3], x, y, TILE + 1, TILE + 1);
-                ctx.strokeStyle = 'rgba(20, 19, 15, 0.12)';
-                ctx.lineWidth = 1.5;
-                ctx.strokeRect(x + 2, y + 2, TILE - 4, TILE - 4);
-                if (gd.tiled) {
-                    // Crisp tiled plaza: 3x3 slabs
-                    ctx.strokeStyle = 'rgba(20, 19, 15, 0.14)';
-                    ctx.beginPath();
-                    for (let k = 1; k < 3; k++) {
-                        ctx.moveTo(x + (TILE * k) / 3, y);
-                        ctx.lineTo(x + (TILE * k) / 3, y + TILE);
-                        ctx.moveTo(x, y + (TILE * k) / 3);
-                        ctx.lineTo(x + TILE, y + (TILE * k) / 3);
-                    }
-                    ctx.stroke();
-                }
-                if (t === T_BLDG) visibleBuildings.push({ tx, ty, meta: bldgMeta[ty][tx] });
-            } else if (t === T_ALLEY) {
-                ctx.drawImage(brickTile(), x, y, TILE + 1, TILE + 1);
-            } else if (t === T_BAY) {
-                ctx.drawImage(bayFloorTile(), x, y, TILE + 1, TILE + 1);
-                const bay = bayByTile.get(ty * MAP_SIZE + tx);
-                if (bay) {
-                    drawHazardThreshold(x, y, bay);
-                    visibleBuildings.push({ tx, ty, meta: bay.meta, bay });
-                }
-            } else if (t === T_RAMP) {
-                drawRampTile(ctx, tx, ty, x, y, nowSec0);
-                drawTileBarriers(ctx, tx, ty);
-            } else if (t === T_ROAD_H && bldgMeta[ty][tx]?.kind === 'bridge') {
-                drawBridgeDeck(ctx, tx, ty, x, y);
-            } else if (t === T_ROAD_H || t === T_ROAD_V || t === T_ROAD_X) {
-                const gd = DISTRICTS[districtAtTile(tx, ty)].ground;
-                const curb = gd.walk;
-                ctx.fillStyle = gd.road;
-                ctx.fillRect(x, y, TILE + 1, TILE + 1);
-                ctx.drawImage(
-                    GRIME[gd.concrete ? 'concrete' : 'road'][(tx * 5 + ty * 11) & 3],
-                    x,
-                    y,
-                    TILE + 1,
-                    TILE + 1
-                );
-                ctx.fillStyle = '#c9c6b4';
-                if (t === T_ROAD_H) {
-                    for (let d = 12; d < TILE; d += 36) ctx.fillRect(x + d, y + TILE * 0.5 - 2, 20, 4);
-                    ctx.fillStyle = curb;
-                    ctx.fillRect(x, y, TILE + 1, 10);
-                    ctx.fillRect(x, y + TILE - 10, TILE + 1, 10);
-                    ctx.fillStyle = INK;
-                    ctx.fillRect(x, y + 9, TILE + 1, 2.5);
-                    ctx.fillRect(x, y + TILE - 11.5, TILE + 1, 2.5);
-                    if (tx % 4 === 0 && STREETS_H[(ty - 2) / 4 + 1]) {
-                        ctx.fillStyle = 'rgba(236, 230, 210, 0.45)';
-                        ctx.font = '700 17px "Barlow Condensed", sans-serif';
-                        ctx.textAlign = 'center';
-                        ctx.textBaseline = 'middle';
-                        ctx.fillText(STREETS_H[(ty - 2) / 4 + 1], x + TILE * 0.5, y + 26);
-                    }
-                } else if (t === T_ROAD_V) {
-                    for (let d = 12; d < TILE; d += 36) ctx.fillRect(x + TILE * 0.5 - 2, y + d, 4, 20);
-                    ctx.fillStyle = curb;
-                    ctx.fillRect(x, y, 10, TILE + 1);
-                    ctx.fillRect(x + TILE - 10, y, 10, TILE + 1);
-                    ctx.fillStyle = INK;
-                    ctx.fillRect(x + 9, y, 2.5, TILE + 1);
-                    ctx.fillRect(x + TILE - 11.5, y, 2.5, TILE + 1);
-                    if (ty % 4 === 0 && STREETS_V[(tx - 2) / 4 + 1]) {
-                        ctx.save();
-                        ctx.translate(x + 26, y + TILE * 0.5);
-                        ctx.rotate(-Math.PI / 2);
-                        ctx.fillStyle = 'rgba(236, 230, 210, 0.45)';
-                        ctx.font = '700 17px "Barlow Condensed", sans-serif';
-                        ctx.textAlign = 'center';
-                        ctx.textBaseline = 'middle';
-                        ctx.fillText(STREETS_V[(tx - 2) / 4 + 1], 0, 0);
-                        ctx.restore();
-                    }
-                } else {
-                    // Junction: zebra crossings only where a road arrives, kerb where the side is closed (T / corner)
-                    const rN = isRoadCell(tx, ty - 1),
-                        rS = isRoadCell(tx, ty + 1),
-                        rW = isRoadCell(tx - 1, ty) || isRampCell(tx - 1, ty),
-                        rE = isRoadCell(tx + 1, ty) || isRampCell(tx + 1, ty);
-                    ctx.fillStyle = 'rgba(236, 230, 210, 0.35)';
-                    for (let z = 20; z < TILE - 20; z += 18) {
-                        if (rN) ctx.fillRect(x + z, y + 4, 10, 14);
-                        if (rS) ctx.fillRect(x + z, y + TILE - 18, 10, 14);
-                        if (rW) ctx.fillRect(x + 4, y + z, 14, 10);
-                        if (rE) ctx.fillRect(x + TILE - 18, y + z, 14, 10);
-                    }
-                    if (!rN || !rS || !rW || !rE) {
-                        ctx.fillStyle = curb;
-                        if (!rN) ctx.fillRect(x, y, TILE + 1, 10);
-                        if (!rS) ctx.fillRect(x, y + TILE - 10, TILE + 1, 10);
-                        if (!rW) ctx.fillRect(x, y, 10, TILE + 1);
-                        if (!rE) ctx.fillRect(x + TILE - 10, y, 10, TILE + 1);
-                        ctx.fillStyle = INK;
-                        if (!rN) ctx.fillRect(x, y + 9, TILE + 1, 2.5);
-                        if (!rS) ctx.fillRect(x, y + TILE - 11.5, TILE + 1, 2.5);
-                        if (!rW) ctx.fillRect(x + 9, y, 2.5, TILE + 1);
-                        if (!rE) ctx.fillRect(x + TILE - 11.5, y, 2.5, TILE + 1);
-                    }
-                }
-            }
+            drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings);
         }
     }
 
@@ -581,69 +659,7 @@ export function render() {
 
         const rw = r10.x - r00.x;
         const rh = r01.y - r00.y;
-        ctx.fillStyle = b.meta.roof;
-        ctx.fillRect(r00.x - 1.5, r00.y - 1, rw, rh); // colour plate printed slightly off the ink plate
-        ctx.drawImage(GRIME.roof[(b.tx * 7 + b.ty * 13) & 3], r00.x, r00.y, rw, rh);
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2;
-        ctx.strokeRect(r00.x, r00.y, rw, rh);
-
-        if (b.meta.kind === 'container') {
-            ctx.strokeStyle = 'rgba(20, 19, 15, 0.38)';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            for (let k = 1; k < 6; k++) {
-                ctx.moveTo(r00.x + (rw * k) / 6, r00.y);
-                ctx.lineTo(r00.x + (rw * k) / 6, r00.y + rh);
-            }
-            ctx.stroke();
-            continue;
-        }
-
-        const pad = Math.max(4, rw * 0.09);
-        ctx.strokeStyle = 'rgba(20, 19, 15, 0.28)';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(r00.x + pad, r00.y + pad, rw - pad * 2, rh - pad * 2);
-        if (b.meta.neon) {
-            // Neon roof trim: wide soft halo + hot core
-            ctx.strokeStyle = b.meta.neon;
-            ctx.globalAlpha = 0.3;
-            ctx.lineWidth = 7;
-            ctx.strokeRect(r00.x + pad, r00.y + pad, rw - pad * 2, rh - pad * 2);
-            ctx.globalAlpha = 1;
-            ctx.lineWidth = 2.5;
-            ctx.strokeRect(r00.x + pad, r00.y + pad, rw - pad * 2, rh - pad * 2);
-        }
-
-        ctx.globalAlpha = 1;
-        if (b.bay) drawBayFront(b, s00, s10, s11, s01, vpSx, vpSy, h);
-
-        if (b.meta.style === 0) {
-            ctx.strokeStyle = 'rgba(20, 19, 15, 0.55)';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(r00.x + rw * 0.5, r00.y + rh * 0.5, rw * 0.28, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.fillStyle = 'rgba(20, 19, 15, 0.55)';
-            ctx.font = `italic 900 ${Math.max(10, Math.floor(rw * 0.3))}px "Archivo", sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('H', r00.x + rw * 0.5, r00.y + rh * 0.5);
-        } else if (b.meta.style === 1) {
-            ctx.fillStyle = shade(b.meta.roof, 0.72);
-            ctx.strokeStyle = INK;
-            ctx.lineWidth = 1.5;
-            ctx.fillRect(r00.x + rw * 0.2, r00.y + rh * 0.22, rw * 0.22, rh * 0.22);
-            ctx.strokeRect(r00.x + rw * 0.2, r00.y + rh * 0.22, rw * 0.22, rh * 0.22);
-            ctx.fillRect(r00.x + rw * 0.55, r00.y + rh * 0.55, rw * 0.25, rh * 0.22);
-            ctx.strokeRect(r00.x + rw * 0.55, r00.y + rh * 0.55, rw * 0.25, rh * 0.22);
-        } else if (b.meta.style === 2) {
-            ctx.fillStyle = WATER;
-            ctx.strokeStyle = INK;
-            ctx.lineWidth = 1.5;
-            ctx.fillRect(r00.x + rw * 0.25, r00.y + rh * 0.25, rw * 0.5, rh * 0.5);
-            ctx.strokeRect(r00.x + rw * 0.25, r00.y + rh * 0.25, rw * 0.5, rh * 0.5);
-        }
+        drawRoofTop(b, r00.x, r00.y, rw, rh, b.bay ? () => drawBayFront(b, s00, s10, s11, s01, vpSx, vpSy, h) : null);
     }
 
     // Paper grain printed over the whole map (screen-space, fixed to the sheet not the camera)
@@ -677,7 +693,7 @@ export function render() {
 
 // Fixed sidewalk booth: grounded, never bobs. Ringing/available phones are cyan with sound waves;
 // while a job is running (or you're in a car) the booth goes quiet and grey.
-function drawPayphone(ph, nowSec) {
+export function drawPayphone(ph, nowSec) {
     const live = !mission.active;
     const ringPhase = ph.ringPhase % PHONE_RING_PERIOD;
     const ringing = live && ringPhase < PHONE_RING_ON + 0.35; // arcs linger a beat past the last bell
@@ -766,7 +782,7 @@ function drawPayphone(ph, nowSec) {
 }
 
 // Floating arcade pickup: color-coded pulsing ground ring, hover bob and an occasional glint
-function drawPickup(pk, nowSec) {
+export function drawPickup(pk, nowSec) {
     const seed = pk.seed || 0;
     if (pk.timer > 0) {
         // collected: only a faint dashed mark shows the spot will come back
@@ -849,7 +865,7 @@ const BOARD_ROWS = [
     ['cabbie', 'CABBIE'],
     ['bumbler', 'BUMBLER']
 ];
-function drawExportBoard() {
+export function drawExportBoard() {
     const { x, y } = LANDMARKS.exportBoard;
     if (Math.abs(x - camera.x) > view.w / camera.zoom || Math.abs(y - camera.y) > view.h / camera.zoom) return;
     ctx.save();
@@ -891,7 +907,7 @@ const lerpPt = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * 
 const leanPt = (p, vpSx, vpSy, h) => ({ x: p.x + (p.x - vpSx) * h, y: p.y + (p.y - vpSy) * h });
 
 // Roller shutter (slides up as it opens), door housing and the neon shop sign, always at full alpha
-function drawBayFront(b, s00, s10, s11, s01, vpSx, vpSy, h) {
+export function drawBayFront(b, s00, s10, s11, s01, vpSx, vpSy, h) {
     const bay = b.bay;
     const info = BAY_INFO[bay.type];
     // entrance edge corners in screen space (dir 0 E, 1 S, 2 W, 3 N)
@@ -1163,7 +1179,7 @@ function drawBeams(c, l, w) {
 }
 
 // Car bomb: satchel on the roof; once armed it blinks red/orange, faster as the fuse runs down
-function drawCarBomb(c, nowSec, l) {
+export function drawCarBomb(c, nowSec, l) {
     if (!c.hasBomb || c.hp <= 0) return;
     const x = -l * 0.1;
     ctx.fillStyle = INK;
@@ -1223,7 +1239,7 @@ function drawCarTop(c, nowSec, l, w) {
 }
 
 // Spike strips (glittering steel) and wooden police sawhorses laid out by roadblocks
-function drawLawProps(nowSec, halfW, halfH) {
+export function drawLawProps(nowSec, halfW, halfH) {
     for (const s of spikeStrips) {
         if (Math.abs(s.x - camera.x) > halfW + 60 || Math.abs(s.y - camera.y) > halfH + 60) continue;
         ctx.save();
@@ -1546,7 +1562,7 @@ export function drawNavigationArrows(shakeX, shakeY) {
 }
 
 // On foot, a fast car that will run you down and is still off screen gets a red edge chevron pointing at it
-function drawDangerChevrons(shakeX, shakeY, nowSec) {
+export function drawDangerChevrons(shakeX, shakeY, nowSec) {
     if (player.inCar || player.deadTimer > 0) return;
     const threats = [];
     for (const c of cars) {
