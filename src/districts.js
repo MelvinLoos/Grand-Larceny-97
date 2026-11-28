@@ -1,5 +1,6 @@
 import { DISTRICT_SPLIT, TILE } from './config.js';
 import { PAPER, shade } from './palette.js';
+import { simRand } from './sim/rng.js';
 
 // --- THE FOUR DISTRICTS ---
 // idx: 0 = Downtown (NW), 1 = Parkside (NE), 2 = Midtown (SW), 3 = Harbor (SE)
@@ -99,7 +100,7 @@ export function getDistrictAt(wx, wy) {
 }
 
 // Weighted pick from a { key: weight } table
-export function pickWeighted(table, rand = Math.random) {
+export function pickWeighted(table, rand = simRand) {
     let total = 0;
     for (const k in table) total += table[k];
     let r = rand() * total;

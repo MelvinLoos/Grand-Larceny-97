@@ -1,12 +1,13 @@
 import { driveAICarToward, flowTarget } from './ai.js';
-import { audio } from './audio.js';
+import { audio } from './sim/audio.js';
 import { angleToRoadDir, buildFlowField, hasDriveLine, isSolidAt, normalizeAngle, pickRoadSpawnNear } from './city.js';
 import { MAP_SIZE } from './config.js';
 import { addCar, createCar, spawnLawPed } from './entities.js';
 import { PUNK_HAIR, SHIRT_COLORS, pedLook } from './palette.js';
 import { camera, cars, decals, emergency, particles, peds, player } from './state.js';
+import { simRand } from './sim/rng.js';
 
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const pick = (a) => a[Math.floor(simRand() * a.length)];
 const newField = () => Array.from({ length: MAP_SIZE }, () => new Float32Array(MAP_SIZE));
 const AMBULANCE_SPEED = 260 * 1.15; // reckless: 1.15x traffic pace
 const FIRETRUCK_SPEED = 260 * 1.1;
@@ -15,11 +16,11 @@ const SPRAY_RANGE = 260;
 function puff(x, y, color, n = 1, rise = 40) {
     for (let i = 0; i < n; i++) {
         particles.push({
-            x: x + (Math.random() - 0.5) * 8,
-            y: y + (Math.random() - 0.5) * 8,
-            vx: (Math.random() - 0.5) * 24,
-            vy: -rise * (0.4 + Math.random() * 0.8),
-            size: 2 + ((Math.random() * 3) | 0),
+            x: x + (simRand() - 0.5) * 8,
+            y: y + (simRand() - 0.5) * 8,
+            vx: (simRand() - 0.5) * 24,
+            vy: -rise * (0.4 + simRand() * 0.8),
+            size: 2 + ((simRand() * 3) | 0),
             square: true,
             color,
             life: 0.5,
@@ -108,8 +109,8 @@ function updateWrecks(dt) {
         if (w.hp > 0 || w.burnT <= 0 || w.sunk) continue;
         w.burnT -= dt;
         if (Math.abs(w.x - camera.x) > 900 || Math.abs(w.y - camera.y) > 700) continue;
-        if (Math.random() < 0.6) puff(w.x, w.y, Math.random() < 0.5 ? '#ff8a2a' : '#ffd400', 1, 50);
-        if (Math.random() < 0.3) puff(w.x, w.y - 6, '#52525b', 1, 30);
+        if (simRand() < 0.6) puff(w.x, w.y, simRand() < 0.5 ? '#ff8a2a' : '#ffd400', 1, 50);
+        if (simRand() < 0.3) puff(w.x, w.y - 6, '#52525b', 1, 30);
     }
 }
 
@@ -250,11 +251,11 @@ export function updateMedic(p, dt) {
             peds.push({
                 x: t.x,
                 y: t.y,
-                angle: Math.random() * Math.PI * 2,
+                angle: simRand() * Math.PI * 2,
                 speed: 46,
                 color: pick(SHIRT_COLORS),
                 role: 'civilian',
-                ...pedLook('civilian', Math.random() < 0.1 ? PUNK_HAIR : null),
+                ...pedLook('civilian', simRand() < 0.1 ? PUNK_HAIR : null),
                 hp: 25,
                 panicTimer: 2,
                 shootTimer: 0.6
@@ -280,14 +281,14 @@ export function sprayWater(c, dt) {
     const ty = c.y + sa * 16;
     audio.hoseAt(tx, ty);
     for (let i = 0; i < 4; i++) {
-        const sp = 360 + Math.random() * 120;
-        const jit = a + (Math.random() - 0.5) * 0.12;
+        const sp = 360 + simRand() * 120;
+        const jit = a + (simRand() - 0.5) * 0.12;
         particles.push({
             x: tx,
             y: ty,
             vx: Math.cos(jit) * sp + c.vx * 0.3,
             vy: Math.sin(jit) * sp + c.vy * 0.3,
-            size: 2 + ((Math.random() * 2) | 0),
+            size: 2 + ((simRand() * 2) | 0),
             square: true,
             color: pick(['#ffffff', '#bfeaff', '#7dd3fc', '#e0f7ff']),
             life: 0.6,

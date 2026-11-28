@@ -11,7 +11,9 @@
         "preview": "vite preview",
         "lint": "eslint .",
         "format": "prettier --write .",
-        "format:check": "prettier --check ."
+        "format:check": "prettier --check .",
+        "test": "vitest",
+        "test:run": "vitest run"
     },
     "engines": {
         "node": ">=20"
@@ -22,6 +24,7 @@
         "globals": "^17.14.0",
         "prettier": "^3.10.1",
         "vite": "^8.3.8",
-        "vite-plugin-pwa": "^2.0.0"
+        "vite-plugin-pwa": "^2.0.0",
+        "vitest": "^5.1.2"
     }
 }

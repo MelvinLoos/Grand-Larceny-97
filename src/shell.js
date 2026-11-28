@@ -1,0 +1,34 @@
+import { audio } from './audio.js';
+import { buzz } from './haptics.js';
+import { hideRadio, onDistrict, onHpLoss, showBigBanner, showBreath, showPager, showRadio, updateHUD } from './hud.js';
+import { drain } from './sim/events.js';
+
+// The shell end of the sim event bus: replays queued sim events into the existing audio / HUD / DOM handlers.
+function handle(name, a) {
+    switch (name) {
+        case 'pager':
+            return showPager(a[0]);
+        case 'banner':
+            return showBigBanner(a[0], a[1], a[2], a[3]);
+        case 'radioShow':
+            return showRadio(a[0]);
+        case 'radioHide':
+            return hideRadio();
+        case 'hudDirty':
+            return updateHUD();
+        case 'buzz':
+            return buzz(a[0]);
+        case 'breath':
+            return showBreath(a[0] < 0 ? null : a[0]);
+        case 'wantedCooling':
+            return document.getElementById('hud-wanted')?.classList.toggle('cooling', a[0]);
+        case 'hpLoss':
+            return onHpLoss(a[0]);
+        case 'district':
+            return onDistrict(a[0]);
+        default:
+            return audio[name](...a); // every remaining op is an audio.* one-shot of the same name
+    }
+}
+
+export const drainToShell = () => drain(handle);

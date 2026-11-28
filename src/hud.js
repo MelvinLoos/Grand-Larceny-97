@@ -1,35 +1,7 @@
 import { audio } from './audio.js';
 import { STATIONS, WEAPONS, flatCount } from './config.js';
-import { DISTRICTS, getDistrictAt } from './districts.js';
-import { HAZARD } from './palette.js';
-import { floatingTexts, game, mission, player } from './state.js';
-
-export function addScore(pts, x, y, customLabel = null) {
-    const total = Math.round(pts * player.multiplier);
-    player.score += total;
-    if (x !== undefined && y !== undefined) {
-        spawnFloatingText(
-            customLabel ? `${customLabel} +$${total.toLocaleString('en-US')}` : `+$${total.toLocaleString('en-US')}`,
-            x,
-            y,
-            HAZARD
-        );
-    }
-    updateHUD();
-}
-
-export function spawnFloatingText(text, x, y, color = '#ffd400', scale = 1) {
-    floatingTexts.push({
-        text,
-        x,
-        y,
-        vy: -42,
-        life: 1.35,
-        maxLife: 1.35,
-        color,
-        scale
-    });
-}
+import { DISTRICTS } from './districts.js';
+import { game, mission, player } from './state.js';
 
 export function showPager(msg) {
     const box = document.getElementById('pager-box');
@@ -81,13 +53,8 @@ export function hideRadio() {
     document.getElementById('hud').classList.remove('radio-on');
 }
 
-// 1997-style "you are now in" banner: slides in bottom-right for 2.5s, at most one per 3s
-export function updateDistrictName(dt) {
-    game.districtCooldown = Math.max(0, game.districtCooldown - dt);
-    const idx = getDistrictAt(player.x, player.y);
-    if (idx === player.currentDistrict || game.districtCooldown > 0) return;
-    player.currentDistrict = idx;
-    game.districtCooldown = 3;
+// Shell side of feedback.updateDistrictName: slides the banner in bottom-right for 2.5s
+export function onDistrict(idx) {
     const el = document.getElementById('district-label');
     el.textContent = DISTRICTS[idx].name;
     el.classList.add('show');
@@ -106,19 +73,23 @@ function retrigger(el, cls) {
     el.classList.add(cls);
 }
 
-// Single detector for every HP source (bullets, cars, blasts, drowning): flash the screen edge,
-// bump the health meter and pop the number. Small trickles accumulate until they reach 2.
-export function trackHpLoss() {
-    const lost = player.hpSeen - player.hp;
-    if (lost < 0) player.hpSeen = player.hp; // healed or respawned
-    if (lost < 2) return;
-    player.hpSeen = player.hp;
+// Shell side of feedback.trackHpLoss: flash the screen edge, bump the health meter and play the hurt sound
+export function onHpLoss(lost) {
     const flash = document.getElementById('damage-flash');
     flash.style.setProperty('--a', Math.min(0.55, Math.max(0.18, lost / 40)).toFixed(2));
     retrigger(flash, 'hit');
     retrigger(document.getElementById('hud-health-bar').closest('.meter-row'), 'hit');
-    spawnFloatingText('-' + Math.round(lost), player.x, player.y - 34, '#ff3b30', 0.9);
     if (player.hp > 0) audio.playerHurt(lost);
+}
+
+// frac 0..1 fills the swim / sinking breath bar; null hides it
+let breathEl = null;
+export function showBreath(frac) {
+    breathEl ||= document.getElementById('hud-breath');
+    if (!breathEl) return;
+    const row = breathEl.closest('.breath-row');
+    row.hidden = frac === null;
+    if (frac !== null) breathEl.style.width = `${Math.max(0, frac) * 100}%`;
 }
 
 export function updateHUD() {

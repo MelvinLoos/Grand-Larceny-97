@@ -21,6 +21,7 @@ import {
     T_WATER
 } from './config.js';
 import { DISTRICTS, districtAtTile } from './districts.js';
+import { ctx } from './canvas.js';
 import { drawCanopy, drawFoliageGround } from './foliage.js';
 import { GRIME } from './grime.js';
 import { drawRadar } from './minimap.js';
@@ -44,7 +45,6 @@ import {
     bullets,
     camera,
     cars,
-    ctx,
     decals,
     exportBoard,
     floatingTexts,

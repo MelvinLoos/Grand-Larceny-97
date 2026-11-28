@@ -1,9 +1,10 @@
-import { audio } from './audio.js';
+import { audio } from './sim/audio.js';
 import { hasLineOfSight, pickRoadSpawnNear, tileAtWorld } from './city.js';
 import { T_ROAD_H, T_ROAD_V, T_ROAD_X, T_PAVEMENT, WANTED_TIERS, isLaw } from './config.js';
 import { addCar, createCar } from './entities.js';
-import { showPager, updateHUD } from './hud.js';
+import { setWantedCooling, showPager, updateHUD } from './feedback.js';
 import { cars, heat, mission, peds, player, roadblocks } from './state.js';
+import { simRand } from './sim/rng.js';
 
 // --- CRIME TABLE ---
 // minor: only counts if a cop can see it (or a civilian rings 911, p911 chance, never in back-alleys)
@@ -62,7 +63,7 @@ export function addCrime(cat, opts = {}) {
 
     const x = opts.x ?? player.x;
     const y = opts.y ?? player.y;
-    if (def.minor && !lawNear(x, y, WITNESS_RANGE) && !(onAvenue(x, y) && Math.random() < def.p911)) return;
+    if (def.minor && !lawNear(x, y, WITNESS_RANGE) && !(onAvenue(x, y) && simRand() < def.p911)) return;
 
     const curve = missionCurve();
     let amount = cat === 'scripted' ? opts.amount : def.amt * curve.mult;
@@ -109,7 +110,7 @@ export function clearHeat() {
     }
     for (const rb of roadblocks) rb.expire = true;
     for (const p of peds) delete p.cover;
-    document.getElementById('hud-wanted')?.classList.remove('cooling');
+    setWantedCooling(false);
     updateHUD();
 }
 
@@ -241,7 +242,7 @@ export function updateHeat(dt) {
     const show = cooling && !small;
     if (show !== heat.cooling) {
         heat.cooling = show;
-        document.getElementById('hud-wanted')?.classList.toggle('cooling', show);
+        setWantedCooling(show);
     }
 
     updatePursuit(dt, Math.floor(player.wanted));

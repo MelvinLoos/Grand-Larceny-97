@@ -1,10 +1,11 @@
 import treeUrl from './assets/sprites/tree.png?url';
-import { audio } from './audio.js';
+import { audio } from './sim/audio.js';
 import { LANDMARKS, isRoadCell } from './city.js';
 import { MAP_SIZE, TILE, T_GRASS, T_PAVEMENT } from './config.js';
 import { DISTRICTS, districtAtTile } from './districts.js';
-import { buzz } from './haptics.js';
+import { buzz } from './feedback.js';
 import { camera, cars, foliage, foliageGrid, mapGrid, particles, payphones, pickups, player, view } from './state.js';
+import { simRand } from './sim/rng.js';
 
 // --- FOLIAGE: one palette-indexed canopy mask, baked once at startup into recoloured,
 // rotated canvases (trees, compound groves, bushes). No pixel reads/writes after bakeFoliage(). ---
@@ -40,6 +41,7 @@ const COMPLEMENT = {
 const OUTLINE = [20, 24, 20]; // #141814
 const CANOPY = {}; // palette -> 8 orientations of { img, shadow }
 const GROVES = []; // { img, shadow, pal }
+const NO_ART = { img: null, shadow: null, pal: ['#6ABE30', '#37946E', '#193C3E'] };
 
 export function cv(w, h) {
     const c = document.createElement('canvas');
@@ -291,11 +293,12 @@ function forEachNear(x, y, fn) {
 function makeProp(type, x, y, r, palKey) {
     const seed = r() * 100;
     if (type === 'grove') {
-        const gv = GROVES[Math.floor(r() * GROVES.length)],
+        const gv = GROVES[Math.floor(r() * GROVES.length)] ?? NO_ART, // NO_ART: headless (art not baked), same rng draws
             size = GN * PX * (0.95 + r() * 0.1);
         return mk(type, x, y, gv.img, gv.shadow, size, 8, 0.26, seed, gv.pal);
     }
-    const v = CANOPY[palKey][Math.floor(r() * 8)];
+    const vi = Math.floor(r() * 8);
+    const v = CANOPY[palKey]?.[vi] ?? NO_ART;
     if (type === 'bush')
         return mk(type, x, y, v.img, v.shadow, N * PX * (0.4 + r() * 0.15), 0, 0.015, seed, PALETTES[palKey]);
     return mk(type, x, y, v.img, v.shadow, N * PX * (0.85 + r() * 0.35), 5, 0.19 + r() * 0.04, seed, PALETTES[palKey]);
@@ -501,22 +504,22 @@ export function updateFoliage(dt) {
 export function spawnLeafBurst(f, n) {
     const spread = f.canopyR * 0.6;
     for (let i = 0; i < n; i++) {
-        const a = Math.random() * Math.PI * 2,
-            sp = 60 + Math.random() * 100,
-            d = Math.random() * spread,
-            life = 0.8 + Math.random() * 0.6;
+        const a = simRand() * Math.PI * 2,
+            sp = 60 + simRand() * 100,
+            d = simRand() * spread,
+            life = 0.8 + simRand() * 0.6;
         particles.push({
             x: f.x + Math.cos(a) * d,
             y: f.y + Math.sin(a) * d,
             vx: Math.cos(a) * sp,
             vy: Math.sin(a) * sp,
-            size: (Math.random() < 0.5 ? 2 : 3) * PX,
-            color: f.pal[Math.random() < 0.5 ? 0 : 1],
+            size: (simRand() < 0.5 ? 2 : 3) * PX,
+            color: f.pal[simRand() < 0.5 ? 0 : 1],
             life,
             maxLife: life,
             square: true,
             drag: 3,
-            phase: Math.random() * Math.PI * 2,
+            phase: simRand() * Math.PI * 2,
             amp: 18
         });
     }
@@ -570,7 +573,7 @@ export function collideCarFoliage(c, dt) {
             if (f.hitCd <= 0) {
                 f.shakeTimer = 1;
                 f.hitCd = 0.6;
-                spawnLeafBurst(f, 8 + Math.floor(Math.random() * 7));
+                spawnLeafBurst(f, 8 + Math.floor(simRand() * 7));
                 rustle(f.x, f.y);
             }
         }

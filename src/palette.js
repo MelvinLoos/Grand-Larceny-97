@@ -1,3 +1,4 @@
+import { simRand } from './sim/rng.js';
 // --- PRINT PALETTE (the foldout street map) ---
 export const INK = '#14130f';
 export const PAPER = '#ece6d2';
@@ -63,7 +64,7 @@ export const SHIRT_COLORS = [
     '#2dd4bf',
     '#a3e635'
 ];
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const pick = (a) => a[Math.floor(simRand() * a.length)];
 export const PUNK_HAIR = ['#c13a8a', '#22e5ff', '#a3e635', '#14130f', '#ff2bd6'];
 // Shirt colours of the new on-foot roles
 export const ROLE_COLORS = { swat: '#161d2e', fed: '#23262b', medic: '#f4f1ea', cop: '#1d4ed8' };

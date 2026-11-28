@@ -4,7 +4,9 @@ import { CIVIL_STATIONS, FOOT_ZOOM, MIN_SPAN_FOOT, WEAPONS } from './config.js';
 import { populateWorld } from './entities.js';
 import { hideRadio, showBigBanner, showPager, showRadio, updateHUD } from './hud.js';
 import { HAZARD } from './palette.js';
-import { canvas, game, keys, mission, mouse, player, view } from './state.js';
+import { canvas } from './canvas.js';
+import { simClock } from './sim/clock.js';
+import { game, keys, mission, mouse, player, view } from './state.js';
 import { closeCityMap, openCityMap } from './minimap.js';
 import { clearStick, setupTouch } from './touch.js';
 
@@ -232,7 +234,7 @@ export function setupEvents() {
         const rect = canvas.getBoundingClientRect();
         mouse.x = e.clientX - rect.left;
         mouse.y = e.clientY - rect.top;
-        mouse.movedAt = performance.now();
+        mouse.movedAt = simClock.now;
     });
 
     canvas.addEventListener('mousedown', (e) => {
@@ -242,7 +244,7 @@ export function setupEvents() {
             mouse.x = e.clientX - rect.left;
             mouse.y = e.clientY - rect.top;
             mouse.down = true;
-            mouse.movedAt = performance.now();
+            mouse.movedAt = simClock.now;
         }
     });
 

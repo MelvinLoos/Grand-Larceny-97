@@ -1,14 +1,15 @@
-import { audio } from './audio.js';
+import { audio } from './sim/audio.js';
 import { DIR_VECS, applyWallFeelers, isOnScreen, isSolidAt, policeFlowDist, tileAtWorld } from './city.js';
 import { fireWeapon, triggerWastedOrBusted } from './combat.js';
 import { CAR_H, MAP_SIZE, TILE, T_ROAD_H, T_ROAD_V, WANTED_TIERS } from './config.js';
 import { addCar, addDecal, createCar, spawnLawPed } from './entities.js';
 import { steerAroundTrunks, trunkBlocks } from './foliage.js';
-import { buzz } from './haptics.js';
+import { buzz } from './feedback.js';
 import { addCrime } from './heat.js';
-import { showPager, spawnFloatingText, updateHUD } from './hud.js';
+import { showPager, spawnFloatingText, updateHUD } from './feedback.js';
 import { surfaceAt } from './river.js';
 import { camera, cars, heat, particles, peds, player, roadblocks, spikeStrips } from './state.js';
+import { simRand } from './sim/rng.js';
 
 // --- TIRES: spike strips and gunfire pop wheels (bits 0..3 = FL, FR, RL, RR) ---
 function wheelPos(c, i) {
@@ -27,8 +28,8 @@ function spark(x, y, vx, vy) {
         vy,
         size: 2,
         square: true,
-        color: Math.random() < 0.5 ? '#ff8a2a' : '#ffd400',
-        life: 0.22 + Math.random() * 0.15,
+        color: simRand() < 0.5 ? '#ff8a2a' : '#ffd400',
+        life: 0.22 + simRand() * 0.15,
         maxLife: 0.37
     });
 }
@@ -37,13 +38,13 @@ export function popTires(car, n = 1) {
     const free = [0, 1, 2, 3].filter((i) => !(car.poppedTires & (1 << i)));
     let popped = 0;
     while (popped < n && free.length) {
-        const i = free.splice(Math.floor(Math.random() * free.length), 1)[0];
+        const i = free.splice(Math.floor(simRand() * free.length), 1)[0];
         car.poppedTires |= 1 << i;
         popped++;
         const w = wheelPos(car, i);
         for (let k = 0; k < 10; k++) {
-            const a = Math.random() * Math.PI * 2;
-            spark(w.x, w.y, Math.cos(a) * (60 + Math.random() * 120), Math.sin(a) * (60 + Math.random() * 120));
+            const a = simRand() * Math.PI * 2;
+            spark(w.x, w.y, Math.cos(a) * (60 + simRand() * 120), Math.sin(a) * (60 + simRand() * 120));
         }
     }
     if (!popped) return;
@@ -65,7 +66,7 @@ export function maybePopByBullet(car, b) {
     const side = -dx * Math.sin(car.angle) + dy * Math.cos(car.angle);
     const atWheel =
         Math.abs(side) > car.spec.w * 0.28 && Math.abs(Math.abs(fwd) - car.spec.l * 0.3) < car.spec.l * 0.16;
-    if (atWheel && Math.random() < 0.35) popTires(car, 1);
+    if (atWheel && simRand() < 0.35) popTires(car, 1);
 }
 
 // Orange rim sparks + a scraped line on the asphalt instead of rubber skidmarks
@@ -77,8 +78,8 @@ export function updateRimSparks(c, dt) {
     for (let i = 0; i < 4; i++) {
         if (!(c.poppedTires & (1 << i))) continue;
         const w = wheelPos(c, i);
-        if (Math.random() < 0.7)
-            spark(w.x, w.y, -c.vx * 0.15 + (Math.random() - 0.5) * 90, -c.vy * 0.15 + (Math.random() - 0.5) * 90);
+        if (simRand() < 0.7)
+            spark(w.x, w.y, -c.vx * 0.15 + (simRand() - 0.5) * 90, -c.vy * 0.15 + (simRand() - 0.5) * 90);
         if (mark) addDecal('scrape', w.x, w.y, c.angle, 9);
     }
 }
@@ -96,7 +97,7 @@ export function updateSpikes() {
             const dy = c.y - s.y;
             if (Math.abs(dx * ca + dy * sa) < s.len / 2 + 8 && Math.abs(-dx * sa + dy * ca) < 18) {
                 s.hit.add(c);
-                popTires(c, 1 + (Math.random() < 0.5 ? 1 : 0));
+                popTires(c, 1 + (simRand() < 0.5 ? 1 : 0));
             }
         }
     }
@@ -409,9 +410,9 @@ export function updateRoadblocks(dt) {
                 if (spd > 60 && Math.hypot(c.x - pr.x, c.y - pr.y) < 24) {
                     pr.hit = true;
                     pr.life = 0.8;
-                    pr.vx = c.vx * 1.1 + (Math.random() - 0.5) * 60;
-                    pr.vy = c.vy * 1.1 + (Math.random() - 0.5) * 60;
-                    pr.spin = (Math.random() - 0.5) * 18;
+                    pr.vx = c.vx * 1.1 + (simRand() - 0.5) * 60;
+                    pr.vy = c.vy * 1.1 + (simRand() - 0.5) * 60;
+                    pr.spin = (simRand() - 0.5) * 18;
                     audio.impact(pr.x, pr.y, 'metal');
                     if (c === player.inCar) addCrime('prop', { x: pr.x, y: pr.y });
                     break;

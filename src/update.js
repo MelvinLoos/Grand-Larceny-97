@@ -1,5 +1,5 @@
 import { updatePoliceCarAI, updateTrafficCarAI } from './ai.js';
-import { audio } from './audio.js';
+import { audio } from './sim/audio.js';
 import {
     applyWallFeelers,
     blockerAt,
@@ -37,8 +37,8 @@ import {
 import { getDistrictAt } from './districts.js';
 import { PUNK_HAIR, pedLook } from './palette.js';
 import { addDecal, createCar, pickCarType, spawnRandomPed } from './entities.js';
-import { buzz } from './haptics.js';
-import { showPager, spawnFloatingText, trackHpLoss, updateDistrictName, updateHUD } from './hud.js';
+import { buzz } from './feedback.js';
+import { showPager, spawnFloatingText, trackHpLoss, updateDistrictName, updateHUD } from './feedback.js';
 import { updateEmergency, updateMedic, updateRescueCarAI, sprayWater } from './emergency.js';
 import { addCrime, footCopRoom, updateHeat } from './heat.js';
 import {
@@ -71,11 +71,14 @@ import {
     stick,
     view
 } from './state.js';
+import { simClock } from './sim/clock.js';
+import { simRand } from './sim/rng.js';
+import { runDue } from './sim/timers.js';
 
 // One crash sound per car per quarter second, whatever the number of contacts
 function bump(c, force) {
-    const now = performance.now();
-    if (now - (c.crashAt || 0) < 250) return;
+    const now = simClock.now;
+    if (now - (c.crashAt ?? -1) < 0.25) return;
     c.crashAt = now;
     audio.crash(c.x, c.y, force);
 }
@@ -128,13 +131,13 @@ function updateGangs(dt) {
         let n = 0;
         for (const p of peds) if (p.role === 'gangster' && p.turf === idx) n++;
         if (n >= 2) return;
-        const x = t.x0 + 30 + Math.random() * (t.x1 - t.x0 - 60);
-        const y = t.y0 + 30 + Math.random() * (t.y1 - t.y0 - 60);
+        const x = t.x0 + 30 + simRand() * (t.x1 - t.x0 - 60);
+        const y = t.y0 + 30 + simRand() * (t.y1 - t.y0 - 60);
         if (isSolidAt(x, y, 10) || Math.hypot(x - player.x, y - player.y) < 200) return;
         peds.push({
             x,
             y,
-            angle: Math.random() * Math.PI * 2,
+            angle: simRand() * Math.PI * 2,
             speed: 42,
             color: t.jacket,
             role: 'gangster',
@@ -237,6 +240,9 @@ function updateCamera(dt) {
 }
 
 export function update(dt) {
+    simClock.advance(dt);
+    runDue();
+
     // Respawn handling after WASTED / BUSTED
     if (player.deadTimer > 0) {
         player.deadTimer -= dt;
@@ -431,17 +437,17 @@ export function update(dt) {
                     const tipY = car.y + Math.sin(car.angle) * tg.ring + Math.sin(car.turretAngle) * tg.barrel;
                     fireWeapon(tipX, tipY, car.turretAngle, 3, true);
                     // Muzzle flare: a few orange-yellow pixels off the barrel tip
-                    for (let i = 0, n = 3 + ((Math.random() * 3) | 0); i < n; i++) {
-                        const a = car.turretAngle + (Math.random() - 0.5) * 0.7;
-                        const sp = 70 + Math.random() * 110;
+                    for (let i = 0, n = 3 + ((simRand() * 3) | 0); i < n; i++) {
+                        const a = car.turretAngle + (simRand() - 0.5) * 0.7;
+                        const sp = 70 + simRand() * 110;
                         particles.push({
                             x: tipX,
                             y: tipY,
                             vx: Math.cos(a) * sp + car.vx,
                             vy: Math.sin(a) * sp + car.vy,
-                            size: 2 + ((Math.random() * 2) | 0),
+                            size: 2 + ((simRand() * 2) | 0),
                             square: true,
-                            color: Math.random() < 0.5 ? '#ffd400' : '#ff8a2a',
+                            color: simRand() < 0.5 ? '#ffd400' : '#ff8a2a',
                             life: 0.14,
                             maxLife: 0.14
                         });
@@ -523,7 +529,7 @@ export function update(dt) {
             const aim = c.rescue?.kind === 'fire' && c.rescue.target ? c.rescue.target : null;
             c.targetAngle = aim
                 ? Math.atan2(aim.y - c.y, aim.x - c.x)
-                : c === player.inCar && performance.now() - mouse.movedAt < 3000
+                : c === player.inCar && simClock.now - mouse.movedAt < 3
                   ? Math.atan2(mouse.worldY - c.y, mouse.worldX - c.x)
                   : c === player.inCar && game.touchMode && (c.spec.isTank || keys['Fire'])
                     ? touchTurretAngle(c)
@@ -740,13 +746,13 @@ export function update(dt) {
         // Smoke & Fire when vehicle is heavily damaged
         if (c.hp < c.maxHp * 0.38 && c.hp > 0) {
             c.burnTimer += dt;
-            if (Math.random() < 0.35) {
+            if (simRand() < 0.35) {
                 particles.push({
-                    x: c.x + Math.cos(c.angle) * c.spec.l * 0.32 + (Math.random() - 0.5) * 6,
-                    y: c.y + Math.sin(c.angle) * c.spec.l * 0.32 + (Math.random() - 0.5) * 6,
-                    vx: (Math.random() - 0.5) * 25,
-                    vy: -20 - Math.random() * 25,
-                    size: 2 + ((Math.random() * 2) | 0),
+                    x: c.x + Math.cos(c.angle) * c.spec.l * 0.32 + (simRand() - 0.5) * 6,
+                    y: c.y + Math.sin(c.angle) * c.spec.l * 0.32 + (simRand() - 0.5) * 6,
+                    vx: (simRand() - 0.5) * 25,
+                    vy: -20 - simRand() * 25,
+                    size: 2 + ((simRand() * 2) | 0),
                     square: true,
                     color: c.hp < c.maxHp * 0.18 ? '#ff8a2a' : '#52525b',
                     life: 0.45,
@@ -822,7 +828,7 @@ export function update(dt) {
             ((p.role === 'civilian' && distP > 2600) ||
                 (p.role === 'gangster' && distP > 2200) ||
                 (isLaw(p) && !p.cover && distP > 1800)) &&
-            Math.random() < dt * 0.4
+            simRand() < dt * 0.4
         ) {
             peds.splice(i, 1);
             continue;
@@ -891,10 +897,10 @@ export function update(dt) {
                 p.wpT = (p.wpT || 0) - dt;
                 if (!p.wp || p.wpT <= 0 || Math.hypot(p.wp.x - p.x, p.wp.y - p.y) < 20) {
                     p.wp = {
-                        x: t.x0 + 30 + Math.random() * (t.x1 - t.x0 - 60),
-                        y: t.y0 + 30 + Math.random() * (t.y1 - t.y0 - 60)
+                        x: t.x0 + 30 + simRand() * (t.x1 - t.x0 - 60),
+                        y: t.y0 + 30 + simRand() * (t.y1 - t.y0 - 60)
                     };
-                    p.wpT = 4 + Math.random() * 4;
+                    p.wpT = 4 + simRand() * 4;
                 }
                 p.angle = steerAroundTrunks(p.x, p.y, Math.atan2(p.wp.y - p.y, p.wp.x - p.x));
                 const nx = p.x + Math.cos(p.angle) * p.speed * dt;
@@ -943,7 +949,7 @@ export function update(dt) {
                                 break;
                             }
                         }
-                        canStep = roadClear && Math.random() < 0.35;
+                        canStep = roadClear && simRand() < 0.35;
                     }
                 } else if (isRoadTileType(curT) && isRoadTileType(nt)) {
                     // If somehow mid-road, walk shortest way off road
@@ -955,15 +961,15 @@ export function update(dt) {
                 p.x = nx;
                 p.y = ny;
             } else {
-                p.angle += Math.PI * (0.5 + Math.floor(Math.random() * 2) * 0.5);
+                p.angle += Math.PI * (0.5 + Math.floor(simRand() * 2) * 0.5);
             }
         }
     }
 
     // Keep city lively with ambient pedestrians
-    if (peds.length < 75 && Math.random() < dt * 2) {
+    if (peds.length < 75 && simRand() < dt * 2) {
         const lvl = Math.floor(player.wanted);
-        spawnRandomPed(lvl >= 2 && Math.random() < 0.25 && footCopRoom(lvl) ? 'cop' : 'civilian', true);
+        spawnRandomPed(lvl >= 2 && simRand() < 0.25 && footCopRoom(lvl) ? 'cop' : 'civilian', true);
     }
 
     // --- UPDATE BULLETS ---
@@ -1136,7 +1142,4 @@ export function update(dt) {
     // Update mouse world position
     mouse.worldX = camera.x + (mouse.x - view.w * 0.5) / camera.zoom;
     mouse.worldY = camera.y + (mouse.y - view.h * 0.5) / camera.zoom;
-
-    // Engine, tires, sirens and radio follow the world from here
-    audio.updateWorld();
 }

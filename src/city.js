@@ -19,6 +19,7 @@ import {
 import { D_MIDTOWN, DISTRICTS, buildingMeta, containerMeta, districtAtTile, pickWeighted } from './districts.js';
 import { carveRiver, lowBarrierAt, surfaceAt } from './river.js';
 import { bays, bldgMeta, camera, cars, mapGrid, payphones, player, view } from './state.js';
+import { simRand } from './sim/rng.js';
 
 // --- CITY GENERATION ---
 // 60x60 tiles. Avenues every 4 tiles (x or y % 4 === 2) incl. a full perimeter loop (2 and 58),
@@ -328,7 +329,7 @@ export function buildCity() {
         payphones.push({
             x: (pt.tx + 0.5) * TILE,
             y: (pt.ty + 0.5) * TILE,
-            ringPhase: Math.random() * PHONE_RING_PERIOD, // seconds into the ring cycle
+            ringPhase: simRand() * PHONE_RING_PERIOD, // seconds into the ring cycle
             label: ph.label
         });
     }
@@ -668,13 +669,13 @@ function laneSpawnAt(tx, ty) {
     const t = mapGrid[ty][tx];
     let dir;
     if (t === T_ROAD_H) {
-        dir = Math.random() < 0.5 ? 0 : 2;
+        dir = simRand() < 0.5 ? 0 : 2;
     } else if (t === T_ROAD_V) {
-        dir = Math.random() < 0.5 ? 1 : 3;
+        dir = simRand() < 0.5 ? 1 : 3;
     } else {
         const validDirs = [0, 1, 2, 3].filter((d) => isRoadCell(tx + DIR_VECS[d].dx, ty + DIR_VECS[d].dy));
         if (validDirs.length === 0) return null;
-        dir = validDirs[Math.floor(Math.random() * validDirs.length)];
+        dir = validDirs[Math.floor(simRand() * validDirs.length)];
     }
 
     const sx = dir === 1 || dir === 3 ? getLaneCoord(tx, dir) : (tx + 0.5) * TILE;
@@ -691,8 +692,8 @@ function laneSpawnAt(tx, ty) {
 // Picks a clean right-hand lane spawn point at a desired distance band from (cx, cy)
 export function pickRoadSpawnNear(cx, cy, minDist, maxDist) {
     for (let tries = 0; tries < 28; tries++) {
-        const ang = Math.random() * Math.PI * 2;
-        const dist = minDist + Math.random() * (maxDist - minDist);
+        const ang = simRand() * Math.PI * 2;
+        const dist = minDist + simRand() * (maxDist - minDist);
         const spot = laneSpawnAt(
             Math.floor((cx + Math.cos(ang) * dist) / TILE),
             Math.floor((cy + Math.sin(ang) * dist) / TILE)
@@ -706,8 +707,8 @@ export function pickRoadSpawnNear(cx, cy, minDist, maxDist) {
 export function pickRoadSpawnAnywhere() {
     for (let tries = 0; tries < 40; tries++) {
         const spot = laneSpawnAt(
-            2 + Math.floor(Math.random() * (MAP_SIZE - 4)),
-            2 + Math.floor(Math.random() * (MAP_SIZE - 4))
+            2 + Math.floor(simRand() * (MAP_SIZE - 4)),
+            2 + Math.floor(simRand() * (MAP_SIZE - 4))
         );
         if (spot) return spot;
     }
