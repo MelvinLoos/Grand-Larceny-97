@@ -49,7 +49,7 @@ function roofTexture(b, fp) {
 }
 
 const footprint = (b) =>
-    b.meta.fp || { x0: b.tx * TILE, y0: b.ty * TILE, x1: (b.tx + 1) * TILE, y1: (b.ty + 1) * TILE };
+    b.meta.rect || b.meta.fp || { x0: b.tx * TILE, y0: b.ty * TILE, x1: (b.tx + 1) * TILE, y1: (b.ty + 1) * TILE };
 
 class BuildingView {
     constructor() {
@@ -83,6 +83,12 @@ class CanopyView {
         this.root.addChild(this.trunkInk, this.trunk, this.crown);
     }
 }
+
+// One textured plate per compound, but the visible-tile walk must add it as soon as ANY of its tiles is in range (a
+// 2x2 building must not pop out while its north-west tile has just scrolled off screen). So visible compound tiles are
+// resolved to their origin and deduplicated with a per-frame stamp instead of skipping non-origin tiles.
+const compoundSeen = new Map();
+let frameStamp = 0;
 
 export class Scene {
     constructor(layer) {
@@ -125,6 +131,7 @@ export class Scene {
 
         const list = [];
         const trees = [];
+        frameStamp++;
         for (let ty = minTY; ty <= maxTY; ty++)
             for (let tx = minTX; tx <= maxTX; tx++) {
                 const fl = foliageGrid.get(ty * MAP_SIZE + tx);
@@ -133,7 +140,15 @@ export class Scene {
                 let b = null;
                 if (t === T_BLDG) {
                     const meta = bldgMeta[ty][tx];
-                    if (meta) b = { tx, ty, meta };
+                    if (meta) {
+                        if (meta.compound) {
+                            // resolve to the origin tile and draw each compound once per frame
+                            const key = meta.compound.ty * MAP_SIZE + meta.compound.tx;
+                            if (compoundSeen.get(key) === frameStamp) continue;
+                            compoundSeen.set(key, frameStamp);
+                            b = { tx: meta.compound.tx, ty: meta.compound.ty, meta };
+                        } else b = { tx, ty, meta };
+                    }
                 } else if (t === T_BAY) {
                     const bay = bayByTile.get(ty * MAP_SIZE + tx);
                     if (bay) b = { tx, ty, meta: bay.meta, bay };

@@ -36,11 +36,17 @@ describe('flat tile storage', () => {
                 const i = y * N + x;
                 const m = state.bldgMeta[y][x];
                 const id = g.buildingId[i];
-                if (m?.kind === 'building' || m?.kind === 'container') {
+                const registered = m && ['building', 'container', 'hospital', 'precinct'].includes(m.kind);
+                if (registered) {
                     rows++;
                     expect(id).toBeGreaterThan(0);
                     expect(buildings.meta[id]).toBe(m); // the very same object
-                    expect(buildings.kind[id]).toBe(m.kind === 'container' ? BK.CONTAINER : BK.GENERIC);
+                    const kindOf = {
+                        container: BK.CONTAINER,
+                        hospital: BK.HOSPITAL,
+                        precinct: BK.PRECINCT
+                    };
+                    expect(buildings.kind[id]).toBe(kindOf[m.kind] ?? BK.GENERIC);
                     expect([buildings.tx[id], buildings.ty[id]]).toEqual([x, y]);
                     expect(buildings.heightPx[id]).toBeCloseTo(m.h, 5);
                 } else expect(id).toBe(0);

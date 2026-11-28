@@ -12,7 +12,7 @@ const u8 = () => new Uint8Array(MAX_EID);
 export const ROLES = ['civilian', 'cop', 'swat', 'fed', 'medic', 'gangster', 'hallelujah', 'boss', 'guard'];
 export const Character = { role: u8(), shirt: u8(), hair: u8(), skin: u8(), speed: f64() }; // looks are ColorTable ids
 export const Health = { hp: f64(), maxHp: f64(), armor: f64(), breath: f64(), hurtCd: f64(), flags: u8() };
-export const Loadout = { fireT: f64(), burst: u8(), slot: u8() }; // legacy shootTimer / burst; slot = player weaponIdx
+export const Loadout = { fireT: f64(), burst: u8(), slot: u8(), jailCards: u8() }; // legacy shootTimer / burst; slot = player weaponIdx
 export const LawOfficer = { flags: u8(), freezeT: f64(), arrestT: f64(), pullT: f64() };
 export const Knockback = { kbx: f64(), kby: f64() };
 export const FactionMember = { turf: new Int8Array(MAX_EID), hostileT: f64() };
