@@ -17,6 +17,7 @@ import { populateWorld } from './entities.js';
 import { bakeFoliage, plantFoliage } from './foliage.js';
 import { bakeVehicles } from './vehicles.js';
 import { showPager, updateHUD } from './hud.js';
+import { canvas } from './canvas.js';
 import { render } from './render.js';
 import * as state from './state.js';
 import { camera, game, player, view } from './state.js';
@@ -107,7 +108,7 @@ function gameLoop(timestamp) {
     }
     applyInterp(alpha, game.state !== 'title');
     try {
-        render();
+        (pixi ? pixi.renderPixi : render)();
     } finally {
         restoreInterp();
     }
@@ -115,10 +116,15 @@ function gameLoop(timestamp) {
 }
 
 // --- BOOTSTRAP (module scripts run after the document is parsed) ---
+let pixi = null; // the Pixi backend, only loaded (as its own chunk) for ?renderer=pixi
 async function init() {
     seedRandom();
     life.enabled = true; // the living city: ambient pedestrians come from the citizen table
     handleResize();
+    if (new URLSearchParams(location.search).get('renderer') === 'pixi') {
+        pixi = await import('./render/pixi.js');
+        await pixi.initPixi(document.getElementById('canvas-wrapper'), canvas);
+    }
     await Promise.all([bakeFoliage(), bakeVehicles()]);
     buildCity();
     populateWorld();
