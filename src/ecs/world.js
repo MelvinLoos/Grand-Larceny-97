@@ -9,7 +9,7 @@ export const world = createWorld();
 const f64 = () => new Float64Array(MAX_EID);
 const f32 = () => new Float32Array(MAX_EID);
 
-export const KIND = { NONE: 0, BULLET: 1, CAR: 2, PED: 3 };
+export const KIND = { NONE: 0, BULLET: 1, CAR: 2, PED: 3, PLAYER: 4 };
 
 export const Identity = {
     kind: new Uint8Array(MAX_EID),
