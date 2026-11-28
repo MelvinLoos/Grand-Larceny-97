@@ -22,6 +22,8 @@ import * as state from './state.js';
 import { camera, game, player, view } from './state.js';
 import { handleResize, setupEvents } from './ui.js';
 import { drainToShell } from './shell.js';
+import { applyInterp, restoreInterp, snapshotPrev } from './sim/interp.js';
+import { createStepper } from './sim/loop.js';
 import { seedRandom } from './sim/rng.js';
 import { update } from './update.js';
 
@@ -72,18 +74,24 @@ function adaptQuality(raw, dt) {
 }
 
 // --- GAME LOOP ---
+const stepper = createStepper();
 function gameLoop(timestamp) {
     const raw = timestamp - game.lastFrameTime;
-    const dt = Math.min(0.05, raw / 1000 || 0.016);
+    const dt = Math.min(0.05, raw / 1000 || 0.016); // only for adaptQuality: the sim itself steps at a fixed 60 Hz
     game.lastFrameTime = timestamp;
     adaptQuality(raw, dt);
 
     reloadIfReady();
     audio.setActive(game.state !== 'paused'); // paused / map / hidden tab: suspend every loop and the radio clock
+    let alpha = 1; // render interpolation between the last two sim steps
     if (game.state !== 'paused') {
-        update(dt);
+        stepper.frame(raw / 1000, (step) => {
+            snapshotPrev();
+            update(step);
+        });
+        alpha = stepper.alpha;
         audio.updateWorld(); // engine, tires, sirens and radio follow the world
-    }
+    } else stepper.reset();
     drainToShell(); // sim events -> audio / HUD (also while paused, so menu-triggered events still flush)
     if (game.state === 'title') {
         // Attract mode: the camera drifts over Neon Bay behind the box window
@@ -96,7 +104,12 @@ function gameLoop(timestamp) {
             LANDMARKS.parkCenter.x + Math.sin(t * 0.05) * 1900 - (game.attractWindow.x - view.w / 2) / camera.zoom;
         camera.y = LANDMARKS.parkCenter.y + Math.sin(t * 0.1) * 700 - (game.attractWindow.y - view.h / 2) / camera.zoom;
     }
-    render();
+    applyInterp(alpha, game.state !== 'title');
+    try {
+        render();
+    } finally {
+        restoreInterp();
+    }
     requestAnimationFrame(gameLoop);
 }
 
