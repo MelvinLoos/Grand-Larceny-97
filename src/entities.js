@@ -4,13 +4,13 @@ import { DISTRICTS, getDistrictAt, pickWeighted } from './districts.js';
 import { surfaceAt } from './river.js';
 import { PUNK_HAIR, ROLE_COLORS, pedLook, SHIRT_COLORS, VEHICLE_PALETTE } from './palette.js';
 import { showPager, updateHUD } from './feedback.js';
-import { bullets, camera, cars, decals, floatingTexts, particles, peds, pickups, player } from './state.js';
+import { bullets, camera, cars, floatingTexts, particles, peds, pickups, player } from './state.js';
+import { addDecalMark, clearDecals } from './world/decals.js';
 import { simRand } from './sim/rng.js';
 import { clearTimers } from './sim/timers.js';
 
 export function addDecal(type, x, y, angle = 0, size = 10, color = 'rgba(0,0,0,0.45)') {
-    decals.push({ type, x, y, angle, size, color });
-    if (decals.length > 420) decals.shift();
+    addDecalMark(type, x, y, angle, size, color);
 }
 
 // --- SPAWNING VEHICLES, PEDESTRIANS, PICKUPS ---
@@ -102,10 +102,10 @@ export function populateWorld() {
     cars.length = 0;
     peds.length = 0;
     bullets.length = 0;
-    particles.length = 0;
+    particles.clear();
     pickups.length = 0;
-    decals.length = 0;
-    floatingTexts.length = 0;
+    clearDecals();
+    floatingTexts.clear();
     clearTimers();
 
     // Spawn Player on Central Park's north plaza

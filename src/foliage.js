@@ -6,6 +6,7 @@ import { DISTRICTS, districtAtTile } from './districts.js';
 import { buzz } from './feedback.js';
 import { camera, cars, foliage, foliageGrid, mapGrid, particles, payphones, pickups, player, view } from './state.js';
 import { simRand } from './sim/rng.js';
+import { PF } from './world/pools.js';
 
 // --- FOLIAGE: one palette-indexed canopy mask, baked once at startup into recoloured,
 // rotated canvases (trees, compound groves, bushes). No pixel reads/writes after bakeFoliage(). ---
@@ -508,20 +509,21 @@ export function spawnLeafBurst(f, n) {
             sp = 60 + simRand() * 100,
             d = simRand() * spread,
             life = 0.8 + simRand() * 0.6;
-        particles.push({
-            x: f.x + Math.cos(a) * d,
-            y: f.y + Math.sin(a) * d,
-            vx: Math.cos(a) * sp,
-            vy: Math.sin(a) * sp,
-            size: (simRand() < 0.5 ? 2 : 3) * PX,
-            color: f.pal[simRand() < 0.5 ? 0 : 1],
+        particles.spawn(
+            f.x + Math.cos(a) * d,
+            f.y + Math.sin(a) * d,
+            Math.cos(a) * sp,
+            Math.sin(a) * sp,
+            (simRand() < 0.5 ? 2 : 3) * PX,
+            f.pal[simRand() < 0.5 ? 0 : 1],
             life,
-            maxLife: life,
-            square: true,
-            drag: 3,
-            phase: simRand() * Math.PI * 2,
-            amp: 18
-        });
+            life,
+            PF.SQUARE,
+            0,
+            3,
+            18,
+            simRand() * Math.PI * 2
+        );
     }
 }
 

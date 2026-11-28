@@ -22,6 +22,10 @@ import {
 } from './config.js';
 import { DISTRICTS, districtAtTile } from './districts.js';
 import { ctx } from './canvas.js';
+import { CHUNKS_X, CHUNKS_Y, CHUNK_PX, chunks } from './world/chunks.js';
+import { colorStr } from './world/colors.js';
+import { ANGLE_STEP, DT, RING, ring as decalRing, ringStart } from './world/decals.js';
+import { PF } from './world/pools.js';
 import { drawCanopy, drawFoliageGround } from './foliage.js';
 import { GRIME } from './grime.js';
 import { drawRadar } from './minimap.js';
@@ -45,7 +49,6 @@ import {
     bullets,
     camera,
     cars,
-    decals,
     exportBoard,
     floatingTexts,
     foliageGrid,
@@ -327,28 +330,48 @@ export function render() {
     }
 
     // 2. DRAW PERSISTENT DECALS (Tire Skidmarks, Blood Splats, Craters)
-    for (const d of decals) {
-        if (Math.abs(d.x - camera.x) > halfW || Math.abs(d.y - camera.y) > halfH) continue;
-        ctx.save();
-        ctx.translate(d.x, d.y);
-        ctx.rotate(d.angle);
-        if (d.type === 'corpse') {
-            GRIME.drawCorpse(ctx, d.size | 0, d.color, d.head);
-        } else if (d.type === 'scrape') {
-            // Rim scrape from a blown tire: a thin bright gouge, not rubber
-            ctx.fillStyle = 'rgba(226, 218, 196, 0.3)';
-            ctx.fillRect(-d.size, -0.8, d.size * 2, 1.6);
-        } else if (d.type === 'skid') {
-            ctx.fillStyle = 'rgba(20, 19, 15, 0.30)';
-            ctx.fillRect(-d.size, -2.5, d.size * 2, 5);
-        } else {
-            ctx.fillStyle = d.color;
-            ctx.beginPath();
-            ctx.arc(0, 0, d.size, 0, Math.PI * 2);
-            ctx.fill();
+    // Only the chunk rings the view touches (a mark belongs to the chunk it sits in; 128 px of slack covers craters)
+    const dcx0 = Math.max(0, Math.floor((camera.x - halfW - 128) / CHUNK_PX));
+    const dcx1 = Math.min(CHUNKS_X - 1, Math.floor((camera.x + halfW + 128) / CHUNK_PX));
+    const dcy0 = Math.max(0, Math.floor((camera.y - halfH - 128) / CHUNK_PX));
+    const dcy1 = Math.min(CHUNKS_Y - 1, Math.floor((camera.y + halfH + 128) / CHUNK_PX));
+    for (let cy = dcy0; cy <= dcy1; cy++)
+        for (let cx = dcx0; cx <= dcx1; cx++) {
+            const c = cy * CHUNKS_X + cx;
+            const cnt = chunks.decalCount[c];
+            const start = ringStart(c);
+            for (let k = 0; k < cnt; k++) {
+                const i = c * RING + ((start + k) % RING);
+                const type = decalRing.type[i];
+                if (type === DT.NONE || type === DT.CORPSE_HEAD) continue;
+                const dx = cx * CHUNK_PX + decalRing.lx[i];
+                const dy = cy * CHUNK_PX + decalRing.ly[i];
+                if (Math.abs(dx - camera.x) > halfW || Math.abs(dy - camera.y) > halfH) continue;
+                const size = decalRing.size[i];
+                ctx.save();
+                ctx.translate(dx, dy);
+                ctx.rotate(decalRing.angle[i] * ANGLE_STEP);
+                if (type === DT.CORPSE) {
+                    const j = c * RING + ((start + k + 1) % RING);
+                    const head =
+                        k + 1 < cnt && decalRing.type[j] === DT.CORPSE_HEAD ? colorStr[decalRing.color[j]] : '#fed7aa';
+                    GRIME.drawCorpse(ctx, size, colorStr[decalRing.color[i]], head);
+                } else if (type === DT.SCRAPE) {
+                    // Rim scrape from a blown tire: a thin bright gouge, not rubber
+                    ctx.fillStyle = 'rgba(226, 218, 196, 0.3)';
+                    ctx.fillRect(-size, -0.8, size * 2, 1.6);
+                } else if (type === DT.SKID) {
+                    ctx.fillStyle = 'rgba(20, 19, 15, 0.30)';
+                    ctx.fillRect(-size, -2.5, size * 2, 5);
+                } else {
+                    ctx.fillStyle = colorStr[decalRing.color[i]];
+                    ctx.beginPath();
+                    ctx.arc(0, 0, size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
         }
-        ctx.restore();
-    }
 
     // 2b. FOLIAGE GROUND PASS: drop shadows + trunks (canopies are drawn with the buildings)
     drawFoliageGround(ctx, visibleFoliage);
@@ -458,24 +481,29 @@ export function render() {
         }
     }
 
-    for (const pt of particles) {
-        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-        if (pt.ring) {
+    for (let i = 0; i < particles.count; i++) {
+        const frac = particles.life[i] / particles.maxLife[i];
+        const px = particles.x[i];
+        const py = particles.y[i];
+        const size = particles.size[i];
+        const flags = particles.flags[i];
+        ctx.globalAlpha = Math.max(0, frac);
+        if (flags & PF.RING) {
             // splash foam: an expanding ring
-            ctx.strokeStyle = pt.color;
+            ctx.strokeStyle = colorStr[particles.color[i]];
             ctx.lineWidth = 3;
             ctx.beginPath();
-            ctx.arc(pt.x, pt.y, pt.size + (1 - pt.life / pt.maxLife) * pt.grow, 0, Math.PI * 2);
+            ctx.arc(px, py, size + (1 - frac) * particles.grow[i], 0, Math.PI * 2);
             ctx.stroke();
             continue;
         }
-        ctx.fillStyle = pt.color;
-        if (pt.square) {
-            ctx.fillRect(Math.round(pt.x - pt.size / 2), Math.round(pt.y - pt.size / 2), pt.size, pt.size);
+        ctx.fillStyle = colorStr[particles.color[i]];
+        if (flags & PF.SQUARE) {
+            ctx.fillRect(Math.round(px - size / 2), Math.round(py - size / 2), size, size);
             continue;
         }
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.arc(px, py, size, 0, Math.PI * 2);
         ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -628,17 +656,17 @@ export function render() {
     ctx.restore();
 
     // 9. DRAW FLOATING ARCADE POP-UPS & DIRECTIONAL ARROWS!
-    for (const ft of floatingTexts) {
-        const sp = worldToScreen(ft.x, ft.y, shakeX, shakeY);
-        ctx.globalAlpha = Math.min(1, Math.max(0, ft.life / ft.maxLife) * 3);
-        ctx.font = `700 ${Math.round(24 * (ft.scale || 1))}px "Barlow Condensed", sans-serif`;
+    for (let i = 0; i < floatingTexts.count; i++) {
+        const sp = worldToScreen(floatingTexts.x[i], floatingTexts.y[i], shakeX, shakeY);
+        ctx.globalAlpha = Math.min(1, Math.max(0, floatingTexts.life[i] / floatingTexts.maxLife[i]) * 3);
+        ctx.font = `700 ${Math.round(24 * (floatingTexts.scale[i] || 1))}px "Barlow Condensed", sans-serif`;
         ctx.textAlign = 'center';
         ctx.lineJoin = 'round';
         ctx.lineWidth = 5;
         ctx.strokeStyle = INK;
-        ctx.strokeText(ft.text, sp.x, sp.y);
-        ctx.fillStyle = ft.color;
-        ctx.fillText(ft.text, sp.x, sp.y);
+        ctx.strokeText(floatingTexts.text[i], sp.x, sp.y);
+        ctx.fillStyle = colorStr[floatingTexts.color[i]];
+        ctx.fillText(floatingTexts.text[i], sp.x, sp.y);
     }
     ctx.globalAlpha = 1;
 

@@ -72,6 +72,7 @@ import {
     view
 } from './state.js';
 import { simClock } from './sim/clock.js';
+import { PF } from './world/pools.js';
 import { recountResidents } from './world/chunks.js';
 import { carHash, pedHash } from './world/spatial.js';
 import { simRand } from './sim/rng.js';
@@ -442,17 +443,17 @@ export function update(dt) {
                     for (let i = 0, n = 3 + ((simRand() * 3) | 0); i < n; i++) {
                         const a = car.turretAngle + (simRand() - 0.5) * 0.7;
                         const sp = 70 + simRand() * 110;
-                        particles.push({
-                            x: tipX,
-                            y: tipY,
-                            vx: Math.cos(a) * sp + car.vx,
-                            vy: Math.sin(a) * sp + car.vy,
-                            size: 2 + ((simRand() * 2) | 0),
-                            square: true,
-                            color: simRand() < 0.5 ? '#ffd400' : '#ff8a2a',
-                            life: 0.14,
-                            maxLife: 0.14
-                        });
+                        particles.spawn(
+                            tipX,
+                            tipY,
+                            Math.cos(a) * sp + car.vx,
+                            Math.sin(a) * sp + car.vy,
+                            2 + ((simRand() * 2) | 0),
+                            simRand() < 0.5 ? '#ffd400' : '#ff8a2a',
+                            0.14,
+                            0.14,
+                            PF.SQUARE
+                        );
                     }
                 }
             }
@@ -753,17 +754,17 @@ export function update(dt) {
         if (c.hp < c.maxHp * 0.38 && c.hp > 0) {
             c.burnTimer += dt;
             if (simRand() < 0.35) {
-                particles.push({
-                    x: c.x + Math.cos(c.angle) * c.spec.l * 0.32 + (simRand() - 0.5) * 6,
-                    y: c.y + Math.sin(c.angle) * c.spec.l * 0.32 + (simRand() - 0.5) * 6,
-                    vx: (simRand() - 0.5) * 25,
-                    vy: -20 - simRand() * 25,
-                    size: 2 + ((simRand() * 2) | 0),
-                    square: true,
-                    color: c.hp < c.maxHp * 0.18 ? '#ff8a2a' : '#52525b',
-                    life: 0.45,
-                    maxLife: 0.45
-                });
+                particles.spawn(
+                    c.x + Math.cos(c.angle) * c.spec.l * 0.32 + (simRand() - 0.5) * 6,
+                    c.y + Math.sin(c.angle) * c.spec.l * 0.32 + (simRand() - 0.5) * 6,
+                    (simRand() - 0.5) * 25,
+                    -20 - simRand() * 25,
+                    2 + ((simRand() * 2) | 0),
+                    c.hp < c.maxHp * 0.18 ? '#ff8a2a' : '#52525b',
+                    0.45,
+                    0.45,
+                    PF.SQUARE
+                );
             }
             if (c.hp < c.maxHp * 0.15) {
                 c.hp -= dt * 9; // Catching fire!
@@ -1046,16 +1047,7 @@ export function update(dt) {
         }
 
         if (b.explosive) {
-            particles.push({
-                x: b.x,
-                y: b.y,
-                vx: 0,
-                vy: 0,
-                size: 5,
-                color: '#cbd5e1',
-                life: 0.2,
-                maxLife: 0.2
-            });
+            particles.spawn(b.x, b.y, 0, 0, 5, '#cbd5e1', 0.2);
         }
 
         if (hit || b.life <= 0) {
@@ -1120,27 +1112,8 @@ export function update(dt) {
     }
 
     // --- PARTICLES & FLOATING TEXTS ---
-    for (let i = particles.length - 1; i >= 0; i--) {
-        const pt = particles[i];
-        if (pt.drag) {
-            // Leaves: air drag + sideways flutter while settling
-            const k = Math.max(0, 1 - pt.drag * dt);
-            pt.vx *= k;
-            pt.vy *= k;
-            pt.x += Math.sin(pt.life * 9 + pt.phase) * pt.amp * dt;
-        }
-        pt.x += pt.vx * dt;
-        pt.y += pt.vy * dt;
-        pt.life -= dt;
-        if (pt.life <= 0) particles.splice(i, 1);
-    }
-
-    for (let i = floatingTexts.length - 1; i >= 0; i--) {
-        const ft = floatingTexts[i];
-        ft.y += ft.vy * dt;
-        ft.life -= dt;
-        if (ft.life <= 0) floatingTexts.splice(i, 1);
-    }
+    particles.update(dt);
+    floatingTexts.update(dt);
 
     updateRiver(dt);
 

@@ -5,6 +5,7 @@ import { VEHICLE_PALETTE } from './palette.js';
 import { hideRadio, showBigBanner, spawnFloatingText, updateHUD } from './feedback.js';
 import { bays, cars, exportBoard, particles, player } from './state.js';
 import { simRand } from './sim/rng.js';
+import { PF } from './world/pools.js';
 
 // --- DRIVE-IN GARAGE BAYS ---
 // One prefab (a T_BAY tile recessed into a building, shutter on the open side) serves three shops.
@@ -197,17 +198,17 @@ export function updateBays(dt) {
                 for (let i = 0; i < 3; i++) {
                     const side = (simRand() - 0.5) * TILE * 0.7;
                     const out = 50 + simRand() * 70;
-                    particles.push({
-                        x: b.x + v.dx * TILE * 0.5 - v.dy * side,
-                        y: b.y + v.dy * TILE * 0.5 + v.dx * side,
-                        vx: v.dx * out + (simRand() - 0.5) * 40,
-                        vy: v.dy * out + (simRand() - 0.5) * 40,
-                        size: 4 + Math.floor(simRand() * 3) * 2,
-                        color: MIST[Math.floor(simRand() * MIST.length)],
-                        life: 0.6,
-                        maxLife: 0.6,
-                        square: true
-                    });
+                    particles.spawn(
+                        b.x + v.dx * TILE * 0.5 - v.dy * side,
+                        b.y + v.dy * TILE * 0.5 + v.dx * side,
+                        v.dx * out + (simRand() - 0.5) * 40,
+                        v.dy * out + (simRand() - 0.5) * 40,
+                        4 + Math.floor(simRand() * 3) * 2,
+                        MIST[Math.floor(simRand() * MIST.length)],
+                        0.6,
+                        0.6,
+                        PF.SQUARE
+                    );
                 }
             }
             if (b.timer <= 0) {
