@@ -1,5 +1,7 @@
 import { DECK_Z, MAP_SIZE, RAMP_Z, TILE, T_RAMP, T_ROAD_H, T_WATER } from './config.js';
 import { bldgMeta, mapGrid, player } from './state.js';
+import { addBarrier, allBarriers, barriersAt, finalizeBarriers, resetBarriers } from './world/barriers.js';
+import { setMeta } from './world/grid.js';
 
 // --- THE NEON BAY RIVER ---
 // A 3-tile channel (x 27..29) running north-south through the sea at both ends. Three intact steel bridges keep the
@@ -19,27 +21,15 @@ const WALL_TOP = 14;
 const RAIL_TOP = 38;
 const LIP = TILE / 2; // ramp stub length inside its tile
 
-// Low barriers by tile index: seawalls, bollards, ladders, bridge rails, sawhorses
-export const lowBarriers = new Map();
-const breakables = [];
+// Low barriers (seawalls, bollards, ladders, bridge rails, sawhorses) live in world/barriers.js
+let breakables = [];
 let healTimer = 0;
 
 const isBridgeRow = (ty) => RIVER.bridges.includes(ty);
 export const isBridgeTile = (tx, ty) => bldgMeta[ty]?.[tx]?.kind === 'bridge';
 
-function addBarrier(tx, ty, x0, y0, x1, y1, kind, top, extra) {
-    const b = { x0, y0, x1, y1, kind, top, tx, ty, ...extra };
-    const k = ty * MAP_SIZE + tx;
-    const list = lowBarriers.get(k);
-    if (list) list.push(b);
-    else lowBarriers.set(k, [b]);
-    if (b.breakable) breakables.push(b);
-    return b;
-}
-
 export function carveRiver() {
-    lowBarriers.clear();
-    breakables.length = 0;
+    resetBarriers();
     const T = TILE;
 
     // 1. Terrain
@@ -47,13 +37,13 @@ export function carveRiver() {
         for (let x = RIVER.x0; x <= RIVER.x1; x++) {
             if (isBridgeRow(y)) {
                 mapGrid[y][x] = T_ROAD_H;
-                bldgMeta[y][x] = { kind: 'bridge' };
+                setMeta(x, y, { kind: 'bridge' });
             } else if (y === RIVER.broken && x !== 28) {
                 mapGrid[y][x] = T_RAMP;
-                bldgMeta[y][x] = { kind: 'ramp', west: x === RIVER.x0 };
+                setMeta(x, y, { kind: 'ramp', west: x === RIVER.x0 });
             } else {
                 mapGrid[y][x] = T_WATER;
-                bldgMeta[y][x] = y === RIVER.broken ? { kind: 'gap' } : null;
+                setMeta(x, y, y === RIVER.broken ? { kind: 'gap' } : null);
             }
         }
     }
@@ -124,6 +114,8 @@ export function carveRiver() {
         const ox = west ? tx * T : (tx + 1) * T - 10;
         addBarrier(tx, br, ox, br * T + 10, ox + 10, (br + 1) * T - 10, 'sawhorse', WALL_TOP, { breakable: true });
     }
+    finalizeBarriers();
+    breakables = allBarriers.filter((b) => b.breakable);
 }
 
 // Reused result: copy fields out immediately
@@ -173,7 +165,7 @@ export function isGapWater(wx, wy) {
 export function lowBarrierAt(px, py, z, walk = false) {
     const tx = Math.floor(px / TILE);
     const ty = Math.floor(py / TILE);
-    const list = lowBarriers.get(ty * MAP_SIZE + tx);
+    const list = barriersAt(tx, ty);
     if (!list) return null;
     for (const b of list) {
         if (b.broken || z >= b.top || (walk && b.climb)) continue;

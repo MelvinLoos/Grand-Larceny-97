@@ -1,14 +1,16 @@
 import { driveAICarToward, flowTarget } from './ai.js';
 import { audio } from './sim/audio.js';
 import { angleToRoadDir, buildFlowField, hasDriveLine, isSolidAt, normalizeAngle, pickRoadSpawnNear } from './city.js';
-import { MAP_SIZE } from './config.js';
 import { addCar, createCar, spawnLawPed } from './entities.js';
 import { PUNK_HAIR, SHIRT_COLORS, pedLook } from './palette.js';
+import { acquireField, releaseField, setFieldReaper } from './world/flow.js';
 import { camera, cars, decals, emergency, particles, peds, player } from './state.js';
 import { simRand } from './sim/rng.js';
 
+// A leased flow field is reclaimed once its car is gone from the world or no longer runs that job
+setFieldReaper((car, field) => cars.includes(car) && car.rescue?.flow === field);
+
 const pick = (a) => a[Math.floor(simRand() * a.length)];
-const newField = () => Array.from({ length: MAP_SIZE }, () => new Float32Array(MAP_SIZE));
 const AMBULANCE_SPEED = 260 * 1.15; // reckless: 1.15x traffic pace
 const FIRETRUCK_SPEED = 260 * 1.1;
 const SPRAY_RANGE = 260;
@@ -48,6 +50,7 @@ function drive(c, r, tx, ty, speed, dt) {
 function finishRescue(c) {
     c.aiMode = 'traffic';
     c.sirenOn = false;
+    if (c.rescue?.flow) releaseField(c.rescue.flow);
     c.rescue = null;
     c.roadDir = c.nextRoadDir = angleToRoadDir(c.angle);
     c.intersectKey = -1;
@@ -64,11 +67,13 @@ function dispatchAmbulance() {
             const spot = pickRoadSpawnNear(a.x, a.y, 700, 1100);
             if (!spot) return;
             const c = createCar('ambulance', spot.x, spot.y, spot.angle, 'rescue');
+            const flow = acquireField(c);
+            if (!flow) return;
             c.rescue = {
                 kind: 'ambulance',
                 state: 'drive',
                 targets: [a, b],
-                flow: newField(),
+                flow,
                 flowT: 0,
                 age: 0,
                 t: 0,
@@ -97,7 +102,9 @@ function dispatchFireTruck() {
     const spot = pickRoadSpawnNear(best.x, best.y, 800, 1300);
     if (!spot) return;
     const c = createCar('firetruck', spot.x, spot.y, spot.angle, 'rescue');
-    c.rescue = { kind: 'fire', state: 'drive', target: best, flow: newField(), flowT: 0, age: 0, hornT: 0 };
+    const flow = acquireField(c);
+    if (!flow) return;
+    c.rescue = { kind: 'fire', state: 'drive', target: best, flow, flowT: 0, age: 0, hornT: 0 };
     addCar(c);
     emergency.fireCd = 40;
     audio.airHorn(c.x, c.y);

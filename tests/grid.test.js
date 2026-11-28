@@ -1,0 +1,244 @@
+import { describe, expect, it } from 'vitest';
+import { boot } from './harness.js';
+
+describe('flat tile storage', () => {
+    it('mapGrid rows are live views over tileType', async () => {
+        const { state, config } = await boot(1997, { populate: false });
+        const g = await import('../src/world/grid.js');
+        const N = config.MAP_SIZE;
+        expect(g.mapGrid.length).toBe(N);
+        for (let y = 0; y < N; y += 7)
+            for (let x = 0; x < N; x += 5) expect(state.mapGrid[y][x]).toBe(g.tileType[y * N + x]);
+        const old = g.tileType[5 * N + 9];
+        state.mapGrid[5][9] = 3;
+        expect(g.tileType[5 * N + 9]).toBe(3);
+        state.mapGrid[5][9] = old;
+    });
+
+    it('district column matches districtAtTile everywhere', async () => {
+        const { config } = await boot(1997, { populate: false });
+        const g = await import('../src/world/grid.js');
+        const { districtAtTile } = await import('../src/districts.js');
+        const N = config.MAP_SIZE;
+        for (let y = 0; y < N; y++)
+            for (let x = 0; x < N; x++) expect(g.district[y * N + x]).toBe(districtAtTile(x, y));
+    });
+
+    it('bldgMeta facade, BuildingRegistry and zProfile agree on every tile', async () => {
+        const { state, config } = await boot(1997, { populate: false });
+        const g = await import('../src/world/grid.js');
+        const { buildings, BK } = await import('../src/world/buildings.js');
+        const N = config.MAP_SIZE;
+        let rows = 0;
+        const z = { bridge: 0, ramp: 0, gap: 0 };
+        for (let y = 0; y < N; y++)
+            for (let x = 0; x < N; x++) {
+                const i = y * N + x;
+                const m = state.bldgMeta[y][x];
+                const id = g.buildingId[i];
+                if (m?.kind === 'building' || m?.kind === 'container') {
+                    rows++;
+                    expect(id).toBeGreaterThan(0);
+                    expect(buildings.meta[id]).toBe(m); // the very same object
+                    expect(buildings.kind[id]).toBe(m.kind === 'container' ? BK.CONTAINER : BK.GENERIC);
+                    expect([buildings.tx[id], buildings.ty[id]]).toEqual([x, y]);
+                    expect(buildings.heightPx[id]).toBeCloseTo(m.h, 5);
+                } else expect(id).toBe(0);
+                if (m?.kind === 'bridge') {
+                    z.bridge++;
+                    expect(g.zProfile[i]).toBe(g.Z.DECK);
+                } else if (m?.kind === 'ramp') {
+                    z.ramp++;
+                    expect(g.zProfile[i]).toBe(m.west ? g.Z.RAMP_W : g.Z.RAMP_E);
+                } else if (m?.kind === 'gap') {
+                    z.gap++;
+                    expect(g.zProfile[i]).toBe(g.Z.GAP);
+                } else expect(g.zProfile[i]).toBe(g.Z.FLAT);
+            }
+        expect(buildings.count).toBe(rows);
+        expect(z).toEqual({ bridge: 9, ramp: 2, gap: 1 });
+    });
+
+    it('overwriting a tile frees its registry row for reuse', async () => {
+        await boot(1997, { populate: false });
+        const g = await import('../src/world/grid.js');
+        const { buildings } = await import('../src/world/buildings.js');
+        const before = buildings.count;
+        g.setMeta(10, 10, { kind: 'building', h: 0.3 });
+        g.setMeta(10, 10, null);
+        expect(buildings.count).toBe(before);
+        const i = 10 * 60 + 10;
+        expect(g.buildingId[i]).toBe(0);
+    });
+});
+
+describe('BarrierTable', () => {
+    it('indexes every barrier under its own tile, in insertion order', async () => {
+        await boot(1997, { populate: false });
+        const b = await import('../src/world/barriers.js');
+        const T = b.barrierTable;
+        expect(T.count).toBeGreaterThan(100);
+        let seen = 0;
+        for (let ty = 0; ty < 60; ty++)
+            for (let tx = 0; tx < 60; tx++) {
+                const list = b.barriersAt(tx, ty);
+                if (!list) continue;
+                seen += list.length;
+                list.forEach((h, k) => {
+                    expect([h.tx, h.ty]).toEqual([tx, ty]);
+                    expect(h.x1).toBeGreaterThan(h.x0);
+                    if (k) expect(h.id).toBeGreaterThan(list[k - 1].id);
+                });
+            }
+        expect(seen).toBe(T.count);
+    });
+
+    it('breakable sawhorses block, break, and heal once the player is far away', async () => {
+        const sim = await boot(1997, { populate: false });
+        const b = await import('../src/world/barriers.js');
+        const river = sim.river;
+        const saw = b.allBarriers.find((h) => h.kind === 'sawhorse');
+        expect(saw.breakable).toBe(true);
+        expect(saw.d).toBeUndefined();
+        const cx = (saw.x0 + saw.x1) / 2;
+        const cy = (saw.y0 + saw.y1) / 2;
+        expect(river.lowBarrierAt(cx, cy, 0)).toBe(saw);
+        expect(river.lowBarrierAt(cx, cy, 14)).toBeNull(); // a airborne car clears it (top = 14)
+        saw.broken = true;
+        expect(river.lowBarrierAt(cx, cy, 0)).toBeNull();
+        sim.state.player.x = cx + 5000;
+        sim.state.player.y = cy;
+        river.updateRiver(2);
+        expect(saw.broken).toBe(false);
+    });
+
+    it('ladders are climbable on foot but still stop cars', async () => {
+        const sim = await boot(1997, { populate: false });
+        const b = await import('../src/world/barriers.js');
+        const ladder = b.allBarriers.find((h) => h.kind === 'ladder');
+        const cx = (ladder.x0 + ladder.x1) / 2;
+        const cy = (ladder.y0 + ladder.y1) / 2;
+        expect(ladder.climb).toBe(true);
+        expect(sim.river.lowBarrierAt(cx, cy, 0, false)).toBe(ladder);
+        expect(sim.river.lowBarrierAt(cx, cy, 0, true)).toBeNull();
+    });
+});
+
+describe('flow field', () => {
+    // Straightforward O(n^2) Dijkstra with the same rules, as the oracle
+    function reference(sim, wx, wy) {
+        const { MAP_SIZE: N, TILE, TILE_PROPS, T_BAY, isSolidTile } = sim.config;
+        const dist = Array.from({ length: N }, () => new Float32Array(N).fill(9999));
+        const clamp = (v) => Math.max(0, Math.min(N - 1, v));
+        const sx = clamp(Math.floor(wx / TILE));
+        const sy = clamp(Math.floor(wy / TILE));
+        if (isSolidTile(sim.state.mapGrid[sy][sx]) && sim.city.isSolidPoint(wx, wy)) return dist;
+        dist[sy][sx] = 0;
+        const done = new Uint8Array(N * N);
+        for (;;) {
+            let best = -1;
+            let bc = Infinity;
+            for (let i = 0; i < N * N; i++) {
+                const c = dist[(i / N) | 0][i % N];
+                if (!done[i] && c < bc) {
+                    bc = c;
+                    best = i;
+                }
+            }
+            if (best < 0 || bc >= 9999) break;
+            done[best] = 1;
+            const cx = best % N;
+            const cy = (best / N) | 0;
+            for (const dv of sim.city.DIR_VECS) {
+                const nx = cx + dv.dx;
+                const ny = cy + dv.dy;
+                if (nx < 1 || ny < 1 || nx >= N - 1 || ny >= N - 1) continue;
+                const t = sim.state.mapGrid[ny][nx];
+                const step = TILE_PROPS[t].flowCost;
+                if (step === Infinity || (t === T_BAY && sim.city.isBayShut(nx, ny))) continue;
+                if (bc + step < dist[ny][nx]) dist[ny][nx] = bc + step;
+            }
+        }
+        return dist;
+    }
+
+    it('typed-heap Dijkstra matches the oracle for several targets', async () => {
+        const sim = await boot(1997, { populate: false });
+        const { LANDMARKS, buildFlowField } = sim.city;
+        const { MAP_SIZE: N } = sim.config;
+        const targets = [
+            LANDMARKS.playerSpawn,
+            LANDMARKS.missions.drop,
+            LANDMARKS.missions.boss,
+            { x: 22.5 * 144, y: 36.5 * 144 },
+            { x: 8 * 144 + 70, y: 8 * 144 + 70 }
+        ];
+        const out = Array.from({ length: N }, () => new Float32Array(N));
+        for (const t of targets) {
+            buildFlowField(out, t.x, t.y);
+            const ref = reference(sim, t.x, t.y);
+            for (let y = 0; y < N; y++) expect(Array.from(out[y])).toEqual(Array.from(ref[y]));
+        }
+    });
+
+    it('a solid target leaves the whole field unreachable', async () => {
+        const sim = await boot(1997, { populate: false });
+        const out = Array.from({ length: 60 }, () => new Float32Array(60));
+        sim.city.buildFlowField(out, 144 * 0.5, 144 * 0.5); // open sea corner
+        expect(out.every((row) => row.every((v) => v === 9999))).toBe(true);
+    });
+
+    it('MinHeap pops in cost order, grows past its capacity, and never reallocates in steady state', async () => {
+        await boot(1997, { populate: false });
+        const { MinHeap } = await import('../src/world/flow.js');
+        const h = new MinHeap(4);
+        const costs = Array.from({ length: 200 }, (_, i) => ((i * 7919) % 211) + 0.5);
+        costs.forEach((c, i) => h.push(c, i));
+        const popped = [];
+        while (h.size) {
+            const cell = h.pop();
+            expect(costs[cell]).toBe(h.popCost);
+            popped.push(h.popCost);
+        }
+        expect(popped).toEqual([...costs].sort((a, b) => a - b));
+        const buf = h.cost;
+        for (let r = 0; r < 20; r++) {
+            for (let i = 0; i < 150; i++) h.push(i % 13, i);
+            while (h.size) h.pop();
+        }
+        expect(h.cost).toBe(buf);
+    });
+
+    it('rebuilding the police field reuses the same buffers', async () => {
+        const sim = await boot(1997, { populate: false });
+        const flow = await import('../src/world/flow.js');
+        const rows = flow.policeFlowDist.slice();
+        const sp = sim.city.LANDMARKS.playerSpawn;
+        for (let i = 0; i < 25; i++) sim.city.buildFlowField(flow.policeFlowDist, sp.x + i * 50, sp.y);
+        expect(flow.policeFlowDist.every((r, k) => r === rows[k])).toBe(true);
+    });
+});
+
+describe('FlowFieldPool', () => {
+    it('leases up to 5 rescue fields, reclaims dead owners, and honours release', async () => {
+        await boot(1997, { populate: false });
+        const f = await import('../src/world/flow.js');
+        const live = new Set();
+        f.setFieldReaper((owner) => live.has(owner));
+        const owners = Array.from({ length: 6 }, (_, i) => ({ i }));
+        const got = owners.map((o) => {
+            live.add(o);
+            return f.acquireField(o);
+        });
+        expect(got.slice(0, 5).every(Boolean)).toBe(true);
+        expect(new Set(got.slice(0, 5)).size).toBe(5);
+        expect(got[5]).toBeNull(); // pool exhausted
+        expect(f.leasedFields()).toBe(5);
+        expect(got.includes(f.policeFlowDist)).toBe(false); // slot 0 is never leased
+
+        f.releaseField(got[2]);
+        expect(f.acquireField(owners[5])).toBe(got[2]);
+        live.delete(owners[0]); // owner vanished without releasing (sunk / hijacked / restart)
+        expect(f.acquireField({ fresh: true })).toBe(got[0]);
+    });
+});

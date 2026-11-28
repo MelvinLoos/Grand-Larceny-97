@@ -7,8 +7,8 @@ export const mouse = { x: 0, y: 0, down: false, worldX: 0, worldY: 0, movedAt: -
 export const stick = { active: false, x: 0, y: 0, mag: 0 };
 
 // World Map & Building metadata
-export const mapGrid = [];
-export const bldgMeta = []; // Height, color palette, roof detail per tile
+// Flat tile storage lives in world/grid.js; mapGrid[ty][tx] / bldgMeta[ty][tx] keep working as typed row views / a facade
+export { bldgMeta, mapGrid } from './world/grid.js';
 export const bays = []; // drive-in garage bays (see shops.js)
 export const payphones = [];
 

@@ -2,7 +2,8 @@ import { MAP_SIZE, TILE, T_RAMP } from './config.js';
 import { cv } from './foliage.js';
 import { GRIME } from './grime.js';
 import { HAZARD, INK, WATER } from './palette.js';
-import { RIVER, lowBarriers } from './river.js';
+import { RIVER } from './river.js';
+import { barriersAt } from './world/barriers.js';
 import { bldgMeta, mapGrid } from './state.js';
 
 // --- RIVER, BRIDGES, SEAWALLS & THE BROKEN DRAWBRIDGE (ground + overlay passes) ---
@@ -80,7 +81,7 @@ function drawSlipway(g, x, y) {
 
 // Ground-level street furniture lying in a water tile: seawall parapets, ladders, bollards, sawhorses
 export function drawTileBarriers(g, tx, ty) {
-    const list = lowBarriers.get(ty * MAP_SIZE + tx);
+    const list = barriersAt(tx, ty);
     if (!list) return;
     for (const b of list) {
         if (b.broken || b.kind === 'rail') continue;
