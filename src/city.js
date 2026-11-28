@@ -21,6 +21,8 @@ import { carveRiver, lowBarrierAt, surfaceAt } from './river.js';
 import { bays, bldgMeta, camera, cars, mapGrid, payphones, player, view } from './state.js';
 import { MinHeap, policeFlowDist } from './world/flow.js';
 import { resetGrid, setMeta } from './world/grid.js';
+import { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType } from './world/lanes.js';
+import { buildRoadGraph, buildWalkGraph } from './world/roadgraph.js';
 import { simRand } from './sim/rng.js';
 
 // --- CITY GENERATION ---
@@ -306,6 +308,8 @@ export function buildCity() {
     carveRiver();
 
     applySetbacks();
+    buildRoadGraph();
+    buildWalkGraph();
 
     // 4. Anchors resolved against the finished map
     const taken = new Set();
@@ -521,23 +525,7 @@ export function walkBlockedAt(wx, wy, radius) {
 }
 
 // --- ROAD LANE & AI NAVIGATION HELPERS ---
-export const LANE_OFFSET = 31; // Centers vehicles inside each 62px asphalt lane (between 10px curb and 72px divider)
-// Cardinal directions: 0 = East (+X), 1 = South (+Y), 2 = West (-X), 3 = North (-Y)
-export const DIR_VECS = [
-    { dx: 1, dy: 0, ang: 0 },
-    { dx: 0, dy: 1, ang: Math.PI * 0.5 },
-    { dx: -1, dy: 0, ang: Math.PI },
-    { dx: 0, dy: -1, ang: -Math.PI * 0.5 }
-];
-
-export function isRoadTileType(t) {
-    return t === T_ROAD_H || t === T_ROAD_V || t === T_ROAD_X;
-}
-
-export function isRoadCell(tx, ty) {
-    if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return false;
-    return isRoadTileType(mapGrid[ty][tx]);
-}
+export { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType };
 
 export function normalizeAngle(a) {
     return Math.atan2(Math.sin(a), Math.cos(a));
@@ -546,15 +534,6 @@ export function normalizeAngle(a) {
 export function angleToRoadDir(angle) {
     const norm = ((Math.round(angle / (Math.PI * 0.5)) % 4) + 4) % 4;
     return norm; // 0: East, 1: South, 2: West, 3: North
-}
-
-// Returns the right-hand traffic lane coordinate for a given tile & cardinal direction
-export function getLaneCoord(tileIdx, dir) {
-    const center = (tileIdx + 0.5) * TILE;
-    if (dir === 0) return center + LANE_OFFSET; // Eastbound -> South half of road
-    if (dir === 2) return center - LANE_OFFSET; // Westbound -> North half of road
-    if (dir === 1) return center - LANE_OFFSET; // Southbound -> West half of road
-    return center + LANE_OFFSET; // Northbound -> East half of road
 }
 
 // Line-of-sight raycast so cops/enemies don't shoot into brick walls: water and rails don't block the view

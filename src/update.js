@@ -72,6 +72,8 @@ import {
     view
 } from './state.js';
 import { simClock } from './sim/clock.js';
+import { recountResidents } from './world/chunks.js';
+import { carHash, pedHash } from './world/spatial.js';
 import { simRand } from './sim/rng.js';
 import { runDue } from './sim/timers.js';
 
@@ -519,6 +521,9 @@ export function update(dt) {
     updateGangs(dt);
 
     // --- UPDATE VEHICLES & COLLISIONS ---
+    carHash.build(cars);
+    pedHash.build(peds);
+    recountResidents(cars);
     for (let i = 0; i < cars.length; i++) {
         const c = cars[i];
         if (c.hp <= 0) continue;
@@ -653,8 +658,9 @@ export function update(dt) {
         if (free) collideCarFoliage(c, dt);
 
         // Car-to-Car Collisions
-        for (let j = i + 1; j < cars.length; j++) {
-            const o = cars[j];
+        const near = carHash.query(c.x, c.y, 110, i); // cars after i within reach, ascending (same order as all-pairs)
+        for (let k = 0; k < near; k++) {
+            const o = cars[carHash.out[k]];
             let dx = o.x - c.x;
             let dy = o.y - c.y;
             let dist = Math.hypot(dx, dy);
@@ -769,6 +775,7 @@ export function update(dt) {
         }
     }
     reapSunk();
+    carHash.build(cars); // fresh positions for the pedestrian pass
 
     updateFoliage(dt);
 
@@ -802,7 +809,9 @@ export function update(dt) {
 
         // Reflexively dodge fast oncoming cars!
         if (p.role === 'civilian' || p.role === 'hallelujah') {
-            for (const c of cars) {
+            const nearCars = carHash.query(p.x, p.y, 168);
+            for (let k = 0; k < nearCars; k++) {
+                const c = cars[carHash.out[k]];
                 if (c.hp <= 0) continue;
                 const cSpd = Math.hypot(c.vx, c.vy);
                 if (cSpd < 135) continue;
@@ -943,7 +952,9 @@ export function update(dt) {
                         canStep = true;
                     } else {
                         let roadClear = true;
-                        for (const c of cars) {
+                        const nearRoad = carHash.query(nx, ny, 183);
+                        for (let k = 0; k < nearRoad; k++) {
+                            const c = cars[carHash.out[k]];
                             if (c.hp > 0 && c.speed > 40 && Math.hypot(c.x - nx, c.y - ny) < 135) {
                                 roadClear = false;
                                 break;
@@ -973,6 +984,7 @@ export function update(dt) {
     }
 
     // --- UPDATE BULLETS ---
+    pedHash.build(peds);
     for (let i = bullets.length - 1; i >= 0; i--) {
         const b = bullets[i];
         b.x += b.vx * dt;
@@ -987,7 +999,9 @@ export function update(dt) {
 
         // Check Ped hits
         if (!hit) {
-            for (const p of peds) {
+            const nearPeds = pedHash.query(b.x, b.y, 62);
+            for (let k = 0; k < nearPeds; k++) {
+                const p = peds[pedHash.out[k]];
                 if (Math.hypot(p.x - b.x, p.y - b.y) < 14) {
                     if (!b.explosive) {
                         damagePed(p, b.damage, b.fromPlayer);
@@ -1001,7 +1015,9 @@ export function update(dt) {
 
         // Check Car hits
         if (!hit) {
-            for (const c of cars) {
+            const nearCarsB = carHash.query(b.x, b.y, 80);
+            for (let k = 0; k < nearCarsB; k++) {
+                const c = cars[carHash.out[k]];
                 if (c.hp <= 0 || (b.fromPlayer && c === player.inCar)) continue;
                 if (Math.hypot(c.x - b.x, c.y - b.y) < c.spec.w * 0.75) {
                     if (!b.explosive) {

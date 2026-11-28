@@ -13,6 +13,7 @@ import {
 import { MAP_SIZE, TILE, T_ROAD_H, T_ROAD_V, T_ROAD_X, WANTED_TIERS, flatCount, flatSpeedMul } from './config.js';
 import { deployCrew } from './lawforce.js';
 import { cars, heat, mapGrid, peds, player } from './state.js';
+import { carHash, pedHash } from './world/spatial.js';
 import { simRand } from './sim/rng.js';
 
 // --- SMART TRAFFIC & POLICE DRIVING AI ---
@@ -168,7 +169,9 @@ export function updateTrafficCarAI(c, dt) {
                 const interY = (nextTY + 0.5) * TILE;
                 if (Math.hypot(interX - c.x, interY - c.y) < 115) {
                     // Yield to cross-traffic already inside the intersection!
-                    for (const other of cars) {
+                    const nearJ = carHash.query(interX, interY, 110);
+                    for (let k = 0; k < nearJ; k++) {
+                        const other = cars[carHash.out[k]];
                         if (other === c || other.hp <= 0) continue;
                         if (Math.hypot(other.x - interX, other.y - interY) < 62 && other.speed > 45) {
                             const dot =
@@ -204,7 +207,9 @@ export function updateTrafficCarAI(c, dt) {
     const fx = Math.cos(c.angle);
     const fy = Math.sin(c.angle);
 
-    for (const other of cars) {
+    const nearC = carHash.query(c.x, c.y, 182);
+    for (let k = 0; k < nearC; k++) {
+        const other = cars[carHash.out[k]];
         if (other === c) continue;
         const dx = other.x - c.x;
         const dy = other.y - c.y;
@@ -240,7 +245,9 @@ export function updateTrafficCarAI(c, dt) {
         }
     }
 
-    for (const p of peds) {
+    const nearP = pedHash.query(c.x, c.y, 130);
+    for (let k = 0; k < nearP; k++) {
+        const p = peds[pedHash.out[k]];
         const dx = p.x - c.x;
         const dy = p.y - c.y;
         const fwdDist = dx * fx + dy * fy;
