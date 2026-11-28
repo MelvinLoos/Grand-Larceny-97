@@ -1,6 +1,7 @@
 import { addComponent, addEntity, removeEntity } from 'bitecs';
 import { CAR_TYPES, STATIONS } from '../config.js';
 import { colorId, colorStr } from '../world/colors.js';
+import { bit, bool, en, installFields, num, snapshotFields } from './accessors.js';
 import { Identity, KIND, Position, PrevPosition, Velocity, nextSeq, world } from './world.js';
 import { MAX_EID, bumpGen } from './refs.js';
 
@@ -40,7 +41,14 @@ export const TrafficNav = {
     reverseT: f64()
 };
 export const Pursuit = { flags: u8(), role: u8(), pinT: f64() };
-export const AgentAI = { mode: u8() };
+export const AgentAI = {
+    mode: u8(), // cars: AI_MODES index
+    panicT: f64(), // peds: seconds of panic left
+    wpT: f64(), // peds: seconds until the idle waypoint is re-rolled
+    wpIdx: u8(), // peds: conga / patrol waypoint index
+    leaderIdx: new Int16Array(MAX_EID), // peds: conga leader (-1 = none)
+    flags: u8() // peds: AIF bits
+};
 export const Elevation = { flags: u8(), sink: f64() };
 
 export const VDF = { MEDKIT_USED: 1, SERVICE_LOCK: 2, MISSION_CAR: 4, DESPAWN: 8 }; // VehicleDamage.flags
@@ -93,21 +101,6 @@ const COMPONENTS = [
 // Old code keeps saying `c.x += ...`, `c.hp <= 0`, `c === player.inCar`; the arrays are always the truth, so there is
 // nothing to sync and nothing to clobber. Object-valued fields that hold JS references (rescue job, roadblock,
 // dismount, jump, grime canvas) stay on the wrapper until their systems migrate.
-const num = (arr) => ({ get: (e) => arr[e], set: (e, v) => void (arr[e] = v) });
-const bool = (arr) => ({ get: (e) => arr[e] !== 0, set: (e, v) => void (arr[e] = v ? 1 : 0) });
-const bit = (arr, m) => ({
-    get: (e) => (arr[e] & m) !== 0,
-    set: (e, v) => void (v ? (arr[e] |= m) : (arr[e] &= ~m))
-});
-const en = (arr, list, name) => ({
-    get: (e) => list[arr[e]],
-    set: (e, v) => {
-        const i = list.indexOf(v);
-        if (i < 0) throw new Error(`unknown ${name}: ${v}`);
-        arr[e] = i;
-    }
-});
-
 const FIELDS = {
     id: num(Identity.legacyId),
     x: num(Position.x),
@@ -207,18 +200,7 @@ class Car {
         return CAR_TYPES[ARCH_KEYS[Vehicle.archetype[this.eid]]];
     }
 }
-for (const [name, d] of Object.entries(FIELDS)) {
-    Object.defineProperty(Car.prototype, name, {
-        get() {
-            return d.get(this.eid);
-        },
-        set(v) {
-            d.set(this.eid, v);
-        },
-        enumerable: true,
-        configurable: true
-    });
-}
+installFields(Car, FIELDS);
 
 // A new car entity with every component zeroed (callers then set the real values: see entities.initCar)
 export function allocCar(typeKey) {
@@ -244,10 +226,7 @@ export function allocCar(typeKey) {
 export function freeCar(c) {
     const eid = c.eid;
     if (!eid) return;
-    const last = {};
-    for (const name of FIELD_NAMES) last[name] = c[name];
-    for (const name of FIELD_NAMES)
-        Object.defineProperty(c, name, { value: last[name], writable: true, enumerable: true, configurable: true });
+    snapshotFields(c, FIELD_NAMES);
     c.eid = 0;
     Identity.kind[eid] = KIND.NONE;
     removeEntity(world, eid);

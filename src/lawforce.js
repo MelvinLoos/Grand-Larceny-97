@@ -11,6 +11,7 @@ import { surfaceAt } from './river.js';
 import { camera, cars, heat, particles, peds, player, roadblocks, spikeStrips } from './state.js';
 import { simRand } from './sim/rng.js';
 import { freeCar } from './ecs/cars.js';
+import { freePed } from './ecs/peds.js';
 import { PF } from './world/pools.js';
 
 // --- TIRES: spike strips and gunfire pop wheels (bits 0..3 = FL, FR, RL, RR) ---
@@ -293,7 +294,7 @@ const BRIDGE_TX = 28; // flat middle tile of every bridge deck
 function removeRoadblock(rb) {
     for (let i = cars.length - 1; i >= 0; i--)
         if (cars[i].roadblock === rb && cars[i] !== player.inCar) freeCar(cars.splice(i, 1)[0]);
-    for (let i = peds.length - 1; i >= 0; i--) if (peds[i].rb === rb) peds.splice(i, 1);
+    for (let i = peds.length - 1; i >= 0; i--) if (peds[i].rb === rb) freePed(peds.splice(i, 1)[0]);
     for (let i = spikeStrips.length - 1; i >= 0; i--) if (spikeStrips[i].rb === rb) spikeStrips.splice(i, 1);
     roadblocks.splice(roadblocks.indexOf(rb), 1);
 }

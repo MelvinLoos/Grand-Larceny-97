@@ -7,6 +7,7 @@ import { showPager, updateHUD } from './feedback.js';
 import { camera, cars, floatingTexts, particles, peds, pickups, player } from './state.js';
 import { clearBullets } from './ecs/world.js';
 import { allocCar, freeCar } from './ecs/cars.js';
+import { freePed, newPed } from './ecs/peds.js';
 import { addDecalMark, clearDecals } from './world/decals.js';
 import { simRand } from './sim/rng.js';
 import { clearTimers } from './sim/timers.js';
@@ -108,6 +109,7 @@ export function pickCarType(districtIdx) {
 export function populateWorld() {
     for (const c of cars) freeCar(c);
     cars.length = 0;
+    for (const p of peds) freePed(p);
     peds.length = 0;
     clearBullets();
     particles.clear();
@@ -156,20 +158,22 @@ export function populateWorld() {
     // Spawn "HALLELUJAH!" Orange Joggers in a synchronized conga line in Central Park!
     const jogStart = LANDMARKS.parkLoop[3];
     for (let j = 0; j < 7; j++) {
-        peds.push({
-            x: jogStart.x - j * 22,
-            y: jogStart.y,
-            angle: 0,
-            speed: 56,
-            color: '#fb923c', // Bright Hallelujah orange!
-            role: 'hallelujah',
-            ...pedLook('hallelujah'),
-            leaderIdx: j === 0 ? -1 : j - 1,
-            waypointIdx: 0,
-            hp: 20,
-            panicTimer: 0,
-            shootTimer: 0
-        });
+        peds.push(
+            newPed({
+                x: jogStart.x - j * 22,
+                y: jogStart.y,
+                angle: 0,
+                speed: 56,
+                color: '#fb923c', // Bright Hallelujah orange!
+                role: 'hallelujah',
+                ...pedLook('hallelujah'),
+                leaderIdx: j === 0 ? -1 : j - 1,
+                waypointIdx: 0,
+                hp: 20,
+                panicTimer: 0,
+                shootTimer: 0
+            })
+        );
     }
 
     // Weapon, Health, Armor & Bribe Pickups spread over the districts
@@ -198,7 +202,7 @@ export function spawnRandomPed(role = 'civilian', nearPlayer = false) {
         if (isSidewalkAt(wx, wy) && !isSolidAt(wx, wy, 8)) {
             const dp = DISTRICTS[getDistrictAt(wx, wy)].peds;
             const shirts = role === 'civilian' && dp.shirts ? dp.shirts : SHIRT_COLORS;
-            peds.push({
+            const ped = newPed({
                 x: wx,
                 y: wy,
                 angle: Math.floor(simRand() * 4) * (Math.PI * 0.5),
@@ -210,7 +214,8 @@ export function spawnRandomPed(role = 'civilian', nearPlayer = false) {
                 panicTimer: 0,
                 shootTimer: 0.6
             });
-            return peds[peds.length - 1];
+            peds.push(ped);
+            return ped;
         }
     }
     return null;
@@ -219,7 +224,7 @@ export function spawnRandomPed(role = 'civilian', nearPlayer = false) {
 // On-foot law enforcement / medic: one factory so every role gets the same stats everywhere
 const LAW_HP = { cop: 65, swat: 110, fed: 70, medic: 40 };
 export function spawnLawPed(role, x, y, angle = 0, extra = {}) {
-    const p = {
+    const p = newPed({
         x,
         y,
         angle,
@@ -232,7 +237,7 @@ export function spawnLawPed(role, x, y, angle = 0, extra = {}) {
         shootTimer: 0.6 + simRand() * 0.5,
         burst: 0,
         ...extra
-    };
+    });
     peds.push(p);
     return p;
 }

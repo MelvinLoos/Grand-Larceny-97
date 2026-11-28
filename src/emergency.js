@@ -6,6 +6,7 @@ import { PUNK_HAIR, SHIRT_COLORS, pedLook } from './palette.js';
 import { acquireField, releaseField, setFieldReaper } from './world/flow.js';
 import { camera, cars, emergency, particles, peds, player } from './state.js';
 import { freeCar } from './ecs/cars.js';
+import { newPed } from './ecs/peds.js';
 import { removeCorpse } from './world/decals.js';
 import { PF } from './world/pools.js';
 import { simRand } from './sim/rng.js';
@@ -257,18 +258,20 @@ export function updateMedic(p, dt) {
         }
         if (j.t > 2) {
             removeCorpse(t.decal);
-            peds.push({
-                x: t.x,
-                y: t.y,
-                angle: simRand() * Math.PI * 2,
-                speed: 46,
-                color: pick(SHIRT_COLORS),
-                role: 'civilian',
-                ...pedLook('civilian', simRand() < 0.1 ? PUNK_HAIR : null),
-                hp: 25,
-                panicTimer: 2,
-                shootTimer: 0.6
-            });
+            peds.push(
+                newPed({
+                    x: t.x,
+                    y: t.y,
+                    angle: simRand() * Math.PI * 2,
+                    speed: 46,
+                    color: pick(SHIRT_COLORS),
+                    role: 'civilian',
+                    ...pedLook('civilian', simRand() < 0.1 ? PUNK_HAIR : null),
+                    hp: 25,
+                    panicTimer: 2,
+                    shootTimer: 0.6
+                })
+            );
             j.state = 'return';
         }
     } else {
