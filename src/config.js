@@ -1,3 +1,4 @@
+import { simRand } from './sim/rng.js';
 // --- CONFIGURATION & CONSTANTS ---
 export const TILE = 144; // Size of one city tile in world pixels
 export const MAP_SIZE = 60; // 60x60 city grid (8640 x 8640 world)
@@ -147,7 +148,7 @@ export const CIVIL_STATIONS = ['rush', 'meter', 'crash', 'beige', 'talk', 'harbo
 export const pickStation = (spec) => {
     let total = 0;
     for (const k in spec.stations) total += spec.stations[k];
-    let r = Math.random() * total;
+    let r = simRand() * total;
     for (const k in spec.stations) {
         r -= spec.stations[k];
         if (r <= 0) return k;

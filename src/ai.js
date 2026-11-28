@@ -1,4 +1,4 @@
-import { audio } from './audio.js';
+import { audio } from './sim/audio.js';
 import {
     DIR_VECS,
     applyWallFeelers,
@@ -13,6 +13,7 @@ import {
 import { MAP_SIZE, TILE, T_ROAD_H, T_ROAD_V, T_ROAD_X, WANTED_TIERS, flatCount, flatSpeedMul } from './config.js';
 import { deployCrew } from './lawforce.js';
 import { cars, heat, mapGrid, peds, player } from './state.js';
+import { simRand } from './sim/rng.js';
 
 // --- SMART TRAFFIC & POLICE DRIVING AI ---
 export function driveAICarToward(c, targetX, targetY, desiredSpeed, dt) {
@@ -129,11 +130,11 @@ export function updateTrafficCarAI(c, dt) {
                 );
                 if (validDirs.length === 0) {
                     c.nextRoadDir = reverseDir;
-                } else if (validDirs.includes(c.roadDir) && Math.random() < 0.58) {
+                } else if (validDirs.includes(c.roadDir) && simRand() < 0.58) {
                     // 58% chance to continue straight down the avenue if open
                     c.nextRoadDir = c.roadDir;
                 } else {
-                    c.nextRoadDir = validDirs[Math.floor(Math.random() * validDirs.length)];
+                    c.nextRoadDir = validDirs[Math.floor(simRand() * validDirs.length)];
                 }
             }
 
@@ -214,7 +215,7 @@ export function updateTrafficCarAI(c, dt) {
             if (fwdDist < 62) {
                 desiredSpeed = 0;
                 if (other === player.inCar && c.honkCooldown <= 0 && Math.hypot(c.x - player.x, c.y - player.y) < 420) {
-                    c.honkCooldown = 4 + Math.random() * 3;
+                    c.honkCooldown = 4 + simRand() * 3;
                     audio.horn(c);
                 }
             } else {

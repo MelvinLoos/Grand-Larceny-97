@@ -1,10 +1,10 @@
-import { audio } from './audio.js';
+import { audio } from './sim/audio.js';
 import { LANDMARKS } from './city.js';
 import { PHONE_RING_PERIOD, PHONE_RING_ON } from './config.js';
 import { pedLook } from './palette.js';
 import { addCar, createCar } from './entities.js';
 import { addCrime, clearHeat } from './heat.js';
-import { addScore, showBigBanner, showPager, spawnFloatingText, updateHUD } from './hud.js';
+import { addScore, showBigBanner, showPager, spawnFloatingText, updateHUD } from './feedback.js';
 import { cars, mission, payphones, peds, player } from './state.js';
 
 // A retried mission must never leave its old vehicle behind: it would stack on the new one at the same spot

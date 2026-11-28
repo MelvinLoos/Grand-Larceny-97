@@ -1,14 +1,16 @@
-import { audio } from './audio.js';
+import { audio } from './sim/audio.js';
 import { hasLineOfSight, isSolidAt, normalizeAngle, walkBlockedAt } from './city.js';
 import { surfaceAt } from './river.js';
 import { resetSwim } from './stunts.js';
 import { TILE, WEAPONS, isLaw } from './config.js';
 import { addDecal } from './entities.js';
-import { addScore, hideRadio, showBigBanner, showRadio, spawnFloatingText, updateHUD } from './hud.js';
-import { buzz } from './haptics.js';
+import { addScore, hideRadio, showBigBanner, showRadio, spawnFloatingText, updateHUD } from './feedback.js';
+import { buzz } from './feedback.js';
 import { addCrime, clearHeat } from './heat.js';
 import { pedLook } from './palette.js';
 import { bullets, camera, cars, decals, emergency, game, mission, particles, peds, player } from './state.js';
+import { simRand } from './sim/rng.js';
+import { after } from './sim/timers.js';
 
 // --- AIM ASSIST (touch) ---
 export function findAimTarget(x, y, facing) {
@@ -184,7 +186,7 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
         return;
     }
 
-    const spread = weaponIdx === 2 ? (Math.random() - 0.5) * 0.14 : 0.02 * (Math.random() - 0.5);
+    const spread = weaponIdx === 2 ? (simRand() - 0.5) * 0.14 : 0.02 * (simRand() - 0.5);
     const finalAng = angle + spread;
     bullets.push({
         x: x + Math.cos(finalAng) * 20,
@@ -226,20 +228,20 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
 export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul = 1) {
     audio.explosion(x, y, dmgMul > 1);
     camera.shake = Math.max(camera.shake, 18);
-    addDecal('crater', x, y, Math.random() * 6.28, radius * 0.42, 'rgba(15, 15, 15, 0.72)');
+    addDecal('crater', x, y, simRand() * 6.28, radius * 0.42, 'rgba(15, 15, 15, 0.72)');
 
     // Fireball particles
     for (let i = 0; i < 32; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const spd = 40 + Math.random() * 260;
+        const a = simRand() * Math.PI * 2;
+        const spd = 40 + simRand() * 260;
         particles.push({
             x,
             y,
             vx: Math.cos(a) * spd,
             vy: Math.sin(a) * spd,
-            size: 10 + Math.random() * 18,
+            size: 10 + simRand() * 18,
             color: i % 3 === 0 ? '#fef08a' : i % 2 === 0 ? '#ff8a2a' : '#b8322a',
-            life: 0.35 + Math.random() * 0.45,
+            life: 0.35 + simRand() * 0.45,
             maxLife: 0.8
         });
     }
@@ -282,17 +284,15 @@ export function destroyCar(car, byPlayer = true) {
         addScore(car.spec.value, car.x, car.y, 'BOOM!');
         addCrime(car.spec.isPolice ? 'copWreck' : 'wreck', { x: car.x, y: car.y });
     }
-    car.burnT = 20 + Math.random() * 10; // the wreck burns until a fire truck douses it
-    setTimeout(() => {
-        triggerExplosion(car.x, car.y, 130, byPlayer);
-    }, 60);
+    car.burnT = 20 + simRand() * 10; // the wreck burns until a fire truck douses it
+    after(0.06, () => triggerExplosion(car.x, car.y, 130, byPlayer));
 }
 
 export function damagePed(ped, amount, byPlayer = true) {
     ped.hp -= amount;
     if (byPlayer && isLaw(ped)) ped.provoked = true;
     if (ped.hp <= 0) {
-        addDecal('corpse', ped.x, ped.y, Math.random() * 6.28, (Math.random() * 3) | 0, ped.color);
+        addDecal('corpse', ped.x, ped.y, simRand() * 6.28, (simRand() * 3) | 0, ped.color);
         const corpse = decals[decals.length - 1];
         corpse.head = ped.skin || '#fed7aa';
         // Casualties are logged for the paramedics (2+ nearby sends an ambulance)
@@ -300,7 +300,7 @@ export function damagePed(ped, amount, byPlayer = true) {
             emergency.casualties.push({ x: ped.x, y: ped.y, age: 0, decal: corpse, claimed: false });
         }
     }
-    addDecal('blood', ped.x, ped.y, 0, 7 + Math.random() * 5, 'rgba(185, 28, 28, 0.75)');
+    addDecal('blood', ped.x, ped.y, 0, 7 + simRand() * 5, 'rgba(185, 28, 28, 0.75)');
     if (ped.hp <= 0) {
         if (byPlayer) {
             const pts = ped.role === 'cop' ? 500 : isLaw(ped) ? 900 : ped.role === 'boss' ? 2500 : 100;

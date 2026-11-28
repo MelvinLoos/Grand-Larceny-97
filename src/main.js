@@ -21,6 +21,8 @@ import { render } from './render.js';
 import * as state from './state.js';
 import { camera, game, player, view } from './state.js';
 import { handleResize, setupEvents } from './ui.js';
+import { drainToShell } from './shell.js';
+import { seedRandom } from './sim/rng.js';
 import { update } from './update.js';
 
 const boxWindow = document.getElementById('box-window');
@@ -78,7 +80,11 @@ function gameLoop(timestamp) {
 
     reloadIfReady();
     audio.setActive(game.state !== 'paused'); // paused / map / hidden tab: suspend every loop and the radio clock
-    if (game.state !== 'paused') update(dt);
+    if (game.state !== 'paused') {
+        update(dt);
+        audio.updateWorld(); // engine, tires, sirens and radio follow the world
+    }
+    drainToShell(); // sim events -> audio / HUD (also while paused, so menu-triggered events still flush)
     if (game.state === 'title') {
         // Attract mode: the camera drifts over Neon Bay behind the box window
         const t = timestamp * 0.001;
@@ -96,6 +102,7 @@ function gameLoop(timestamp) {
 
 // --- BOOTSTRAP (module scripts run after the document is parsed) ---
 async function init() {
+    seedRandom();
     handleResize();
     await Promise.all([bakeFoliage(), bakeVehicles()]);
     buildCity();

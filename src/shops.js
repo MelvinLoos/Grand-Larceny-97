@@ -1,9 +1,10 @@
-import { audio } from './audio.js';
+import { audio } from './sim/audio.js';
 import { DIR_VECS, isSolidAt, normalizeAngle } from './city.js';
 import { TILE } from './config.js';
 import { VEHICLE_PALETTE } from './palette.js';
-import { hideRadio, showBigBanner, spawnFloatingText, updateHUD } from './hud.js';
+import { hideRadio, showBigBanner, spawnFloatingText, updateHUD } from './feedback.js';
 import { bays, cars, exportBoard, particles, player } from './state.js';
+import { simRand } from './sim/rng.js';
 
 // --- DRIVE-IN GARAGE BAYS ---
 // One prefab (a T_BAY tile recessed into a building, shutter on the open side) serves three shops.
@@ -64,7 +65,7 @@ function serve(b, car, chk) {
         const hadFlats = car.poppedTires > 0;
         car.poppedTires = 0; // fresh rubber on all four corners
         let id;
-        do id = Math.floor(Math.random() * VEHICLE_PALETTE.length);
+        do id = Math.floor(simRand() * VEHICLE_PALETTE.length);
         while (VEHICLE_PALETTE[id] === car.color);
         car.paletteID = id;
         car.color = VEHICLE_PALETTE[id];
@@ -194,15 +195,15 @@ export function updateBays(dt) {
             if (b.type === 'spray' && b.timer < SERVICE_TIME - 0.3) {
                 // multicolour paint mist puffs out from under the shutter
                 for (let i = 0; i < 3; i++) {
-                    const side = (Math.random() - 0.5) * TILE * 0.7;
-                    const out = 50 + Math.random() * 70;
+                    const side = (simRand() - 0.5) * TILE * 0.7;
+                    const out = 50 + simRand() * 70;
                     particles.push({
                         x: b.x + v.dx * TILE * 0.5 - v.dy * side,
                         y: b.y + v.dy * TILE * 0.5 + v.dx * side,
-                        vx: v.dx * out + (Math.random() - 0.5) * 40,
-                        vy: v.dy * out + (Math.random() - 0.5) * 40,
-                        size: 4 + Math.floor(Math.random() * 3) * 2,
-                        color: MIST[Math.floor(Math.random() * MIST.length)],
+                        vx: v.dx * out + (simRand() - 0.5) * 40,
+                        vy: v.dy * out + (simRand() - 0.5) * 40,
+                        size: 4 + Math.floor(simRand() * 3) * 2,
+                        color: MIST[Math.floor(simRand() * MIST.length)],
                         life: 0.6,
                         maxLife: 0.6,
                         square: true

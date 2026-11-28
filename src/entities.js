@@ -3,8 +3,10 @@ import { CAR_TYPES, MAP_SIZE, SWIM_TIME, TILE, pickStation } from './config.js';
 import { DISTRICTS, getDistrictAt, pickWeighted } from './districts.js';
 import { surfaceAt } from './river.js';
 import { PUNK_HAIR, ROLE_COLORS, pedLook, SHIRT_COLORS, VEHICLE_PALETTE } from './palette.js';
-import { showPager, updateHUD } from './hud.js';
+import { showPager, updateHUD } from './feedback.js';
 import { bullets, camera, cars, decals, floatingTexts, particles, peds, pickups, player } from './state.js';
+import { simRand } from './sim/rng.js';
+import { clearTimers } from './sim/timers.js';
 
 export function addDecal(type, x, y, angle = 0, size = 10, color = 'rgba(0,0,0,0.45)') {
     decals.push({ type, x, y, angle, size, color });
@@ -21,7 +23,7 @@ export function addCar(c) {
 }
 
 // Foot crew a cruiser carries: they climb out when it is pinned or the player is on foot nearby
-const CREW = { police: () => 1 + Math.floor(Math.random() * 2), fbi_car: () => 2, swat_van: () => 3 };
+const CREW = { police: () => 1 + Math.floor(simRand() * 2), fbi_car: () => 2, swat_van: () => 3 };
 
 export function createCar(typeKey, x, y, angle = 0, aiMode = 'traffic') {
     const spec = CAR_TYPES[typeKey];
@@ -30,9 +32,9 @@ export function createCar(typeKey, x, y, angle = 0, aiMode = 'traffic') {
     let color;
     if (spec.tint) {
         const pal = DISTRICTS[getDistrictAt(x, y)].carPalette;
-        paletteID = pal[Math.floor(Math.random() * pal.length)];
+        paletteID = pal[Math.floor(simRand() * pal.length)];
         color = VEHICLE_PALETTE[paletteID];
-    } else color = spec.colors[Math.floor(Math.random() * spec.colors.length)];
+    } else color = spec.colors[Math.floor(simRand() * spec.colors.length)];
     const initDir = angleToRoadDir(angle);
     const surf = surfaceAt(x, y);
     return {
@@ -69,7 +71,7 @@ export function createCar(typeKey, x, y, angle = 0, aiMode = 'traffic') {
         roadDir: initDir,
         nextRoadDir: initDir,
         intersectKey: -1,
-        cruiseSpeed: Math.min(245, spec.maxSpeed * (0.44 + Math.random() * 0.08)),
+        cruiseSpeed: Math.min(245, spec.maxSpeed * (0.44 + simRand() * 0.08)),
         honkCooldown: 0,
         stuckTimer: 0,
         reverseTimer: 0,
@@ -104,6 +106,7 @@ export function populateWorld() {
     pickups.length = 0;
     decals.length = 0;
     floatingTexts.length = 0;
+    clearTimers();
 
     // Spawn Player on Central Park's north plaza
     player.x = LANDMARKS.playerSpawn.x;
@@ -163,7 +166,7 @@ export function populateWorld() {
 
     // Weapon, Health, Armor & Bribe Pickups spread over the districts
     for (const p of LANDMARKS.pickups) {
-        pickups.push({ ...p, timer: 0, hintT: 0, seed: Math.random() * Math.PI * 2 });
+        pickups.push({ ...p, timer: 0, hintT: 0, seed: simRand() * Math.PI * 2 });
     }
 
     camera.x = player.x;
@@ -176,13 +179,13 @@ export function spawnRandomPed(role = 'civilian', nearPlayer = false) {
     for (let tries = 0; tries < 20; tries++) {
         let wx, wy;
         if (nearPlayer) {
-            const ang = Math.random() * Math.PI * 2;
-            const dist = 520 + Math.random() * 380;
+            const ang = simRand() * Math.PI * 2;
+            const dist = 520 + simRand() * 380;
             wx = player.x + Math.cos(ang) * dist;
             wy = player.y + Math.sin(ang) * dist;
         } else {
-            wx = (2 + Math.random() * (MAP_SIZE - 4)) * TILE;
-            wy = (2 + Math.random() * (MAP_SIZE - 4)) * TILE;
+            wx = (2 + simRand() * (MAP_SIZE - 4)) * TILE;
+            wy = (2 + simRand() * (MAP_SIZE - 4)) * TILE;
         }
         if (isSidewalkAt(wx, wy) && !isSolidAt(wx, wy, 8)) {
             const dp = DISTRICTS[getDistrictAt(wx, wy)].peds;
@@ -190,9 +193,9 @@ export function spawnRandomPed(role = 'civilian', nearPlayer = false) {
             peds.push({
                 x: wx,
                 y: wy,
-                angle: Math.floor(Math.random() * 4) * (Math.PI * 0.5),
+                angle: Math.floor(simRand() * 4) * (Math.PI * 0.5),
                 speed: role === 'cop' ? 115 : 46,
-                color: role === 'cop' ? '#1d4ed8' : shirts[Math.floor(Math.random() * shirts.length)],
+                color: role === 'cop' ? '#1d4ed8' : shirts[Math.floor(simRand() * shirts.length)],
                 role,
                 ...pedLook(role, role === 'civilian' && dp.punk ? PUNK_HAIR : null),
                 hp: role === 'cop' ? 60 : role === 'boss' ? 120 : 25,
@@ -218,7 +221,7 @@ export function spawnLawPed(role, x, y, angle = 0, extra = {}) {
         ...pedLook(role),
         hp: LAW_HP[role],
         panicTimer: 0,
-        shootTimer: 0.6 + Math.random() * 0.5,
+        shootTimer: 0.6 + simRand() * 0.5,
         burst: 0,
         ...extra
     };

@@ -1,14 +1,14 @@
-import { audio } from './audio.js';
+import { audio } from './sim/audio.js';
 import { triggerWastedOrBusted } from './combat.js';
 import { CAR_H, GRAVITY, LAUNCH_K, MIN_LAUNCH_SPEED, SINK_TIME, STUNT_MIN_DIST, SWIM_TIME, TILE } from './config.js';
 import { pickRoadSpawnNear } from './city.js';
 import { getDistrictAt } from './districts.js';
 import { addCar, createCar, pickCarType } from './entities.js';
-import { buzz } from './haptics.js';
-import { addScore, showBigBanner } from './hud.js';
+import { addScore, buzz, showBigBanner, showBreath } from './feedback.js';
 import { HAZARD } from './palette.js';
 import { RIVER, surfaceAt } from './river.js';
 import { camera, cars, particles, peds, player } from './state.js';
+import { simRand } from './sim/rng.js';
 
 const FISHES = 'SLEEPING WITH THE FISHES';
 
@@ -31,20 +31,20 @@ export function splashAt(x, y, heavy = true) {
         });
     }
     for (let i = 0, k = heavy ? 20 : 9; i < k; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const sp = 50 + Math.random() * (heavy ? 190 : 110);
+        const a = simRand() * Math.PI * 2;
+        const sp = 50 + simRand() * (heavy ? 190 : 110);
         particles.push({
             x,
             y,
             vx: Math.cos(a) * sp,
             vy: Math.sin(a) * sp - 24,
-            size: 2 + ((Math.random() * 3) | 0),
+            size: 2 + ((simRand() * 3) | 0),
             square: true,
             drag: 2.4,
             amp: 0,
             phase: 0,
-            color: Math.random() < 0.55 ? '#f2f8f6' : '#7fd6e6',
-            life: 0.45 + Math.random() * 0.35,
+            color: simRand() < 0.55 ? '#f2f8f6' : '#7fd6e6',
+            life: 0.45 + simRand() * 0.35,
             maxLife: 0.8
         });
     }
@@ -58,14 +58,14 @@ export function breakBarrier(b) {
     audio.snap(cx, cy);
     const cols = b.kind === 'sawhorse' ? ['#e8731f', '#f4efe0'] : ['#8b5a45', '#c89a6a'];
     for (let i = 0; i < 14; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const sp = 70 + Math.random() * 190;
+        const a = simRand() * Math.PI * 2;
+        const sp = 70 + simRand() * 190;
         particles.push({
-            x: cx + (Math.random() - 0.5) * (b.x1 - b.x0),
-            y: cy + (Math.random() - 0.5) * (b.y1 - b.y0),
+            x: cx + (simRand() - 0.5) * (b.x1 - b.x0),
+            y: cy + (simRand() - 0.5) * (b.y1 - b.y0),
             vx: Math.cos(a) * sp,
             vy: Math.sin(a) * sp,
-            size: 3 + ((Math.random() * 3) | 0),
+            size: 3 + ((simRand() * 3) | 0),
             square: true,
             color: cols[i & 1],
             life: 0.5,
@@ -96,15 +96,15 @@ function updateSink(c, dt) {
     c.sink += dt / SINK_TIME;
     // The driver holds their breath for the whole plunge: the bar empties exactly as the car goes under
     if (player.inCar === c) showBreath(Math.max(0, 1 - c.sink));
-    if (Math.random() < dt * 14) {
+    if (simRand() < dt * 14) {
         particles.push({
-            x: c.x + (Math.random() - 0.5) * c.spec.w,
-            y: c.y + (Math.random() - 0.5) * c.spec.l * 0.6,
-            vx: (Math.random() - 0.5) * 14,
-            vy: -26 - Math.random() * 22,
-            size: 2 + ((Math.random() * 2) | 0),
+            x: c.x + (simRand() - 0.5) * c.spec.w,
+            y: c.y + (simRand() - 0.5) * c.spec.l * 0.6,
+            vx: (simRand() - 0.5) * 14,
+            vy: -26 - simRand() * 22,
+            size: 2 + ((simRand() * 2) | 0),
             square: true,
-            color: Math.random() < 0.5 ? '#f2f8f6' : '#9fe2ee',
+            color: simRand() < 0.5 ? '#f2f8f6' : '#9fe2ee',
             life: 0.7,
             maxLife: 0.7
         });
@@ -188,14 +188,14 @@ function land(c, s) {
     c.onRamp = s.ramp;
     audio.landing(c.x, c.y, impact);
     for (let i = 0; i < 12; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const sp = 60 + Math.random() * 180;
+        const a = simRand() * Math.PI * 2;
+        const sp = 60 + simRand() * 180;
         particles.push({
             x: c.x + Math.cos(a) * c.spec.w * 0.4,
             y: c.y + Math.sin(a) * c.spec.l * 0.3,
             vx: Math.cos(a) * sp,
             vy: Math.sin(a) * sp,
-            size: 2 + ((Math.random() * 2) | 0),
+            size: 2 + ((simRand() * 2) | 0),
             square: true,
             color: i % 3 === 0 ? '#ffd400' : i % 2 ? '#ff8a2a' : '#f4efe0',
             life: 0.3,
@@ -245,15 +245,6 @@ export function reapSunk() {
 }
 
 // --- ON FOOT IN THE WATER ---
-let breathEl = null;
-export function showBreath(frac) {
-    breathEl ||= document.getElementById('hud-breath');
-    if (!breathEl) return;
-    const row = breathEl.closest('.breath-row');
-    row.hidden = frac === null;
-    if (frac !== null) breathEl.style.width = `${Math.max(0, frac) * 100}%`;
-}
-
 export function resetSwim() {
     player.swimming = false;
     player.breath = SWIM_TIME;

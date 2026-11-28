@@ -14,6 +14,14 @@ export default [
         rules: { 'no-unused-vars': ['warn', { args: 'none' }] }
     },
     {
+        files: ['tests/**/*.js'],
+        languageOptions: {
+            ecmaVersion: 2022,
+            sourceType: 'module',
+            globals: { ...globals.node, __BUILD__: 'readonly' }
+        }
+    },
+    {
         files: ['public/sw-*.js'],
         languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: globals.serviceworker }
     },
