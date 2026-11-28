@@ -12,6 +12,7 @@ import { addDecalMark, clearDecals } from './world/decals.js';
 import { simRand } from './sim/rng.js';
 import { clearTimers } from './sim/timers.js';
 import { clearTiers } from './sim/tiers.js';
+import { initCitizens } from './sim/citizens.js';
 
 export function addDecal(type, x, y, angle = 0, size = 10, color = 'rgba(0,0,0,0.45)') {
     addDecalMark(type, x, y, angle, size, color);
@@ -119,6 +120,7 @@ export function populateWorld() {
     floatingTexts.clear();
     clearTimers();
     clearTiers();
+    initCitizens();
 
     // Spawn Player on Central Park's north plaza
     player.x = LANDMARKS.playerSpawn.x;
