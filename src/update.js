@@ -69,6 +69,7 @@ import {
     view
 } from './state.js';
 import { updateBullets } from './ecs/bullets.js';
+import { freePed, newPed } from './ecs/peds.js';
 import { simClock } from './sim/clock.js';
 import { PF } from './world/pools.js';
 import { recountResidents } from './world/chunks.js';
@@ -135,20 +136,22 @@ function updateGangs(dt) {
         const x = t.x0 + 30 + simRand() * (t.x1 - t.x0 - 60);
         const y = t.y0 + 30 + simRand() * (t.y1 - t.y0 - 60);
         if (isSolidAt(x, y, 10) || Math.hypot(x - player.x, y - player.y) < 200) return;
-        peds.push({
-            x,
-            y,
-            angle: simRand() * Math.PI * 2,
-            speed: 42,
-            color: t.jacket,
-            role: 'gangster',
-            turf: idx,
-            hostileTimer: 0,
-            ...pedLook('civilian', PUNK_HAIR),
-            hp: 55,
-            panicTimer: 0,
-            shootTimer: 0.6
-        });
+        peds.push(
+            newPed({
+                x,
+                y,
+                angle: simRand() * Math.PI * 2,
+                speed: 42,
+                color: t.jacket,
+                role: 'gangster',
+                turf: idx,
+                hostileTimer: 0,
+                ...pedLook('civilian', PUNK_HAIR),
+                hp: 55,
+                panicTimer: 0,
+                shootTimer: 0.6
+            })
+        );
     });
 }
 
@@ -784,7 +787,7 @@ export function update(dt) {
     for (let i = peds.length - 1; i >= 0; i--) {
         const p = peds[i];
         if (p.hp <= 0) {
-            peds.splice(i, 1);
+            freePed(peds.splice(i, 1)[0]);
             continue;
         }
 
@@ -832,7 +835,7 @@ export function update(dt) {
                 (isLaw(p) && !p.cover && distP > 1800)) &&
             simRand() < dt * 0.4
         ) {
-            peds.splice(i, 1);
+            freePed(peds.splice(i, 1)[0]);
             continue;
         }
         const canSeePlayer = distP < 420 && hasLineOfSight(p.x, p.y, player.x, player.y);
@@ -848,7 +851,7 @@ export function update(dt) {
 
         if (p.cruiser && p.retreat) {
             if (returnToCruiser(p, dt)) {
-                peds.splice(i, 1);
+                freePed(peds.splice(i, 1)[0]);
                 continue;
             }
         } else if (p.role === 'medic') {

@@ -9,6 +9,7 @@ import { buzz } from './feedback.js';
 import { addCrime, clearHeat } from './heat.js';
 import { pedLook } from './palette.js';
 import { camera, cars, emergency, game, mission, particles, peds, player } from './state.js';
+import { newPed } from './ecs/peds.js';
 import { spawnBullet } from './ecs/world.js';
 import { addCorpse } from './world/decals.js';
 import { simRand } from './sim/rng.js';
@@ -98,18 +99,20 @@ export function toggleEnterExitVehicle() {
         // Pull out existing AI driver!
         if (bestCar.driver && bestCar.aiMode !== 'parked') {
             const ejectAng = bestCar.angle - Math.PI * 0.5;
-            peds.push({
-                x: bestCar.x + Math.cos(ejectAng) * 32,
-                y: bestCar.y + Math.sin(ejectAng) * 32,
-                angle: ejectAng,
-                speed: 90,
-                color: bestCar.spec.isPolice ? '#1d4ed8' : '#f87171',
-                role: bestCar.spec.isPolice ? 'cop' : 'civilian',
-                ...pedLook(bestCar.spec.isPolice ? 'cop' : 'civilian'),
-                hp: 30,
-                panicTimer: 4,
-                shootTimer: 0.8
-            });
+            peds.push(
+                newPed({
+                    x: bestCar.x + Math.cos(ejectAng) * 32,
+                    y: bestCar.y + Math.sin(ejectAng) * 32,
+                    angle: ejectAng,
+                    speed: 90,
+                    color: bestCar.spec.isPolice ? '#1d4ed8' : '#f87171',
+                    role: bestCar.spec.isPolice ? 'cop' : 'civilian',
+                    ...pedLook(bestCar.spec.isPolice ? 'cop' : 'civilian'),
+                    hp: 30,
+                    panicTimer: 4,
+                    shootTimer: 0.8
+                })
+            );
             audio.yelp(bestCar.x, bestCar.y);
             addCrime(bestCar.spec.isPolice ? 'copJack' : 'jack', { x: bestCar.x, y: bestCar.y });
             alertGangs(bestCar.x, bestCar.y);

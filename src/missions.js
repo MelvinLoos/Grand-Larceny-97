@@ -7,6 +7,7 @@ import { addCrime, clearHeat } from './heat.js';
 import { addScore, showBigBanner, showPager, spawnFloatingText, updateHUD } from './feedback.js';
 import { cars, mission, payphones, peds, player } from './state.js';
 import { freeCar } from './ecs/cars.js';
+import { newPed } from './ecs/peds.js';
 
 // A retried mission must never leave its old vehicle behind: it would stack on the new one at the same spot
 function clearMissionCars() {
@@ -46,7 +47,7 @@ export function startPayphoneMission(phone) {
         mission.stage = 1;
         const bx = LANDMARKS.missions.boss.x;
         const by = LANDMARKS.missions.boss.y;
-        const boss = {
+        const boss = newPed({
             x: bx,
             y: by,
             angle: 0,
@@ -57,22 +58,24 @@ export function startPayphoneMission(phone) {
             hp: 130,
             panicTimer: 0,
             shootTimer: 0.4
-        };
+        });
         peds.push(boss);
         // Two bodyguards
         for (let g = -1; g <= 1; g += 2) {
-            peds.push({
-                x: bx + g * 35,
-                y: by + 25,
-                angle: 0,
-                speed: 85,
-                color: '#7f1d1d',
-                role: 'guard',
-                ...pedLook('guard'),
-                hp: 65,
-                panicTimer: 0,
-                shootTimer: 0.5
-            });
+            peds.push(
+                newPed({
+                    x: bx + g * 35,
+                    y: by + 25,
+                    angle: 0,
+                    speed: 85,
+                    color: '#7f1d1d',
+                    role: 'guard',
+                    ...pedLook('guard'),
+                    hp: 65,
+                    panicTimer: 0,
+                    shootTimer: 0.5
+                })
+            );
         }
         mission.targetEntity = boss;
         mission.targetX = bx;
