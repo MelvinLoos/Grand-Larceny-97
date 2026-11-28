@@ -5,6 +5,7 @@ import { addCar, createCar, spawnLawPed } from './entities.js';
 import { PUNK_HAIR, SHIRT_COLORS, pedLook } from './palette.js';
 import { acquireField, releaseField, setFieldReaper } from './world/flow.js';
 import { camera, cars, emergency, particles, peds, player } from './state.js';
+import { freeCar } from './ecs/cars.js';
 import { removeCorpse } from './world/decals.js';
 import { PF } from './world/pools.js';
 import { simRand } from './sim/rng.js';
@@ -70,7 +71,7 @@ function dispatchAmbulance() {
             if (!spot) return;
             const c = createCar('ambulance', spot.x, spot.y, spot.angle, 'rescue');
             const flow = acquireField(c);
-            if (!flow) return;
+            if (!flow) return freeCar(c);
             c.rescue = {
                 kind: 'ambulance',
                 state: 'drive',
@@ -105,7 +106,7 @@ function dispatchFireTruck() {
     if (!spot) return;
     const c = createCar('firetruck', spot.x, spot.y, spot.angle, 'rescue');
     const flow = acquireField(c);
-    if (!flow) return;
+    if (!flow) return freeCar(c);
     c.rescue = { kind: 'fire', state: 'drive', target: best, flow, flowT: 0, age: 0, hornT: 0 };
     addCar(c);
     emergency.fireCd = 40;

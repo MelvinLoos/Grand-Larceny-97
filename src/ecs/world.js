@@ -9,9 +9,13 @@ export const world = createWorld();
 const f64 = () => new Float64Array(MAX_EID);
 const f32 = () => new Float32Array(MAX_EID);
 
-export const KIND = { NONE: 0, BULLET: 1 };
+export const KIND = { NONE: 0, BULLET: 1, CAR: 2 };
 
-export const Identity = { kind: new Uint8Array(MAX_EID), seq: new Uint32Array(MAX_EID) }; // seq = spawn order
+export const Identity = {
+    kind: new Uint8Array(MAX_EID),
+    seq: new Uint32Array(MAX_EID), // spawn order
+    legacyId: new Uint32Array(MAX_EID) // the old per-car id (audio and recycling keep identity through it)
+};
 export const Position = { x: f64(), y: f64(), z: f64() };
 export const PrevPosition = { x: f32(), y: f32(), z: f32(), angle: f32() }; // render interpolation
 export const Velocity = { vx: f64(), vy: f64(), vz: f64() };

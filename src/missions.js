@@ -6,11 +6,12 @@ import { addCar, createCar } from './entities.js';
 import { addCrime, clearHeat } from './heat.js';
 import { addScore, showBigBanner, showPager, spawnFloatingText, updateHUD } from './feedback.js';
 import { cars, mission, payphones, peds, player } from './state.js';
+import { freeCar } from './ecs/cars.js';
 
 // A retried mission must never leave its old vehicle behind: it would stack on the new one at the same spot
 function clearMissionCars() {
     for (let i = cars.length - 1; i >= 0; i--) {
-        if (cars[i].missionCar && cars[i] !== player.inCar) cars.splice(i, 1);
+        if (cars[i].missionCar && cars[i] !== player.inCar) freeCar(cars.splice(i, 1)[0]);
     }
 }
 
