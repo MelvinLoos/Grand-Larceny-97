@@ -19,6 +19,7 @@ export async function boot(seed = 1997, { populate = true } = {}) {
     const timers = await import('../src/sim/timers.js');
     const clock = await import('../src/sim/clock.js');
     const decals = await import('../src/world/decals.js');
+    const tiers = await import('../src/sim/tiers.js');
     const { update } = await import('../src/update.js');
 
     city.buildCity();
@@ -44,6 +45,7 @@ export async function boot(seed = 1997, { populate = true } = {}) {
         timers,
         clock,
         decals,
+        tiers,
         log,
         // Advances n fixed steps; script(i) may set keys / call game functions before step i
         tick(n, script) {
@@ -60,8 +62,26 @@ export async function boot(seed = 1997, { populate = true } = {}) {
 const round = (v) => Math.round(v * 1000) / 1000;
 
 // Stable, rounded picture of the world for snapshots
+// Every car in the world in creation order, live or shelved as a tier record, so snapshots do not depend on tiers
+export function allCars(sim) {
+    const { records } = sim.tiers;
+    const keys = Object.keys(sim.config.CAR_TYPES);
+    const shelved = [];
+    for (let r = 0; r < records.used.length; r++)
+        if (records.used[r])
+            shelved.push({
+                id: records.legacyId[r],
+                typeKey: keys[records.archetype[r]],
+                x: records.x[r],
+                y: records.y[r],
+                hp: records.hp[r],
+                aiMode: 'parked'
+            });
+    return [...sim.state.cars, ...shelved].sort((a, b) => a.id - b.id);
+}
+
 export function snapshot(sim) {
-    const { player, cars, peds, bullets, particles } = sim.state;
+    const { player, peds, bullets, particles } = sim.state;
     return {
         t: round(sim.clock.simClock.now),
         rng: sim.rng.getState(),
@@ -76,13 +96,15 @@ export function snapshot(sim) {
             inCar: player.inCar?.typeKey ?? null
         },
         counts: {
-            cars: cars.length,
+            cars: allCars(sim).length,
             peds: peds.length,
             bullets: bullets.length,
             particles: particles.count,
             decals: sim.decals.decalCount()
         },
-        cars: cars.slice(0, 8).map((c) => [c.typeKey, round(c.x), round(c.y), round(c.hp), c.aiMode]),
+        cars: allCars(sim)
+            .slice(0, 8)
+            .map((c) => [c.typeKey, round(c.x), round(c.y), round(c.hp), c.aiMode]),
         peds: peds.slice(0, 8).map((p) => [p.role, round(p.x), round(p.y), round(p.hp)]),
         events: sim.events.totals()
     };

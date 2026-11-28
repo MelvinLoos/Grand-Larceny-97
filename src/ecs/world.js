@@ -14,6 +14,7 @@ export const KIND = { NONE: 0, BULLET: 1, CAR: 2, PED: 3, PLAYER: 4 };
 export const Identity = {
     kind: new Uint8Array(MAX_EID),
     seq: new Uint32Array(MAX_EID), // spawn order
+    tier: new Uint8Array(MAX_EID), // sim tier (world/chunks TIER: ACTIVE / WARM / MACRO)
     legacyId: new Uint32Array(MAX_EID) // the old per-car id (audio and recycling keep identity through it)
 };
 export const Position = { x: f64(), y: f64(), z: f64() };
