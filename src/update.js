@@ -1,5 +1,6 @@
 import { updatePoliceCarAI, updateTrafficCarAI } from './ai.js';
 import { audio } from './sim/audio.js';
+import { updateTiers } from './sim/tiers.js';
 import { bombPressed, driveCommand, footCommand, handbrakeHeld, readIntent } from './sim/input.js';
 import {
     applyWallFeelers,
@@ -729,6 +730,7 @@ export function update(dt) {
         }
     }
     reapSunk();
+    updateTiers();
     carHash.build(cars); // fresh positions for the pedestrian pass
 
     updateFoliage(dt);
