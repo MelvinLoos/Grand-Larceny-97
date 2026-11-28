@@ -197,6 +197,30 @@ function carStrikes(c, spd, ct) {
     return spd >= CAR_HIT_SPEED && c.vx * ct.nx + c.vy * ct.ny > 0.35 * spd;
 }
 
+// --- PEDESTRIAN NAVIGATION ---
+// Headings a blocked walker tries before giving up: the way it wanted, then a fan either side, square, and back.
+// Turned-blind pedestrians (one 90/180 degree snap per frame) could spin on the spot forever once boxed in.
+const PED_ESCAPE_FAN = [0, 0.6, -0.6, 1.2, -1.2, Math.PI * 0.5, -Math.PI * 0.5, Math.PI];
+
+// Nearest open ground for a walker that is boxed in (thrown inside a wall, wedged between a trunk and a wall):
+// a ring search around the spot, pavement first, else any non-solid tile. Deterministic, no RNG draws.
+function nearestOpenFootPoint(x, y) {
+    const RINGS = [10, 18, 26, 36, 48, 64, 88];
+    for (const pavementOnly of [true, false]) {
+        for (const r of RINGS) {
+            for (let k = 0; k < 12; k++) {
+                const a = (k / 12) * Math.PI * 2;
+                const px = x + Math.cos(a) * r;
+                const py = y + Math.sin(a) * r;
+                if (isSolidAt(px, py, 8)) continue;
+                if (pavementOnly && !isSidewalkAt(px, py)) continue;
+                return { x: px, y: py };
+            }
+        }
+    }
+    return null;
+}
+
 // --- MAIN SIMULATION LOOP ---
 // Touch has no cursor: the turret tracks the best target near where it already points, else the hull heading
 function touchTurretAngle(c) {
@@ -779,10 +803,14 @@ export function update(dt) {
                     const approachDot = (dx * c.vx + dy * c.vy) / (d * cSpd);
                     if (approachDot > 0.78) {
                         p.panicTimer = 2.8;
-                        // Dive perpendicular to oncoming vehicle toward nearest sidewalk
+                        // Dive perpendicular to oncoming vehicle toward nearest sidewalk. Keep the dive the walker is
+                        // already running: re-aiming every frame flips a pinned ped 180 degrees on the spot.
                         const perpA = Math.atan2(c.vy, c.vx) + Math.PI * 0.5;
                         const perpB = perpA + Math.PI;
-                        p.angle = isSidewalkAt(p.x + Math.cos(perpA) * 28, p.y + Math.sin(perpA) * 28) ? perpA : perpB;
+                        const dive = isSidewalkAt(p.x + Math.cos(perpA) * 28, p.y + Math.sin(perpA) * 28)
+                            ? perpA
+                            : perpB;
+                        if (Math.abs(normalizeAngle(p.angle - dive)) < Math.PI * 0.75) p.angle = dive;
                         break;
                     }
                 }
@@ -874,7 +902,7 @@ export function update(dt) {
                 if (!isSolidAt(nx, ny, 8) && !trunkBlocks(p.x, p.y, nx, ny, 8)) {
                     p.x = nx;
                     p.y = ny;
-                } else p.wpT = 0;
+                } else p.wpT = Math.min(p.wpT, 1.5); // blocked: hold before picking another spot, no per-frame re-aim
             }
         } else if (p.role === 'hallelujah' && p.panicTimer <= 0) {
             // Synchronized Central Park jogger conga patrol!
@@ -889,25 +917,24 @@ export function update(dt) {
         } else {
             // Normal sidewalk stroll, safe zebra-crosswalk crossing, or panic sprint
             if (p.panicTimer > 0) p.panicTimer -= dt;
-            const spd = p.panicTimer > 0 ? 118 : p.speed;
-            p.angle = steerAroundTrunks(p.x, p.y, p.angle);
-            const nx = p.x + Math.cos(p.angle) * spd * dt;
-            const ny = p.y + Math.sin(p.angle) * spd * dt;
-            const curT = tileAtWorld(p.x, p.y);
-            const nt = tileAtWorld(nx, ny);
+            const panic = p.panicTimer > 0;
+            const spd = panic ? 118 : p.speed;
+            const heading = steerAroundTrunks(p.x, p.y, p.angle);
+            const onPavement = isSidewalkAt(p.x, p.y);
+            let crossRoll; // at most one crossing roll per ped per frame, however many headings get tried
 
             // Pedestrians stay on sidewalks/parks, only entering roads at T_ROAD_X crosswalks when clear of cars!
-            let canStep = false;
-            if (!isSolidAt(nx, ny, 8) && !trunkBlocks(p.x, p.y, nx, ny, 8)) {
-                if (isSidewalkAt(nx, ny)) {
-                    canStep = true;
-                } else if (p.panicTimer > 0 && !isSolidTile(nt)) {
-                    canStep = true;
-                } else if (nt === T_ROAD_X) {
+            const tryStep = (ang) => {
+                const nx = p.x + Math.cos(ang) * spd * dt;
+                const ny = p.y + Math.sin(ang) * spd * dt;
+                if (isSolidAt(nx, ny, 8) || trunkBlocks(p.x, p.y, nx, ny, 8)) return false;
+                const curT = tileAtWorld(p.x, p.y);
+                const nt = tileAtWorld(nx, ny);
+                let ok = isSidewalkAt(nx, ny) || (panic && !isSolidTile(nt));
+                if (!ok && nt === T_ROAD_X) {
                     // If already crossing, finish crossing; if stepping off curb, check oncoming traffic first
-                    if (curT === T_ROAD_X) {
-                        canStep = true;
-                    } else {
+                    if (curT === T_ROAD_X) ok = true;
+                    else {
                         let roadClear = true;
                         const nearRoad = carHash.query(nx, ny, 183);
                         for (let k = 0; k < nearRoad; k++) {
@@ -917,19 +944,46 @@ export function update(dt) {
                                 break;
                             }
                         }
-                        canStep = roadClear && simRand() < 0.35;
+                        crossRoll ??= simRand() < 0.35;
+                        ok = roadClear && crossRoll;
                     }
-                } else if (isRoadTileType(curT) && isRoadTileType(nt)) {
-                    // If somehow mid-road, walk shortest way off road
-                    canStep = true;
                 }
-            }
-
-            if (canStep) {
+                // If somehow mid-road, walk shortest way off road
+                if (!ok && isRoadTileType(curT) && isRoadTileType(nt)) ok = true;
+                // Stranded off the pavement (shoved into an alley or a bay, or spawned there): walk on open ground
+                // until they are back on a sidewalk, instead of being frozen by the sidewalk-only rule
+                if (!ok && !onPavement && !isSolidTile(curT) && !isSolidTile(nt) && !isRoadTileType(nt)) ok = true;
+                if (!ok) return false;
+                // A stopped car is a solid hull too: stepping into one only gets shoved straight back out, so a
+                // walker would shuffle against it forever. Walk round the parked ones (moving traffic still shoves).
+                const nearCars = carHash.query(nx, ny, 40);
+                for (let k = 0; k < nearCars; k++) {
+                    const c = cars[carHash.out[k]];
+                    if (c.airborne || Math.hypot(c.vx, c.vy) > 40) continue;
+                    if (carHullContact(c, nx, ny, 7)) return false;
+                }
                 p.x = nx;
                 p.y = ny;
-            } else {
-                p.angle += Math.PI * (0.5 + Math.floor(simRand() * 2) * 0.5);
+                return true;
+            };
+
+            // The wanted heading first, then the escape fan: a blocked walker must find a way round in this same
+            // frame, or it just stands there snapping 90-180 degrees a frame (a wedged one spins forever).
+            let stepped = false;
+            for (const off of PED_ESCAPE_FAN) {
+                if (!tryStep(heading + off)) continue;
+                p.angle = normalizeAngle(heading + off);
+                stepped = true;
+                break;
+            }
+            if (!stepped) {
+                // Boxed in: step out to open ground rather than turning on the spot
+                const spot = nearestOpenFootPoint(p.x, p.y);
+                if (spot) {
+                    p.x = spot.x;
+                    p.y = spot.y;
+                }
+                p.angle = normalizeAngle(heading + Math.PI);
             }
         }
     }

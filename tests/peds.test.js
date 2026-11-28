@@ -472,3 +472,130 @@ describe('medics, hallelujah and gangs', () => {
         expect(g.hostileTimer).toBe(0);
     });
 });
+
+describe('pedestrians never get pinned to the spot', () => {
+    // A building wall with clear ground beside it: the car parks with its door side against the wall, so the
+    // driver's seat point (32 px out that side) is inside the footprint
+    function findWallPocket(sim) {
+        const { TILE, MAP_SIZE } = sim.config;
+        const city = sim.city;
+        for (let ty = 2; ty < MAP_SIZE - 2; ty++)
+            for (let tx = 2; tx < MAP_SIZE - 2; tx++) {
+                const cx = (tx + 0.5) * TILE;
+                const cy = (ty + 0.5) * TILE;
+                if (!city.isSolidAt(cx, cy, 2)) continue;
+                for (let k = 0; k < 4; k++) {
+                    const d = k * Math.PI * 0.5;
+                    const wallX = cx - Math.cos(d) * 20;
+                    const wallY = cy - Math.sin(d) * 20;
+                    const carX = wallX - Math.cos(d) * 32;
+                    const carY = wallY - Math.sin(d) * 32;
+                    if (!city.isSolidAt(wallX, wallY, 2)) continue; // the point must be inside the wall
+                    if (city.isSolidAt(carX, carY, 12)) continue; // and the car must stand clear of it
+                    return { wallX, wallY, carX, carY, dir: d };
+                }
+            }
+        return null;
+    }
+
+    // Longest run of frames in which a ped snapped more than ~50 degrees a frame (the old spin signature)
+    function longestSpin(peds, sim, frames = 120) {
+        const runs = new Map();
+        let worst = 0;
+        for (let t = 0; t < frames; t++) {
+            const before = peds.map((p) => ({ p, a: p.angle }));
+            sim.tick(1);
+            for (const b of before) {
+                if (b.p.eid === 0) continue;
+                const da = Math.abs(Math.atan2(Math.sin(b.p.angle - b.a), Math.cos(b.p.angle - b.a)));
+                const run = da > 0.9 ? (runs.get(b.p) || 0) + 1 : 0;
+                runs.set(b.p, run);
+                worst = Math.max(worst, run);
+            }
+        }
+        return worst;
+    }
+
+    it('a driver thrown out of a car parked against a wall lands on open ground', async () => {
+        const sim = await boot(1997, { populate: false });
+        const spot = findWallPocket(sim);
+        expect(spot).not.toBeNull();
+        const { player, peds } = sim.state;
+        const car = sim.entities.createCar('bumbler', spot.carX, spot.carY, spot.dir + Math.PI * 0.5, 'traffic');
+        sim.entities.addCar(car);
+        player.x = spot.carX - Math.cos(spot.dir) * 20;
+        player.y = spot.carY - Math.sin(spot.dir) * 20;
+
+        sim.combat.toggleEnterExitVehicle();
+        expect(player.inCar).toBe(car);
+        const driver = peds[peds.length - 1];
+        expect(driver.role).toBe('civilian');
+        expect(sim.city.isSolidAt(driver.x, driver.y, 8)).toBe(false); // not inside the building
+
+        const x0 = driver.x;
+        const y0 = driver.y;
+        sim.tick(30);
+        expect(Math.hypot(driver.x - x0, driver.y - y0)).toBeGreaterThan(10); // and free to walk away
+        expect(longestSpin([driver], sim, 60)).toBeLessThan(20);
+    });
+
+    it('a pedestrian boxed inside a wall steps out instead of spinning on the spot', async () => {
+        const sim = await boot(1997, { populate: false });
+        const spot = findWallPocket(sim);
+        const { player } = sim.state;
+        player.x = spot.carX;
+        player.y = spot.carY;
+        const ped = sim.entities.spawnRandomPed('civilian');
+        expect(ped).not.toBeNull();
+        ped.x = spot.wallX;
+        ped.y = spot.wallY;
+        ped.angle = 0;
+        expect(sim.city.isSolidAt(ped.x, ped.y, 8)).toBe(true); // wedged in the footprint, as a bad spawn would leave it
+
+        sim.tick(1);
+        expect(sim.city.isSolidAt(ped.x, ped.y, 8)).toBe(false); // stepped out on the first frame
+        expect(longestSpin([ped], sim, 120)).toBeLessThanOrEqual(3); // and never turns 90-180 degrees a frame
+    });
+
+    it('a pedestrian walking into a parked car goes round it instead of shuffling against the hull', async () => {
+        const sim = await boot(1997, { populate: false });
+        const { TILE, MAP_SIZE } = sim.config;
+        const city = sim.city;
+        const { player } = sim.state;
+
+        // a clear pavement tile: a car parked in the middle and a walker aimed straight at its flank
+        let spot = null;
+        for (let ty = 2; ty < MAP_SIZE - 2 && spot === null; ty++)
+            for (let tx = 2; tx < MAP_SIZE - 2 && spot === null; tx++) {
+                const cx = (tx + 0.5) * TILE;
+                const cy = (ty + 0.5) * TILE;
+                if (!city.isSidewalkAt(cx, cy) || city.isSolidAt(cx, cy, 26)) continue;
+                if (city.isSolidAt(cx - 46, cy, 10) || city.isSidewalkAt(cx - 46, cy) === false) continue;
+                spot = { cx, cy };
+            }
+        expect(spot).not.toBeNull();
+        player.x = spot.cx;
+        player.y = spot.cy;
+
+        const car = sim.entities.createCar('bumbler', spot.cx, spot.cy, Math.PI * 0.5, 'parked');
+        sim.entities.addCar(car);
+        const ped = sim.entities.spawnRandomPed('civilian');
+        expect(ped).not.toBeNull();
+        ped.x = spot.cx - 46;
+        ped.y = spot.cy;
+        ped.angle = 0; // east, straight into the car's flank
+
+        let path = 0;
+        let px = ped.x;
+        let py = ped.y;
+        for (let t = 0; t < 240; t++) {
+            sim.tick(1);
+            path += Math.hypot(ped.x - px, ped.y - py);
+            px = ped.x;
+            py = ped.y;
+        }
+        expect(Math.hypot(ped.x - spot.cx, ped.y - spot.cy)).toBeGreaterThan(30); // got past it, not stuck on it
+        expect(path).toBeGreaterThan(60); // and kept walking rather than inching in place
+        expect(longestSpin([ped], sim, 60)).toBeLessThanOrEqual(3);
+    });
+});
