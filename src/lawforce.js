@@ -125,16 +125,23 @@ export function deployCrew(c) {
 
 // Where a cop stands to work a car door: just outside the driver's (left) side
 export function driverDoorPoint(car) {
-    const a = car.angle - Math.PI / 2;
+    return doorPoint(car, -1);
+}
+
+// Just outside a car's door: side -1 = driver (left), +1 = passenger (right)
+function doorPoint(car, side) {
+    const a = car.angle + (Math.PI / 2) * side;
     const d = car.spec.w / 2 + 12;
     return { x: car.x + Math.cos(a) * d, y: car.y + Math.sin(a) * d };
 }
 
-// Dismounted officers with the player far away (or the heat gone) walk back to their ride.
+// Dismounted officers with the player far away (or the heat gone) walk back to their ride, each through the door on
+// the side they are standing (aiming at the driver's door from the far side would run them into the hull).
 // Returns true once the officer has climbed back in and should be removed.
 export function returnToCruiser(p, dt) {
     const c = p.cruiser;
-    const door = driverDoorPoint(c);
+    const lateral = -(p.x - c.x) * Math.sin(c.angle) + (p.y - c.y) * Math.cos(c.angle);
+    const door = doorPoint(c, lateral < 0 ? -1 : 1);
     const dd = Math.hypot(door.x - p.x, door.y - p.y);
     if (dd < 20) {
         c.crewCount++;
