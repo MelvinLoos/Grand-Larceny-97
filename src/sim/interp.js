@@ -1,3 +1,4 @@
+import { stampBulletsPrev } from '../ecs/world.js';
 import { bullets, camera, cars, peds, player } from '../state.js';
 
 // Render interpolation for the fixed-step sim. Before each sim step the previous pose is stamped onto every moving
@@ -18,7 +19,7 @@ const stamp = (e, withAngle) => {
 export function snapshotPrev() {
     for (const c of cars) stamp(c, true);
     for (const p of peds) stamp(p, true);
-    for (const b of bullets) stamp(b, false);
+    stampBulletsPrev(); // bullets are ECS entities: their previous pose lives in PrevPosition
     stamp(player, true);
     stamp(camera, false);
 }

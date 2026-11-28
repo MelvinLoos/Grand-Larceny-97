@@ -8,7 +8,8 @@ import { addScore, hideRadio, showBigBanner, showRadio, spawnFloatingText, updat
 import { buzz } from './feedback.js';
 import { addCrime, clearHeat } from './heat.js';
 import { pedLook } from './palette.js';
-import { bullets, camera, cars, emergency, game, mission, particles, peds, player } from './state.js';
+import { camera, cars, emergency, game, mission, particles, peds, player } from './state.js';
+import { spawnBullet } from './ecs/world.js';
 import { addCorpse } from './world/decals.js';
 import { simRand } from './sim/rng.js';
 import { after } from './sim/timers.js';
@@ -189,16 +190,17 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
 
     const spread = weaponIdx === 2 ? (simRand() - 0.5) * 0.14 : 0.02 * (simRand() - 0.5);
     const finalAng = angle + spread;
-    bullets.push({
-        x: x + Math.cos(finalAng) * 20,
-        y: y + Math.sin(finalAng) * 20,
-        vx: Math.cos(finalAng) * w.speed,
-        vy: Math.sin(finalAng) * w.speed,
-        damage: w.damage,
-        explosive: !!w.explosive,
+    spawnBullet(
+        x + Math.cos(finalAng) * 20,
+        y + Math.sin(finalAng) * 20,
+        Math.cos(finalAng) * w.speed,
+        Math.sin(finalAng) * w.speed,
+        w.damage,
+        !!w.explosive,
         fromPlayer,
-        life: w.range / w.speed
-    });
+        w.range / w.speed,
+        weaponIdx
+    );
 
     // Muzzle flash particle
     particles.spawn(

@@ -3,7 +3,6 @@ import { audio } from './sim/audio.js';
 import {
     applyWallFeelers,
     blockerAt,
-    isWallAt,
     normalizeAngle,
     LANDMARKS,
     hasLineOfSight,
@@ -42,7 +41,6 @@ import { showPager, spawnFloatingText, trackHpLoss, updateDistrictName, updateHU
 import { updateEmergency, updateMedic, updateRescueCarAI, sprayWater } from './emergency.js';
 import { addCrime, footCopRoom, updateHeat } from './heat.js';
 import {
-    maybePopByBullet,
     returnToCruiser,
     updateLawPed,
     updateRimSparks,
@@ -56,7 +54,6 @@ import { updateRiver } from './river.js';
 import { breakBarrier, drownPeds, reapSunk, resetSwim, sameLevel, updateCarVertical, updateSwim } from './stunts.js';
 import { tankGeom } from './vehicles.js';
 import {
-    bullets,
     camera,
     cars,
     floatingTexts,
@@ -71,6 +68,7 @@ import {
     stick,
     view
 } from './state.js';
+import { updateBullets } from './ecs/bullets.js';
 import { simClock } from './sim/clock.js';
 import { PF } from './world/pools.js';
 import { recountResidents } from './world/chunks.js';
@@ -984,79 +982,8 @@ export function update(dt) {
         spawnRandomPed(lvl >= 2 && simRand() < 0.25 && footCopRoom(lvl) ? 'cop' : 'civilian', true);
     }
 
-    // --- UPDATE BULLETS ---
-    pedHash.build(peds);
-    for (let i = bullets.length - 1; i >= 0; i--) {
-        const b = bullets[i];
-        b.x += b.vx * dt;
-        b.y += b.vy * dt;
-        b.life -= dt;
-
-        let hit = false;
-        if (isWallAt(b.x, b.y, 3)) {
-            hit = true;
-            audio.impact(b.x, b.y, 'wall');
-        }
-
-        // Check Ped hits
-        if (!hit) {
-            const nearPeds = pedHash.query(b.x, b.y, 62);
-            for (let k = 0; k < nearPeds; k++) {
-                const p = peds[pedHash.out[k]];
-                if (Math.hypot(p.x - b.x, p.y - b.y) < 14) {
-                    if (!b.explosive) {
-                        damagePed(p, b.damage, b.fromPlayer);
-                        audio.impact(p.x, p.y, 'flesh');
-                    }
-                    hit = true;
-                    break;
-                }
-            }
-        }
-
-        // Check Car hits
-        if (!hit) {
-            const nearCarsB = carHash.query(b.x, b.y, 80);
-            for (let k = 0; k < nearCarsB; k++) {
-                const c = cars[carHash.out[k]];
-                if (c.hp <= 0 || (b.fromPlayer && c === player.inCar)) continue;
-                if (Math.hypot(c.x - b.x, c.y - b.y) < c.spec.w * 0.75) {
-                    if (!b.explosive) {
-                        audio.impact(c.x, c.y, 'metal');
-                        c.hp -= b.damage;
-                        maybePopByBullet(c, b);
-                        if (c.hp <= 0) destroyCar(c, b.fromPlayer);
-                    }
-                    hit = true;
-                    break;
-                }
-            }
-        }
-
-        // Check Player hit from enemy bullets
-        if (!hit && !b.fromPlayer && player.deadTimer <= 0) {
-            if (player.inCar) {
-                if (Math.hypot(player.inCar.x - b.x, player.inCar.y - b.y) < 26) {
-                    player.inCar.hp -= b.damage * 0.5;
-                    hit = true;
-                }
-            } else if (Math.hypot(player.x - b.x, player.y - b.y) < 13) {
-                damagePlayer(b.damage * 0.45);
-                hit = true;
-            }
-        }
-
-        if (b.explosive) {
-            particles.spawn(b.x, b.y, 0, 0, 5, '#cbd5e1', 0.2);
-        }
-
-        if (hit || b.life <= 0) {
-            if (b.explosive) {
-                triggerExplosion(b.x, b.y, 135, b.fromPlayer);
-            }
-            bullets.splice(i, 1);
-        }
-    }
+    // --- UPDATE BULLETS (ECS projectile system) ---
+    updateBullets(dt);
 
     // --- PICKUPS ---
     for (const pk of pickups) {
