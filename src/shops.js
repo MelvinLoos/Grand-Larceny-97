@@ -5,6 +5,7 @@ import { VEHICLE_PALETTE } from './palette.js';
 import { hideRadio, showBigBanner, spawnFloatingText, updateHUD } from './feedback.js';
 import { bays, cars, exportBoard, particles, player } from './state.js';
 import { simRand } from './sim/rng.js';
+import { freeCar } from './ecs/cars.js';
 import { PF } from './world/pools.js';
 
 // --- DRIVE-IN GARAGE BAYS ---
@@ -102,6 +103,7 @@ function serve(b, car, chk) {
         player.score += payout;
         const spot = ejectBeside(b);
         cars.splice(cars.indexOf(car), 1);
+        freeCar(car); // keeps its last state, which the banner below still reads
         player.inCar = null;
         player.x = spot.x;
         player.y = spot.y;

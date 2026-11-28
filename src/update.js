@@ -35,7 +35,7 @@ import {
 } from './config.js';
 import { getDistrictAt } from './districts.js';
 import { PUNK_HAIR, pedLook } from './palette.js';
-import { addDecal, createCar, pickCarType, spawnRandomPed } from './entities.js';
+import { addDecal, initCar, pickCarType, spawnRandomPed } from './entities.js';
 import { buzz } from './feedback.js';
 import { showPager, spawnFloatingText, trackHpLoss, updateDistrictName, updateHUD } from './feedback.js';
 import { updateEmergency, updateMedic, updateRescueCarAI, sprayWater } from './emergency.js';
@@ -568,17 +568,11 @@ export function update(dt) {
                     const spot = pickRoadSpawnNear(player.x, player.y, 820, 1350);
                     if (spot) {
                         // Re-roll the model for the district it lands in, so traffic shifts as you cross town
-                        const fresh = createCar(
-                            pickCarType(getDistrictAt(spot.x, spot.y)),
-                            spot.x,
-                            spot.y,
-                            spot.angle,
-                            'traffic'
-                        );
-                        delete c._grime;
-                        delete c._gs;
-                        fresh.id = c.id; // same car object, same identity
-                        Object.assign(c, fresh);
+                        const keepId = c.id; // same car object, same identity
+                        c._grime = undefined;
+                        c._gs = 0;
+                        initCar(c, pickCarType(getDistrictAt(spot.x, spot.y)), spot.x, spot.y, spot.angle, 'traffic');
+                        c.id = keepId;
                         c.vx = Math.cos(spot.angle) * c.cruiseSpeed;
                         c.vy = Math.sin(spot.angle) * c.cruiseSpeed;
                     }

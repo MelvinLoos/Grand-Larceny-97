@@ -6,6 +6,7 @@ import { PUNK_HAIR, ROLE_COLORS, pedLook, SHIRT_COLORS, VEHICLE_PALETTE } from '
 import { showPager, updateHUD } from './feedback.js';
 import { camera, cars, floatingTexts, particles, peds, pickups, player } from './state.js';
 import { clearBullets } from './ecs/world.js';
+import { allocCar, freeCar } from './ecs/cars.js';
 import { addDecalMark, clearDecals } from './world/decals.js';
 import { simRand } from './sim/rng.js';
 import { clearTimers } from './sim/timers.js';
@@ -27,7 +28,15 @@ export function addCar(c) {
 const CREW = { police: () => 1 + Math.floor(simRand() * 2), fbi_car: () => 2, swat_van: () => 3 };
 
 export function createCar(typeKey, x, y, angle = 0, aiMode = 'traffic') {
+    return initCar(allocCar(typeKey), typeKey, x, y, angle, aiMode);
+}
+
+// (Re)initialises a car entity in place. Used for new cars and to recycle far-away traffic into a fresh model
+// without allocating. Every field the legacy createCar literal set is reset; fields it never set (bomb, scrape,
+// crash timer, slip...) are left alone, as the old Object.assign recycling did. RNG draws keep the old order.
+export function initCar(c, typeKey, x, y, angle = 0, aiMode = 'traffic') {
     const spec = CAR_TYPES[typeKey];
+    c.typeKey = typeKey;
     // Grey-mask civilians get a district paint (paletteID indexes VEHICLE_PALETTE); liveried cars keep their own
     let paletteID = null;
     let color;
@@ -38,60 +47,57 @@ export function createCar(typeKey, x, y, angle = 0, aiMode = 'traffic') {
     } else color = spec.colors[Math.floor(simRand() * spec.colors.length)];
     const initDir = angleToRoadDir(angle);
     const surf = surfaceAt(x, y);
-    return {
-        id: nextCarId++, // unique identity, survives traffic recycling
-        typeKey,
-        spec,
-        x,
-        y,
-        vx: 0,
-        vy: 0,
-        speed: 0,
-        angle,
-        z: surf.z, // height above the ground plane (bridge decks and ramps lift it)
-        vz: 0,
-        spin: 0, // airborne yaw rate
-        airborne: false,
-        onBridge: surf.deck,
-        onRamp: surf.ramp,
-        sink: 0, // 0 -> 1 while going down in the river
-        sunk: false,
-        jump: null,
-        color,
-        paletteID,
-        turretAngle: angle, // tank only: where the cannon points, independent of the hull
-        targetAngle: angle,
-        doorT: 0, // seconds left on the door-flap animation
-        hp: spec.hp,
-        maxHp: spec.hp,
-        aiMode, // 'traffic', 'parked', 'police', 'player', 'target'
-        sirenOn: (!!spec.isPolice && aiMode === 'police') || aiMode === 'rescue',
-        driver: aiMode !== 'parked',
-        burnTimer: 0,
-        turnCooldown: 0,
-        roadDir: initDir,
-        nextRoadDir: initDir,
-        intersectKey: -1,
-        cruiseSpeed: Math.min(245, spec.maxSpeed * (0.44 + simRand() * 0.08)),
-        honkCooldown: 0,
-        stuckTimer: 0,
-        reverseTimer: 0,
-        crewCount: CREW[typeKey]?.() ?? 0, // officers still aboard; 0 once they are out on foot
-        dismount: null, // { state: 'backoff' | 'park', t } while a cruiser unloads
-        pinT: 0, // seconds spent wedged against the player's stopped car
-        stranded: false, // crew out on foot, cruiser parked with lights flashing
-        pursuit: false, // actively hunting the player (capped per wanted level, see heat.js)
-        pursuitRole: 'chase', // level 2 box-in: 'chase' hugs the rear quarter, 'cutoff' leads the target
-        deployed: false, // SWAT / FBI crew already out of the vehicle
-        deployT: 0,
-        poppedTires: 0, // bitmask 0..15 of blown tires (see lawforce.js)
-        burnT: 0, // seconds of wreck fire left (fire trucks douse it)
-        medkitUsed: false,
-        lightsOnly: false, // roadblock cruiser: strobing but silent
-        roadblock: null,
-        rescue: null, // ambulance / fire-truck job (see emergency.js)
-        radioStation: pickStation(spec) // sticks with the car: jack it and you hear what they were playing
-    };
+    c.id = nextCarId++; // unique identity, survives traffic recycling
+    c.x = x;
+    c.y = y;
+    c.vx = 0;
+    c.vy = 0;
+    c.speed = 0;
+    c.angle = angle;
+    c.z = surf.z; // height above the ground plane (bridge decks and ramps lift it)
+    c.vz = 0;
+    c.spin = 0; // airborne yaw rate
+    c.airborne = false;
+    c.onBridge = surf.deck;
+    c.onRamp = surf.ramp;
+    c.sink = 0; // 0 -> 1 while going down in the river
+    c.sunk = false;
+    c.jump = null;
+    c.color = color;
+    c.paletteID = paletteID;
+    c.turretAngle = angle; // tank only: where the cannon points, independent of the hull
+    c.targetAngle = angle;
+    c.doorT = 0; // seconds left on the door-flap animation
+    c.hp = spec.hp;
+    c.maxHp = spec.hp;
+    c.aiMode = aiMode; // 'traffic', 'parked', 'police', 'player', 'target', 'rescue'
+    c.sirenOn = (!!spec.isPolice && aiMode === 'police') || aiMode === 'rescue';
+    c.driver = aiMode !== 'parked';
+    c.burnTimer = 0;
+    c.turnCooldown = 0;
+    c.roadDir = initDir;
+    c.nextRoadDir = initDir;
+    c.intersectKey = -1;
+    c.cruiseSpeed = Math.min(245, spec.maxSpeed * (0.44 + simRand() * 0.08));
+    c.honkCooldown = 0;
+    c.stuckTimer = 0;
+    c.reverseTimer = 0;
+    c.crewCount = CREW[typeKey]?.() ?? 0; // officers still aboard; 0 once they are out on foot
+    c.dismount = null; // { state: 'backoff' | 'park', t } while a cruiser unloads
+    c.pinT = 0; // seconds spent wedged against the player's stopped car
+    c.stranded = false; // crew out on foot, cruiser parked with lights flashing
+    c.pursuit = false; // actively hunting the player (capped per wanted level, see heat.js)
+    c.pursuitRole = 'chase'; // level 2 box-in: 'chase' hugs the rear quarter, 'cutoff' leads the target
+    c.deployed = false; // SWAT / FBI crew already out of the vehicle
+    c.deployT = 0;
+    c.poppedTires = 0; // bitmask 0..15 of blown tires (see lawforce.js)
+    c.burnT = 0; // seconds of wreck fire left (fire trucks douse it)
+    c.medkitUsed = false;
+    c.lightsOnly = false; // roadblock cruiser: strobing but silent
+    c.roadblock = null;
+    c.rescue = null; // ambulance / fire-truck job (see emergency.js)
+    c.radioStation = pickStation(spec); // sticks with the car: jack it and you hear what they were playing
+    return c;
 }
 
 // Traffic mix follows the district the car spawns in
@@ -100,6 +106,7 @@ export function pickCarType(districtIdx) {
 }
 
 export function populateWorld() {
+    for (const c of cars) freeCar(c);
     cars.length = 0;
     peds.length = 0;
     clearBullets();

@@ -9,6 +9,7 @@ import { HAZARD } from './palette.js';
 import { RIVER, surfaceAt } from './river.js';
 import { camera, cars, particles, peds, player } from './state.js';
 import { simRand } from './sim/rng.js';
+import { freeCar } from './ecs/cars.js';
 import { PF } from './world/pools.js';
 
 const FISHES = 'SLEEPING WITH THE FISHES';
@@ -236,6 +237,7 @@ export function reapSunk() {
         if (!c.sunk && !c.despawn) continue;
         if (c === player.inCar) continue;
         cars.splice(i, 1);
+        freeCar(c); // c keeps its last state as a plain snapshot, so the checks below still read it
         if (c.sunk && c.aiMode === 'traffic') {
             const spot = pickRoadSpawnNear(player.x, player.y, 820, 1350);
             if (spot)
