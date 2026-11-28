@@ -98,12 +98,12 @@ export function toggleEnterExitVehicle() {
     if (bestCar) {
         // Pull out existing AI driver!
         if (bestCar.driver && bestCar.aiMode !== 'parked') {
-            const ejectAng = bestCar.angle - Math.PI * 0.5;
+            const seat = ejectSeatPoint(bestCar, bestCar.angle - Math.PI * 0.5);
             peds.push(
                 newPed({
-                    x: bestCar.x + Math.cos(ejectAng) * 32,
-                    y: bestCar.y + Math.sin(ejectAng) * 32,
-                    angle: ejectAng,
+                    x: seat.x,
+                    y: seat.y,
+                    angle: seat.angle,
                     speed: 90,
                     color: bestCar.spec.isPolice ? '#1d4ed8' : '#f87171',
                     role: bestCar.spec.isPolice ? 'cop' : 'civilian',
@@ -141,6 +141,27 @@ export function toggleEnterExitVehicle() {
         audio.door(bestCar);
         updateHUD();
     }
+}
+
+// Where a driver thrown out of a car lands: the door side, the other door, the tail, then a ring around the hull.
+// Never inside a wall — a car stopped hard against a building would otherwise drop the driver into it, where every
+// step is blocked and a walker can only turn on the spot (see the pedestrian fallback in update.js).
+function ejectSeatPoint(car, sideAng) {
+    const reach = car.spec.w / 2 + 17;
+    for (const ang of [sideAng, sideAng + Math.PI, car.angle + Math.PI]) {
+        const x = car.x + Math.cos(ang) * reach;
+        const y = car.y + Math.sin(ang) * reach;
+        if (!isSolidAt(x, y, 8) && !surfaceAt(x, y).water) return { x, y, angle: ang };
+    }
+    for (const r of [reach + 16, reach + 34, reach + 60]) {
+        for (let k = 0; k < 12; k++) {
+            const ang = (k / 12) * Math.PI * 2;
+            const x = car.x + Math.cos(ang) * r;
+            const y = car.y + Math.sin(ang) * r;
+            if (!isSolidAt(x, y, 8) && !surfaceAt(x, y).water) return { x, y, angle: ang };
+        }
+    }
+    return { x: car.x, y: car.y, angle: sideAng }; // the hull's own spot is open by definition
 }
 
 // Door kicked open in a sinking car: onto the quay if it is within a tile, otherwise into the water
