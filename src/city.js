@@ -19,6 +19,8 @@ import {
 import { D_MIDTOWN, DISTRICTS, buildingMeta, containerMeta, districtAtTile, pickWeighted } from './districts.js';
 import { carveRiver, lowBarrierAt, surfaceAt } from './river.js';
 import { bays, bldgMeta, camera, cars, mapGrid, payphones, player, view } from './state.js';
+import { MinHeap, policeFlowDist } from './world/flow.js';
+import { resetGrid, setMeta } from './world/grid.js';
 import { simRand } from './sim/rng.js';
 
 // --- CITY GENERATION ---
@@ -102,7 +104,7 @@ function rotateTemplate(rows, k) {
 
 const setTile = (x, y, t, meta = null) => {
     mapGrid[y][x] = t;
-    bldgMeta[y][x] = meta;
+    setMeta(x, y, meta);
 };
 
 function stampChar(x, y, ch, rand) {
@@ -188,11 +190,9 @@ export function buildCity() {
     LANDMARKS.keepClear.length = 0;
 
     // 1. Base grid: sea, promenade strip, avenues, bare block interiors
+    resetGrid();
     for (let y = 0; y < MAP_SIZE; y++) {
-        mapGrid[y] = [];
-        bldgMeta[y] = [];
         for (let x = 0; x < MAP_SIZE; x++) {
-            bldgMeta[y][x] = null;
             if (x === 0 || y === 0 || x === MAP_SIZE - 1 || y === MAP_SIZE - 1) mapGrid[y][x] = T_WATER;
             else if (x === 1 || y === 1) mapGrid[y][x] = T_PAVEMENT;
             else {
@@ -584,38 +584,8 @@ export function hasDriveLine(x1, y1, x2, y2) {
 }
 
 // Weighted Grid Flow-Field for Police Pursuit (strongly prefers roads over sidewalks, alleys sit in between!)
-export const policeFlowDist = Array.from({ length: MAP_SIZE }, () => new Float32Array(MAP_SIZE).fill(9999));
-const flowHeap = []; // binary min-heap of [cost, cellIndex]
-
-function heapPush(cost, idx) {
-    flowHeap.push([cost, idx]);
-    let i = flowHeap.length - 1;
-    while (i > 0) {
-        const p = (i - 1) >> 1;
-        if (flowHeap[p][0] <= flowHeap[i][0]) break;
-        [flowHeap[p], flowHeap[i]] = [flowHeap[i], flowHeap[p]];
-        i = p;
-    }
-}
-function heapPop() {
-    const top = flowHeap[0];
-    const last = flowHeap.pop();
-    if (flowHeap.length) {
-        flowHeap[0] = last;
-        let i = 0;
-        for (;;) {
-            const l = i * 2 + 1;
-            const r = l + 1;
-            let m = i;
-            if (l < flowHeap.length && flowHeap[l][0] < flowHeap[m][0]) m = l;
-            if (r < flowHeap.length && flowHeap[r][0] < flowHeap[m][0]) m = r;
-            if (m === i) break;
-            [flowHeap[m], flowHeap[i]] = [flowHeap[i], flowHeap[m]];
-            i = m;
-        }
-    }
-    return top;
-}
+export { policeFlowDist };
+const flowHeap = new MinHeap();
 
 // Fills `dist` with road-weighted path cost to the tile under (wx, wy); police and rescue vehicles share it
 export function buildFlowField(dist, wx, wy) {
@@ -626,12 +596,13 @@ export function buildFlowField(dist, wx, wy) {
     const pty = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(wy / TILE)));
     if (isSolidTile(mapGrid[pty][ptx]) && isSolidPoint(wx, wy)) return;
 
-    flowHeap.length = 0;
+    flowHeap.clear();
     dist[pty][ptx] = 0;
-    heapPush(0, pty * MAP_SIZE + ptx);
+    flowHeap.push(0, pty * MAP_SIZE + ptx);
 
-    while (flowHeap.length > 0) {
-        const [cost, idx] = heapPop();
+    while (flowHeap.size > 0) {
+        const idx = flowHeap.pop();
+        const cost = flowHeap.popCost;
         const cx = idx % MAP_SIZE;
         const cy = (idx / MAP_SIZE) | 0;
         if (cost > dist[cy][cx]) continue;
@@ -646,7 +617,7 @@ export function buildFlowField(dist, wx, wy) {
             const nextCost = cost + stepCost;
             if (nextCost < dist[nty][ntx]) {
                 dist[nty][ntx] = nextCost;
-                heapPush(nextCost, nty * MAP_SIZE + ntx);
+                flowHeap.push(nextCost, nty * MAP_SIZE + ntx);
             }
         }
     }

@@ -10,7 +10,13 @@ describe('seeded city', () => {
                     .map((m) => (m ? [m.kind, m.roof, m.h, m.neon, m.style, m.fp?.x0, m.fp?.y1].join(',') : '-'))
                     .join('|')
             );
-            const payload = JSON.stringify([state.mapGrid, meta, city.LANDMARKS, state.payphones, state.bays.length]);
+            const payload = JSON.stringify([
+                state.mapGrid.map((r) => Array.from(r)),
+                meta,
+                city.LANDMARKS,
+                state.payphones,
+                state.bays.length
+            ]);
             return fnv1a(payload);
         };
         const a = await hashOf();
