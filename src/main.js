@@ -25,6 +25,7 @@ import { drainToShell } from './shell.js';
 import { applyInterp, restoreInterp, snapshotPrev } from './sim/interp.js';
 import { createStepper } from './sim/loop.js';
 import { seedRandom } from './sim/rng.js';
+import { life } from './sim/citizens.js';
 import { update } from './update.js';
 
 const boxWindow = document.getElementById('box-window');
@@ -116,6 +117,7 @@ function gameLoop(timestamp) {
 // --- BOOTSTRAP (module scripts run after the document is parsed) ---
 async function init() {
     seedRandom();
+    life.enabled = true; // the living city: ambient pedestrians come from the citizen table
     handleResize();
     await Promise.all([bakeFoliage(), bakeVehicles()]);
     buildCity();

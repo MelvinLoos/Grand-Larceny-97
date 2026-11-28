@@ -1,6 +1,7 @@
 import { updatePoliceCarAI, updateTrafficCarAI } from './ai.js';
 import { audio } from './sim/audio.js';
 import { updateTiers } from './sim/tiers.js';
+import { life, updateCitizens, wakeCitizen } from './sim/citizens.js';
 import { bombPressed, driveCommand, footCommand, handbrakeHeld, readIntent } from './sim/input.js';
 import {
     applyWallFeelers,
@@ -934,9 +935,12 @@ export function update(dt) {
     }
 
     // Keep city lively with ambient pedestrians
+    if (life.enabled) updateCitizens();
     if (peds.length < 75 && simRand() < dt * 2) {
         const lvl = Math.floor(player.wanted);
-        spawnRandomPed(lvl >= 2 && simRand() < 0.25 && footCopRoom(lvl) ? 'cop' : 'civilian', true);
+        const wants = lvl >= 2 && simRand() < 0.25 && footCopRoom(lvl);
+        // with the living city on, a table citizen steps into the bubble; otherwise (or if none is in range) roll one
+        if (wants || !life.enabled || !wakeCitizen()) spawnRandomPed(wants ? 'cop' : 'civilian', true);
     }
 
     // --- UPDATE BULLETS (ECS projectile system) ---
