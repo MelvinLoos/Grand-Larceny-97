@@ -87,7 +87,7 @@ export async function initPixi(wrapper, gameCanvas) {
     app.stage.addChild(world); // keep the world below the screen-space layers
     app.stage.setChildIndex(world, 0);
     dyn = {
-        street: layers.street.addChild(new Graphics()),
+        street: null, // set below, inside the vehicle sub-layer
         deck: layers.deck.addChild(new Graphics()),
         projectiles: layers.projectiles.addChild(new Graphics()),
         particles: layers.particles.addChild(new Graphics()),
@@ -97,14 +97,15 @@ export async function initPixi(wrapper, gameCanvas) {
     const d = new Graphics().circle(8, 8, 8).fill(0xffffff);
     disc = app.renderer.generateTexture({ target: d, resolution: 2 });
     d.destroy();
-    pedPool = new Pool(layers.street);
+    // street layer: peds and the player first, vehicles on top (the Canvas draw order)
+    const walkers = layers.street.addChild(new Container());
+    streetCars = layers.street.addChild(new Container());
+    dyn.street = streetCars.addChild(new Graphics());
+    pedPool = new Pool(walkers);
     bulletPool = new Pool(layers.projectiles);
     particlePool = new Pool(layers.particles);
     return app;
 }
-
-export const layerNames = () =>
-    app.stage.children.map((c) => c.label || 'world').concat(world.children.map((c) => `world/${c.label}`));
 
 function textureFor(canvas) {
     let t = texOf.get(canvas);
@@ -204,8 +205,9 @@ function updateDecals() {
                 if (s) {
                     s.destroy();
                     pageSprites.delete(key);
-                    decalPages.map.delete(key);
                 }
+                decalPages.map.get(key)?.destroy(true); // the render texture and its GPU source
+                decalPages.map.delete(key);
             }
     }
     const hw = view.w / 2 / camera.zoom;
@@ -281,6 +283,7 @@ const tintOf = (css) => {
     return t;
 };
 let pedPool;
+let streetCars;
 let bulletPool;
 let particlePool;
 
@@ -369,7 +372,7 @@ export function renderPixi() {
     const t0 = performance.now();
     const w = view.w;
     const h = view.h;
-    if (app.renderer.width !== Math.round(w * view.dpr) || app.renderer.resolution !== view.dpr)
+    if (app.screen.width !== w || app.screen.height !== h || app.renderer.resolution !== view.dpr)
         app.renderer.resize(w, h, view.dpr);
     const shakeX = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
     const shakeY = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
@@ -414,7 +417,7 @@ export function renderPixi() {
             s.width = skin.dw;
             s.height = skin.dh;
             s.alpha = c.sink > 0 ? 1 - 0.45 * Math.min(1, c.sink) : 1;
-            const target = c.airborne ? air : layers.street;
+            const target = c.airborne ? air : streetCars;
             if (s.parent !== target) target.addChild(s);
         } else {
             fallbackDrawn = true;

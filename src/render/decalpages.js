@@ -28,7 +28,7 @@ export class PageCache {
             const [oldest, val] = this.map.entries().next().value;
             this.map.delete(oldest);
             this.evicted.push(oldest);
-            val?.destroy?.();
+            val?.destroy?.(true); // a RenderTexture: free its GPU source too
         }
         return v;
     }
