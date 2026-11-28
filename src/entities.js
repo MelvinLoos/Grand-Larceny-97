@@ -4,7 +4,8 @@ import { DISTRICTS, getDistrictAt, pickWeighted } from './districts.js';
 import { surfaceAt } from './river.js';
 import { PUNK_HAIR, ROLE_COLORS, pedLook, SHIRT_COLORS, VEHICLE_PALETTE } from './palette.js';
 import { showPager, updateHUD } from './feedback.js';
-import { bullets, camera, cars, floatingTexts, particles, peds, pickups, player } from './state.js';
+import { camera, cars, floatingTexts, particles, peds, pickups, player } from './state.js';
+import { clearBullets } from './ecs/world.js';
 import { addDecalMark, clearDecals } from './world/decals.js';
 import { simRand } from './sim/rng.js';
 import { clearTimers } from './sim/timers.js';
@@ -101,7 +102,7 @@ export function pickCarType(districtIdx) {
 export function populateWorld() {
     cars.length = 0;
     peds.length = 0;
-    bullets.length = 0;
+    clearBullets();
     particles.clear();
     pickups.length = 0;
     clearDecals();

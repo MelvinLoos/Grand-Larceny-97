@@ -293,6 +293,8 @@ Built from `tileType` after generation. A test asserts the result is equivalent 
 
 Store pattern: every component is an object of TypedArrays sized `MAX_EID` (default 8192). This is compatible with the bitECS 0.4 "bring your own SoA" model; confirm the exact API at install. Hot components hold **no JS references**. Tags (zero data) are marked ●.
 
+> **Implementation note (PR 5):** `Position`, `Velocity` and `Lifetime` are `Float64Array`s, not `f32`, while the legacy simulation is still being migrated: bullets and the golden tests must match the old JS-number maths bit for bit. They can be narrowed to `f32` in one pass once the last legacy entity kind is on the ECS and the golden snapshots are deliberately re-baselined. `PrevPosition` and render-only data are already `f32`. bitECS entity ids start at 1 (so `Ref === 0` stays null), and its query arrays reshuffle on removal, so order-sensitive systems sort by `Identity.seq`.
+
 ### 3.1 Core and transform
 
 | Component                                        | Fields                                                                                                                                                                                                                                                                |

@@ -15,7 +15,7 @@ export const payphones = [];
 // Entities
 export const cars = [];
 export const peds = [];
-export const bullets = [];
+export { bullets } from './ecs/world.js'; // LegacyView over the bullet entities (see ecs/world.js)
 export const pickups = [];
 // Render-only pools (world/pools.js) and the chunked decal rings (world/decals.js)
 export { particles, texts as floatingTexts } from './world/pools.js';
