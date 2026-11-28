@@ -1,4 +1,5 @@
 import { WORLD_SIZE } from './config.js';
+import { createPlayer } from './ecs/player.js';
 
 // Input state
 export const keys = {};
@@ -33,36 +34,8 @@ export const camera = {
     shake: 0
 };
 
-// Player Object
-export const player = {
-    x: 0,
-    y: 0,
-    vx: 0,
-    vy: 0,
-    angle: 0,
-    hp: 100,
-    maxHp: 100,
-    hpSeen: 100, // last HP the damage-feedback tracker saw
-    armor: 25,
-    score: 0,
-    multiplier: 1,
-    wanted: 0,
-    unseenTimer: 0, // seconds since any cop last had line of sight (drives natural heat cooldown)
-    inCar: null,
-    weaponIdx: 1,
-    ammo: [Infinity, 99, 150, 8],
-    fireTimer: 0,
-    deadTimer: 0,
-    deadReason: '',
-    walkCycle: 0,
-    currentDistrict: -1,
-    probation: 0, // seconds of flashing probation left after a respray
-    probationWanted: 0,
-    swimming: false, // in the river on foot
-    breath: 3.5, // seconds of swimming left
-    carHitT: 0, // cooldown so one car strike hurts once, not every frame
-    exitGrace: 0 // seconds after leaving a car during which no cop can grab you
-};
+// Player: an ECS entity behind a write-through view (see ecs/player.js)
+export const player = createPlayer();
 
 // Heat / law-enforcement bookkeeping (see heat.js)
 export const heat = {

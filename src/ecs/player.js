@@ -1,0 +1,111 @@
+import { addComponent, addEntity, removeEntity } from 'bitecs';
+import { installFields, num, bit, en } from './accessors.js';
+import { Anim, HF, Health, Loadout } from './peds.js';
+import { Rotation } from './cars.js';
+import { MAX_EID } from './refs.js';
+import { Identity, KIND, Position, PrevPosition, Velocity, nextSeq, world } from './world.js';
+
+// The player is one ECS entity (kind PLAYER) behind the same write-through wrapper the cars and peds use, so the
+// rest of the game keeps saying `player.hp -= 5`. Cold JS references (inCar, render stamps) stay on the wrapper.
+const f64 = () => new Float64Array(MAX_EID);
+export const AMMO_SLOTS = 8; // 4 weapons today; room for the full slot bar
+export const DEAD_REASONS = ['', 'WASTED!', 'BUSTED!'];
+
+export const PlayerState = {
+    score: f64(),
+    multiplier: f64(),
+    wanted: f64(),
+    unseenT: f64(),
+    probation: f64(),
+    probationWanted: f64(),
+    deadT: f64(),
+    hpSeen: f64(),
+    deadReason: new Uint8Array(MAX_EID),
+    district: new Int8Array(MAX_EID)
+};
+export const ArrestState = { exitGrace: f64() };
+export const PlayerLoadout = { ammo: new Float64Array(MAX_EID * AMMO_SLOTS) }; // Infinity stored natively
+
+const FIELDS = {
+    x: num(Position.x),
+    y: num(Position.y),
+    vx: num(Velocity.vx),
+    vy: num(Velocity.vy),
+    angle: num(Rotation.angle),
+    hp: num(Health.hp),
+    maxHp: num(Health.maxHp),
+    armor: num(Health.armor),
+    breath: num(Health.breath),
+    carHitT: num(Health.hurtCd),
+    swimming: bit(Health.flags, HF.SWIMMING),
+    weaponIdx: num(Loadout.slot),
+    fireTimer: num(Loadout.fireT),
+    walkCycle: num(Anim.phase),
+    hpSeen: num(PlayerState.hpSeen),
+    score: num(PlayerState.score),
+    multiplier: num(PlayerState.multiplier),
+    wanted: num(PlayerState.wanted),
+    unseenTimer: num(PlayerState.unseenT),
+    probation: num(PlayerState.probation),
+    probationWanted: num(PlayerState.probationWanted),
+    deadTimer: num(PlayerState.deadT),
+    deadReason: en(PlayerState.deadReason, DEAD_REASONS, 'deadReason'),
+    currentDistrict: num(PlayerState.district),
+    exitGrace: num(ArrestState.exitGrace)
+};
+
+class Player {
+    constructor(eid) {
+        this.eid = eid;
+        this.inCar = null;
+        this._lastWC = undefined;
+        this._ammo = PlayerLoadout.ammo.subarray(eid * AMMO_SLOTS, eid * AMMO_SLOTS + 4);
+        this.px0 = undefined;
+        this.py0 = undefined;
+        this.pa0 = undefined;
+    }
+    get ammo() {
+        return this._ammo;
+    }
+    set ammo(v) {
+        for (let i = 0; i < 4; i++) this._ammo[i] = v[i];
+    }
+}
+installFields(Player, FIELDS);
+
+export function createPlayer() {
+    const eid = addEntity(world);
+    if (eid >= MAX_EID) {
+        removeEntity(world, eid);
+        throw new Error('Entity table full');
+    }
+    for (const c of [Identity, Position, PrevPosition, Velocity, Rotation, Health, Loadout, Anim])
+        addComponent(world, eid, c);
+    Identity.kind[eid] = KIND.PLAYER;
+    Identity.seq[eid] = nextSeq();
+    const p = new Player(eid);
+    p.x = p.y = p.vx = p.vy = p.angle = 0;
+    p.hp = p.maxHp = p.hpSeen = 100;
+    p.armor = 25;
+    p.breath = 3.5;
+    p.multiplier = 1;
+    p.weaponIdx = 1;
+    p.ammo = [Infinity, 99, 150, 8];
+    p.currentDistrict = -1;
+    for (const k of [
+        'score',
+        'wanted',
+        'unseenTimer',
+        'fireTimer',
+        'deadTimer',
+        'walkCycle',
+        'probation',
+        'probationWanted',
+        'carHitT',
+        'exitGrace'
+    ])
+        p[k] = 0;
+    p.swimming = false;
+    p.deadReason = '';
+    return p;
+}

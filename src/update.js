@@ -1,5 +1,6 @@
 import { updatePoliceCarAI, updateTrafficCarAI } from './ai.js';
 import { audio } from './sim/audio.js';
+import { bombPressed, driveCommand, footCommand, handbrakeHeld, readIntent } from './sim/input.js';
 import {
     applyWallFeelers,
     blockerAt,
@@ -65,7 +66,6 @@ import {
     peds,
     pickups,
     player,
-    stick,
     view
 } from './state.js';
 import { updateBullets } from './ecs/bullets.js';
@@ -85,14 +85,10 @@ function bump(c, force) {
     audio.crash(c.x, c.y, force);
 }
 
-let stickReverse = false; // hysteresis for point-to-go reversing
-let bombKeyHeld = false;
-
 // --- CAR BOMBS: B arms a fitted bomb, 5s of beeping, then a huge blast ---
 function updateCarBombs(dt) {
     const pc = player.inCar;
-    if (keys['KeyB'] && !bombKeyHeld) {
-        bombKeyHeld = true;
+    if (bombPressed()) {
         if (pc && pc.hasBomb && !pc.bombArmed) {
             pc.bombArmed = true;
             pc.bombTimer = 5;
@@ -100,7 +96,7 @@ function updateCarBombs(dt) {
             showPager('BOMB ARMED! 5 SECONDS - BAIL OUT [F] OR RAM SOMETHING AND DIVE CLEAR!');
             updateHUD();
         }
-    } else if (!keys['KeyB']) bombKeyHeld = false;
+    }
 
     for (const c of cars) {
         if (!c.bombArmed) continue;
@@ -294,15 +290,7 @@ export function update(dt) {
     player.carHitT = Math.max(0, player.carHitT - dt);
     player.exitGrace = Math.max(0, player.exitGrace - dt);
 
-    const up = keys['KeyW'] || keys['ArrowUp'];
-    const down = keys['KeyS'] || keys['ArrowDown'];
-    const left = keys['KeyA'] || keys['ArrowLeft'];
-    const right = keys['KeyD'] || keys['ArrowRight'];
-    const brake = keys['Space'];
-    const touchBrake = keys['Brake']; // touch BRAKE: handbrake only, never the fire-engine jet
-    const stickOn = stick.active && stick.mag > 0;
-    const fireInput =
-        mouse.down || keys['ControlLeft'] || keys['ControlRight'] || keys['Fire'] || (!player.inCar && brake);
+    const it = readIntent(!!player.inCar);
 
     if (player.deadTimer <= 0) {
         if (player.inCar) {
@@ -310,7 +298,7 @@ export function update(dt) {
             const car = player.inCar;
             const spec = car.spec;
             const flats = flatCount(car);
-            const hbrake = touchBrake || (brake && !spec.turret); // keyboard Space is the fire key in a fire engine
+            const hbrake = handbrakeHeld(it, spec);
 
             if (car.airborne || car.sink > 0) {
                 // Wheels off the ground (or going under): no steering, no braking, no screech
@@ -327,23 +315,7 @@ export function update(dt) {
                 let lateralSpeed = car.vx * rightX + car.vy * rightY;
 
                 // Analog throttle (-1..1) and heading error for point-to-go steering
-                let throttle = up ? 1 : down ? -1 : 0;
-                let headingErr = 0;
-                if (stickOn) {
-                    const diff = normalizeAngle(Math.atan2(stick.y, stick.x) - car.angle);
-                    const adiff = Math.abs(diff);
-                    if (!spec.isTank) stickReverse = stickReverse ? adiff > 2.0 : adiff > 2.4;
-                    else stickReverse = false;
-                    if (stickReverse) {
-                        throttle = -stick.mag;
-                        headingErr = normalizeAngle(diff + Math.PI);
-                    } else {
-                        throttle = stick.mag * (1 - (0.5 * adiff) / Math.PI);
-                        headingErr = diff;
-                    }
-                } else {
-                    stickReverse = false;
-                }
+                const { throttle, headingErr } = driveCommand(car, it);
 
                 if (throttle > 0) {
                     forwardSpeed += spec.accel * throttle * dt;
@@ -402,12 +374,12 @@ export function update(dt) {
                 const steerFactor = spec.isTank
                     ? 2.2
                     : Math.min(1, Math.abs(forwardSpeed) / 95) * (forwardSpeed >= -5 ? 1 : -1) * 3.1;
-                if (stickOn) {
+                if (it.stickOn) {
                     const turn = Math.max(-1, Math.min(1, headingErr / 0.5)) * Math.abs(steerFactor) * dt;
                     car.angle += Math.abs(turn) > Math.abs(headingErr) ? headingErr : turn;
                 } else {
-                    if (left) car.angle -= steerFactor * dt;
-                    if (right) car.angle += steerFactor * dt;
+                    if (it.left) car.angle -= steerFactor * dt;
+                    if (it.right) car.angle += steerFactor * dt;
                 }
 
                 if (flats) {
@@ -426,15 +398,12 @@ export function update(dt) {
                 car.throttle = Math.abs(throttle);
 
                 // Fire engine roof cannon: Fire / Space blasts a pressurised jet
-                if (
-                    spec.turret &&
-                    (mouse.down || keys['ControlLeft'] || keys['ControlRight'] || keys['Fire'] || brake)
-                ) {
+                if (spec.turret && it.jetHeld) {
                     sprayWater(car, dt);
                 }
 
                 // Tank main cannon!
-                if (spec.isTank && (mouse.down || keys['ControlLeft'] || keys['Fire']) && player.fireTimer <= 0) {
+                if (spec.isTank && it.cannonHeld && player.fireTimer <= 0) {
                     player.fireTimer = 0.9;
                     const tg = tankGeom(car);
                     const tipX = car.x + Math.cos(car.angle) * tg.ring + Math.cos(car.turretAngle) * tg.barrel;
@@ -464,19 +433,8 @@ export function update(dt) {
             player.angle = car.angle;
         } else {
             // On-Foot Movement
-            let mx = (right ? 1 : 0) - (left ? 1 : 0);
-            let my = (down ? 1 : 0) - (up ? 1 : 0);
-            let pace = 1;
-            const len = Math.hypot(mx, my);
-            if (stickOn) {
-                mx = stick.x;
-                my = stick.y;
-                pace = stick.mag;
-            } else if (len > 0) {
-                mx /= len;
-                my /= len;
-            }
-            if (stickOn || len > 0) {
+            const { mx, my, pace, moving } = footCommand(it);
+            if (moving) {
                 const walkSpeed = (player.swimming ? 95 : 165) * pace;
                 const nx = player.x + mx * walkSpeed * dt;
                 const ny = player.y + my * walkSpeed * dt;
@@ -496,11 +454,11 @@ export function update(dt) {
             }
 
             // Shooting on foot
-            if (fireInput && player.fireTimer <= 0) {
+            if (it.fireHeld && player.fireTimer <= 0) {
                 const w = WEAPONS[player.weaponIdx];
                 if (player.ammo[player.weaponIdx] > 0) {
                     // Touch FIRE: nudge aim onto the best nearby target
-                    if (keys['Fire'] && !mouse.down) {
+                    if (it.assistAim) {
                         const t = findAimTarget(player.x, player.y, player.angle);
                         if (t) player.angle = Math.atan2(t.y - player.y, t.x - player.x);
                     }
