@@ -352,9 +352,8 @@ describe('cruiser crews: dismount, stranded, return', () => {
         player.wanted = 2;
         player.exitGrace = 1e6; // nobody may arrest during the test
         const cruiser = sim.entities.createCar('police', sp.x + 160, sp.y, Math.PI, 'police');
-        // One officer: with two, the one who steps out on the far side of the cruiser walks straight into the hull on
-        // the way to the driver's door and never gets back in. That quirk exists on main too; this PR does not fix it.
-        cruiser.crewCount = 1;
+        // Two officers: one climbs out of each side, and each must find their own way back in
+        cruiser.crewCount = 2;
         sim.entities.addCar(cruiser);
         sim.heat.startPursuit(cruiser);
 
@@ -369,7 +368,7 @@ describe('cruiser crews: dismount, stranded, return', () => {
             cruiser.lightsOnly
         ]).toEqual(['parked', false, false, 0, true, true]);
         const crew = peds.filter((p) => p.cruiser === cruiser);
-        expect(crew.length).toBe(1);
+        expect(crew.length).toBe(2);
         expect(crew.every((p) => p.role === 'cop' && p.hp === 65)).toBe(true);
 
         // the heat dies down: the crew walks back and the cruiser is manned again
@@ -380,7 +379,7 @@ describe('cruiser crews: dismount, stranded, return', () => {
         }
         expect(cruiser.stranded).toBe(false);
         expect([cruiser.crewCount, cruiser.driver, cruiser.aiMode, cruiser.deployed]).toEqual([
-            1,
+            2,
             true,
             'traffic',
             false
