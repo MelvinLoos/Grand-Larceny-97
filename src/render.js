@@ -35,6 +35,7 @@ export function withCtx(c, fn) {
 }
 import { GRIME } from './grime.js';
 import { drawBridgeDeck, drawRampTile, drawTileBarriers, drawWaterDecor, isRampCell } from './render-river.js';
+import { CURB, curb as curbKind, curbSide as curbEdge } from './world/grid.js';
 import { BAY_INFO } from './shops.js';
 import { skinOf } from './vehicles.js';
 import { HAZARD, INK, PAPER, PARK, PHONE, ROUTE, STREETS_H, STREETS_V, WATER, shade } from './palette.js';
@@ -127,6 +128,27 @@ function bayFloorTile() {
     }));
 }
 
+// Hospital ER (red/white) or precinct motor-pool (yellow/black) kerb painted on the apron tile edge that faces the
+// compound building. Side follows DIR_VECS: 2 = west edge, 3 = north edge.
+function drawKerbPaint(kind, side, x, y) {
+    const hot = kind === CURB.ER ? ROUTE : HAZARD;
+    const band = 10;
+    const step = band * 1.8;
+    ctx.save();
+    const vertical = side === 2;
+    const n = TILE;
+    for (let d = 0; d < n; d += step) {
+        ctx.fillStyle = (Math.round(d / step) & 1) === 0 ? hot : INK;
+        const len = Math.min(step, n - d);
+        if (vertical) ctx.fillRect(x, y + d, band, len);
+        else ctx.fillRect(x + d, y, len, band);
+    }
+    ctx.fillStyle = 'rgba(20, 19, 15, 0.35)';
+    if (vertical) ctx.fillRect(x + band, y, 1.5, TILE);
+    else ctx.fillRect(x, y + band, TILE, 1.5);
+    ctx.restore();
+}
+
 // One ground tile at world (x, y). Bakers pass `out = null`; the live renderer collects building tiles in `out`.
 export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings) {
     if (t === T_WATER) {
@@ -185,6 +207,10 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
             ctx.stroke();
         }
         if (t === T_BLDG) visibleBuildings?.push({ tx, ty, meta: bldgMeta[ty][tx] });
+        else {
+            const kerb = curbKind[ty * MAP_SIZE + tx];
+            if (kerb) drawKerbPaint(kerb, curbEdge[ty * MAP_SIZE + tx], x, y);
+        }
     } else if (t === T_ALLEY) {
         ctx.drawImage(brickTile(), x, y, TILE + 1, TILE + 1);
     } else if (t === T_BAY) {
@@ -310,16 +336,7 @@ export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
     bayFront?.();
 
     if (b.meta.style === 0) {
-        ctx.strokeStyle = 'rgba(20, 19, 15, 0.55)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(x0 + rw * 0.5, y0 + rh * 0.5, rw * 0.28, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(20, 19, 15, 0.55)';
-        ctx.font = `italic 900 ${Math.max(10, Math.floor(rw * 0.3))}px "Archivo", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('H', x0 + rw * 0.5, y0 + rh * 0.5);
+        drawHelipad(x0, y0, rw, rh);
     } else if (b.meta.style === 1) {
         ctx.fillStyle = shade(b.meta.roof, 0.72);
         ctx.strokeStyle = INK;
@@ -335,6 +352,60 @@ export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
         ctx.fillRect(x0 + rw * 0.25, y0 + rh * 0.25, rw * 0.5, rh * 0.5);
         ctx.strokeRect(x0 + rw * 0.25, y0 + rh * 0.25, rw * 0.5, rh * 0.5);
     }
+
+    // Compound emblems (hospitals / precincts): one bold mark per roof plate, plus the apron-edge kerb band
+    if (b.meta.emblem === 'cross') drawCrossEmblem(x0, y0, rw, rh);
+    else if (b.meta.emblem === 'helipad') drawHelipad(x0, y0, rw, rh);
+    if (b.meta.curb) drawRoofCurb(b.meta.curb, x0, y0, rw, rh);
+}
+
+// Helipad roundel: an ink circle with a big italic H. Shared by the generic roof style 0 and police precincts.
+function drawHelipad(x0, y0, rw, rh) {
+    ctx.strokeStyle = 'rgba(20, 19, 15, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x0 + rw * 0.5, y0 + rh * 0.5, rw * 0.28, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(20, 19, 15, 0.55)';
+    ctx.font = `italic 900 ${Math.max(10, Math.floor(rw * 0.3))}px "Archivo", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('H', x0 + rw * 0.5, y0 + rh * 0.5);
+}
+
+// Hospital: a bold Red Cross on the clinical-white plate, ink-stroked so it reads at every zoom
+function drawCrossEmblem(x0, y0, rw, rh) {
+    const arm = Math.min(rw, rh) * 0.2;
+    const long = Math.min(rw, rh) * 0.68;
+    const cx = x0 + rw * 0.5;
+    const cy = y0 + rh * 0.5;
+    ctx.fillStyle = ROUTE;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(2, arm * 0.16);
+    ctx.beginPath();
+    ctx.rect(cx - arm * 0.5, cy - long * 0.5, arm, long);
+    ctx.rect(cx - long * 0.5, cy - arm * 0.5, long, arm);
+    ctx.fill();
+    ctx.stroke();
+}
+
+// Red/white ER kerb or yellow/black motor-pool kerb, painted as a hazard band along the apron-facing roof edges
+function drawRoofCurb(kind, x0, y0, rw, rh) {
+    const hot = kind === CURB.ER ? ROUTE : HAZARD;
+    const band = Math.max(4, Math.min(rw, rh) * 0.055);
+    ctx.save();
+    ctx.lineWidth = 0;
+    const stripes = (sx, sy, w, h) => {
+        const step = band * 2.4;
+        for (let d = 0; d < w + h; d += step) {
+            ctx.fillStyle = (Math.round(d / step) & 1) === 0 ? hot : INK;
+            if (w > h) ctx.fillRect(sx + d, sy, Math.min(step, w - d), h);
+            else ctx.fillRect(sx, sy + d, w, Math.min(step, h - d));
+        }
+    };
+    stripes(x0 + rw - band, y0, band, rh); // east edge
+    stripes(x0, y0 + rh - band, rw, band); // south edge
+    ctx.restore();
 }
 
 // Fixed sidewalk booth: grounded, never bobs. Ringing/available phones are cyan with sound waves;

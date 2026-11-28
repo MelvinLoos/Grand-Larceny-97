@@ -53,6 +53,7 @@ import {
 } from './lawforce.js';
 import { updateMission } from './missions.js';
 import { updateBays } from './shops.js';
+import { applyRespawn } from './respawn.js';
 import { updateRiver } from './river.js';
 import { breakBarrier, drownPeds, reapSunk, resetSwim, sameLevel, updateCarVertical, updateSwim } from './stunts.js';
 import { tankGeom } from './vehicles.js';
@@ -269,20 +270,12 @@ export function update(dt) {
     simClock.advance(dt);
     runDue();
 
-    // Respawn handling after WASTED / BUSTED
+    // Respawn handling after WASTED / BUSTED: nearest hospital or precinct, fee, weapons, impound
     if (player.deadTimer > 0) {
         player.deadTimer -= dt;
         if (player.deadTimer <= 0) {
-            player.hp = 100;
-            player.armor = 25;
-            player.x = LANDMARKS.playerSpawn.x;
-            player.y = LANDMARKS.playerSpawn.y;
+            applyRespawn(player.deadReason === 'BUSTED!');
             resetSwim();
-            if (player.deadReason === 'BUSTED!') {
-                player.ammo = [Infinity, 50, 0, 0];
-                player.weaponIdx = 1;
-            }
-            showPager('BACK ON THE STREETS! GRAB A RIDE & MAKE SOME CASH!');
             updateHUD();
         }
     }

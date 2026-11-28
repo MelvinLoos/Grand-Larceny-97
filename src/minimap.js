@@ -14,7 +14,7 @@ import {
 import { LANDMARKS } from './city.js';
 import { safeInsets } from './safe.js';
 import { DISTRICTS, districtAtTile } from './districts.js';
-import { HAZARD, INK, PAPER, WATER } from './palette.js';
+import { HAZARD, INK, PAPER, ROUTE, WATER } from './palette.js';
 import { RIVER } from './river.js';
 import { bays, bldgMeta, game, mapGrid, mission, payphones, player } from './state.js';
 import { BAY_INFO } from './shops.js';
@@ -62,6 +62,8 @@ function bakeCity() {
 const ICONS = () => [
     ...bays.map((b) => ({ x: b.x, y: b.y, kind: b.type })),
     ...payphones.map((p) => ({ x: p.x, y: p.y, kind: 'phone' })),
+    ...LANDMARKS.hospitals.map((h) => ({ x: h.x, y: h.y, kind: 'hospital' })),
+    ...LANDMARKS.precincts.map((p) => ({ x: p.x, y: p.y, kind: 'precinct' })),
     { x: RIVER.star.x, y: RIVER.star.y, kind: 'stunt' },
     ...(mission.active ? [{ x: mission.targetX, y: mission.targetY, kind: 'target' }] : [])
 ];
@@ -98,6 +100,32 @@ function drawIcon(g, kind, x, y, r, t) {
         g.strokeStyle = PAPER;
         g.lineWidth = 1.5;
         g.stroke();
+        return;
+    }
+    if (kind === 'hospital') {
+        // white plate + bold red cross: the nearest one is where WASTED! puts you back
+        const rr = r * pulse;
+        g.fillStyle = INK;
+        g.fillRect(x - rr - 1.5, y - rr - 1.5, rr * 2 + 3, rr * 2 + 3);
+        g.fillStyle = PAPER;
+        g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+        g.fillStyle = ROUTE;
+        g.fillRect(x - rr * 0.32, y - rr * 0.85, rr * 0.64, rr * 1.7);
+        g.fillRect(x - rr * 0.85, y - rr * 0.32, rr * 1.7, rr * 0.64);
+        return;
+    }
+    if (kind === 'precinct') {
+        // navy plate with a gold rim and a P: the nearest one is where BUSTED! puts you back
+        const rr = r * pulse;
+        g.fillStyle = HAZARD;
+        g.fillRect(x - rr - 2, y - rr - 2, rr * 2 + 4, rr * 2 + 4);
+        g.fillStyle = '#31465f';
+        g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+        g.fillStyle = PAPER;
+        g.font = `900 ${Math.round(rr * 1.8)}px "Archivo", sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('P', x, y + 0.5);
         return;
     }
     const col = BAY_INFO[kind].color;

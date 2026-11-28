@@ -51,7 +51,7 @@ export const AgentAI = {
 };
 export const Elevation = { flags: u8(), sink: f64() };
 
-export const VDF = { MEDKIT_USED: 1, SERVICE_LOCK: 2, MISSION_CAR: 4, DESPAWN: 8 }; // VehicleDamage.flags
+export const VDF = { MEDKIT_USED: 1, SERVICE_LOCK: 2, MISSION_CAR: 4, DESPAWN: 8, IMPOUNDED: 16 }; // VehicleDamage.flags
 export const GF = { SIREN_ON: 1, LIGHTS_ONLY: 2 }; // Gadgets.flags
 export const CRF = { HAS_DRIVER: 1, DEPLOYED: 2 }; // Crew.flags
 export const PUF = { ACTIVE: 1, STRANDED: 2 }; // Pursuit.flags
@@ -128,6 +128,7 @@ const FIELDS = {
     serviceLock: bit(VehicleDamage.flags, VDF.SERVICE_LOCK),
     missionCar: bit(VehicleDamage.flags, VDF.MISSION_CAR),
     despawn: bit(VehicleDamage.flags, VDF.DESPAWN),
+    impounded: bit(VehicleDamage.flags, VDF.IMPOUNDED),
     sirenOn: bit(Gadgets.flags, GF.SIREN_ON),
     lightsOnly: bit(Gadgets.flags, GF.LIGHTS_ONLY),
     radioStation: en(Gadgets.station, STATION_KEYS, 'radio station'),

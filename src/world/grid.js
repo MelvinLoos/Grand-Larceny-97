@@ -12,6 +12,12 @@ export const buildingId = new Uint16Array(N); // BuildingRegistry row, 0 = none
 export const zProfile = new Uint8Array(N); // how surfaceAt shapes the tile height
 export const Z = { FLAT: 0, DECK: 1, RAMP_W: 2, RAMP_E: 3, GAP: 4 };
 
+// Kerb paint on pavement tiles: which stripe scheme, and which tile edge it sits on (DIR_VECS: 0 E, 1 S, 2 W, 3 N).
+// Written by buildCity for the hospital / precinct aprons; the ground bake reads it, nothing else does.
+export const CURB = { NONE: 0, ER: 1, POOL: 2 };
+export const curb = new Uint8Array(N);
+export const curbSide = new Uint8Array(N);
+
 export const mapGrid = Array.from({ length: MAP_SIZE }, (_, y) => tileType.subarray(y * MAP_SIZE, (y + 1) * MAP_SIZE));
 export const bldgMeta = Array.from({ length: MAP_SIZE }, () => new Array(MAP_SIZE).fill(null));
 
@@ -20,6 +26,8 @@ export function resetGrid() {
     tileType.fill(T_WATER);
     buildingId.fill(0);
     zProfile.fill(Z.FLAT);
+    curb.fill(CURB.NONE);
+    curbSide.fill(0);
     resetBuildings();
     for (let ty = 0; ty < MAP_SIZE; ty++)
         for (let tx = 0; tx < MAP_SIZE; tx++) {
@@ -37,7 +45,8 @@ export function setMeta(tx, ty, meta) {
     zProfile[i] = Z.FLAT;
     bldgMeta[ty][tx] = meta;
     if (!meta) return;
-    if (meta.kind === 'building' || meta.kind === 'container') buildingId[i] = addBuilding(meta, tx, ty);
+    if (meta.kind === 'building' || meta.kind === 'container' || meta.kind === 'hospital' || meta.kind === 'precinct')
+        buildingId[i] = addBuilding(meta, tx, ty);
     else if (meta.kind === 'bridge') zProfile[i] = Z.DECK;
     else if (meta.kind === 'ramp') zProfile[i] = meta.west ? Z.RAMP_W : Z.RAMP_E;
     else if (meta.kind === 'gap') zProfile[i] = Z.GAP;

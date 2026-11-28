@@ -6,6 +6,7 @@ import { TILE, WEAPONS, isLaw } from './config.js';
 import { addDecal } from './entities.js';
 import { addScore, hideRadio, showBigBanner, showRadio, spawnFloatingText, updateHUD } from './feedback.js';
 import { buzz } from './feedback.js';
+import { impoundableVehicle } from './respawn.js';
 import { addCrime, clearHeat } from './heat.js';
 import { pedLook } from './palette.js';
 import { camera, cars, emergency, game, mission, particles, peds, player } from './state.js';
@@ -76,6 +77,7 @@ export function toggleEnterExitVehicle() {
         car.driver = false;
         car.doorT = 0.5;
         player.inCar = null;
+        player.lastDrivenCar = car; // an arrest inside exitGrace still impounds this one
         player.exitGrace = 0.8; // a cop standing at the door needs a moment to react
         audio.door(car);
         hideRadio();
@@ -135,8 +137,10 @@ export function toggleEnterExitVehicle() {
         bestCar.aiMode = 'player';
         bestCar.driver = true;
         bestCar.doorT = 0.5;
+        bestCar.impounded = false; // an impounded car loses its claim the moment the player takes it
         resetSwim(); // climbing aboard ends any swim: never leave a stale breath bar behind
         player.inCar = bestCar;
+        player.lastDrivenCar = bestCar;
         showRadio(bestCar.radioStation);
         audio.door(bestCar);
         updateHUD();
@@ -373,6 +377,10 @@ export function triggerWastedOrBusted(reason, subOverride = null) {
         left.aiMode = 'parked';
         left.driver = false;
     }
+    // Only a BUSTED! impounds, and only a civilian/custom car the player was actually in (or just stepped out of
+    // within the arrest grace window): applyRespawn() parks it on the precinct's IMPOUND_SLOT.
+    const nominee = left ?? (player.exitGrace > 0 ? player.lastDrivenCar : null);
+    player.lastVehicle = reason === 'BUSTED!' && impoundableVehicle(nominee) ? nominee : null;
     player.inCar = null;
     hideRadio();
     if (!subOverride) resetSwim(); // a drowning keeps its empty bar up under the banner; any other death clears it
@@ -383,9 +391,7 @@ export function triggerWastedOrBusted(reason, subOverride = null) {
     }
     const sub =
         subOverride ??
-        (reason === 'BUSTED!'
-            ? 'Hauled to the Precinct — Weapons Confiscated!'
-            : 'Patching you up at Neon Bay General Hospital...');
+        (reason === 'BUSTED!' ? 'Hauled to the nearest NBPD precinct...' : 'Neon Bay EMS is on its way...');
     showBigBanner(reason, sub, reason === 'BUSTED!' ? '#5a8fd6' : '#d23a2a');
     updateHUD();
 }

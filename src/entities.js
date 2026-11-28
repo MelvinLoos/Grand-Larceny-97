@@ -10,6 +10,7 @@ import { allocCar, freeCar } from './ecs/cars.js';
 import { freePed, newPed } from './ecs/peds.js';
 import { addDecalMark, clearDecals } from './world/decals.js';
 import { simRand } from './sim/rng.js';
+import { getState as simRandState, setState as setSimRandState } from './sim/rng.js';
 import { clearTimers } from './sim/timers.js';
 import { clearTiers } from './sim/tiers.js';
 import { initCitizens } from './sim/citizens.js';
@@ -132,6 +133,9 @@ export function populateWorld() {
     player.armor = 50;
     player.wanted = 0;
     player.inCar = null;
+    player.lastVehicle = null;
+    player.lastDrivenCar = null;
+    player.jailCards = 0;
     player.deadTimer = 0;
     player.weaponIdx = 1;
     player.ammo = [Infinity, 99, 150, 8];
@@ -180,10 +184,18 @@ export function populateWorld() {
         );
     }
 
-    // Weapon, Health, Armor & Bribe Pickups spread over the districts
+    // Weapon, Health, Armor & Bribe Pickups spread over the districts. Landmark pickups may carry their own fixed bob
+    // phase (seed) so they cost the gameplay RNG nothing.
     for (const p of LANDMARKS.pickups) {
-        pickups.push({ ...p, timer: 0, hintT: 0, seed: simRand() * Math.PI * 2 });
+        pickups.push({ ...p, timer: 0, hintT: 0, seed: p.seed ?? simRand() * Math.PI * 2 });
     }
+
+    // Hospital ambulances and precinct cruisers. Spawned LAST, and with the RNG state saved and restored around the
+    // loop: initCar() draws from simRand, and a deterministic squad car must not shift the stream the ambient world
+    // (or the golden run) replays from.
+    const rngState = simRandState();
+    for (const pc of LANDMARKS.lotCars) addCar(createCar(pc.type, pc.x, pc.y, pc.angle, 'parked'));
+    setSimRandState(rngState);
 
     camera.x = player.x;
     camera.y = player.y;
