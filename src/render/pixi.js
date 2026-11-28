@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, RenderTexture, Sprite, Texture } from 'pixi.js';
+import { Application, Color, Container, Graphics, RenderTexture, Sprite, Texture } from 'pixi.js';
 import {
     MAP_SIZE,
     T_ALLEY,
@@ -58,6 +58,7 @@ const decalPages = new PageCache(HI_PAGES);
 const pageSprites = new Map();
 const seenWrites = new Uint32Array(CHUNKS_X * CHUNKS_Y);
 let shared;
+let fallbackDrawn = false; // the vector car fallback Graphics only needs clearing after it was used
 
 const groundOf = (tx, ty) => DISTRICTS[districtAtTile(tx, ty)].ground;
 
@@ -71,13 +72,15 @@ export async function initPixi(wrapper, gameCanvas) {
         autoDensity: true,
         width: view.w,
         height: view.h,
-        backgroundColor: WATER
+        backgroundColor: WATER,
+        autoStart: false, // we render once per game frame ourselves; the ticker would draw the stage a second time
+        sharedTicker: false
     });
     app.canvas.style.pointerEvents = 'none';
     app.canvas.style.position = 'absolute';
     app.canvas.style.inset = '0';
     wrapper.insertBefore(app.canvas, gameCanvas);
-    world = new Container();
+    world = new Container({ isRenderGroup: true });
     app.stage.addChild(world);
     layers = createLayers(Container, app.stage);
     for (const name of LAYERS) if (WORLD_LAYERS.has(name)) world.addChild(layers[name]);
@@ -91,6 +94,12 @@ export async function initPixi(wrapper, gameCanvas) {
         screen: layers.screen.addChild(new Graphics())
     };
     shared = new Graphics();
+    const d = new Graphics().circle(8, 8, 8).fill(0xffffff);
+    disc = app.renderer.generateTexture({ target: d, resolution: 2 });
+    d.destroy();
+    pedPool = new Pool(layers.street);
+    bulletPool = new Pool(layers.projectiles);
+    particlePool = new Pool(layers.particles);
     return app;
 }
 
@@ -179,11 +188,13 @@ function bakePage(key) {
     return rt;
 }
 
+let anyDecals = false;
 function updateDecals() {
     // a chunk with new records invalidates the pages it touches
     for (let ci = 0; ci < seenWrites.length; ci++) {
         if (seenWrites[ci] === ring.writes[ci]) continue;
         seenWrites[ci] = ring.writes[ci];
+        anyDecals = true;
         const cx = (ci % CHUNKS_X) * CHUNK_PX;
         const cy = Math.floor(ci / CHUNKS_X) * CHUNK_PX;
         for (let py = Math.floor(cy / PAGE_PX); py <= Math.floor((cy + CHUNK_PX) / PAGE_PX); py++)
@@ -206,8 +217,7 @@ function updateDecals() {
             px++
         ) {
             const key = pageKey(px * PAGE_PX, py * PAGE_PX);
-            const any = chunks.decalCount.some((n) => n > 0);
-            if (!any) return;
+            if (!anyDecals) return;
             const rt = decalPages.touch(key, bakePage);
             if (!pageSprites.has(key) || pageSprites.get(key).texture !== rt) {
                 const s = new Sprite(rt);
@@ -224,6 +234,55 @@ function updateDecals() {
             pageSprites.delete(key);
         }
 }
+
+// --- SPRITE POOLS: peds, bullets and particles are batched sprites, never a Graphics redrawn every frame ---
+let disc; // white filled circle, tinted per use
+class Pool {
+    constructor(layer) {
+        this.layer = layer;
+        this.items = [];
+        this.n = 0;
+    }
+    next() {
+        if (this.n === this.items.length) {
+            const sp = new Sprite(disc);
+            sp.anchor.set(0.5);
+            this.layer.addChild(sp);
+            this.items.push(sp);
+        }
+        const sp = this.items[this.n++];
+        sp.visible = true;
+        return sp;
+    }
+    dot(x, y, r, tint, alpha = 1) {
+        const sp = this.next();
+        sp.position.set(x, y);
+        sp.scale.set(r / 8);
+        sp.tint = tint;
+        sp.alpha = alpha;
+    }
+    begin() {
+        this.n = 0;
+    }
+    end() {
+        for (let i = this.n; i < this.items.length; i++) {
+            if (!this.items[i].visible) break; // hidden tail from earlier frames
+            this.items[i].visible = false;
+        }
+    }
+}
+const tintCache = new Map();
+const tintOf = (css) => {
+    let t = tintCache.get(css);
+    if (t === undefined) {
+        t = new Color(css).toNumber();
+        tintCache.set(css, t);
+    }
+    return t;
+};
+let pedPool;
+let bulletPool;
+let particlePool;
 
 function carSprite() {
     if (spriteCount === sprites.length) {
@@ -284,11 +343,7 @@ function drawBuildings(shakeX, shakeY, minTX, maxTX, minTY, maxTY) {
         const r10 = lean(s10);
         const r11 = lean(s11);
         const r01 = lean(s01);
-        const wall = (a, bb, c, d, color) =>
-            g
-                .poly([...a, ...bb, ...c, ...d])
-                .fill(color)
-                .stroke({ width: 1.5, color: INK, alpha: 0.7 });
+        const wall = (a, bb, c, d, color) => g.poly([...a, ...bb, ...c, ...d]).fill(color);
         if (s00[1] > vpSy) wall(s00, s10, r10, r00, b.meta.wall);
         if (s11[1] < vpSy) wall(s11, s01, r01, r11, b.meta.dark);
         if (s00[0] > vpSx) wall(s01, s00, r00, r01, b.meta.wall);
@@ -299,14 +354,19 @@ function drawBuildings(shakeX, shakeY, minTX, maxTX, minTY, maxTY) {
     }
 }
 
-function drawPed(g, x, y, angle, shirt, skin) {
-    g.circle(x, y, 7).fill(shirt).stroke({ width: 1.5, color: INK });
-    g.circle(x + Math.cos(angle) * 4, y + Math.sin(angle) * 4, 4.5)
-        .fill(skin)
-        .stroke({ width: 1, color: INK });
+function drawPed(x, y, angle, shirt, skin) {
+    pedPool.dot(x, y, 8.5, 0x14130f); // ink outline
+    pedPool.dot(x, y, 7, tintOf(shirt));
+    const hx = x + Math.cos(angle) * 4;
+    const hy = y + Math.sin(angle) * 4;
+    pedPool.dot(hx, hy, 5.5, 0x14130f);
+    pedPool.dot(hx, hy, 4.5, tintOf(skin));
 }
 
+export const pixiStats = { build: 0, draw: 0, buildings: 0 }; // ms per frame, smoothed (dev overlay / profiling)
+if (typeof window !== 'undefined') window.__pixiStats = pixiStats;
 export function renderPixi() {
+    const t0 = performance.now();
     const w = view.w;
     const h = view.h;
     if (app.renderer.width !== Math.round(w * view.dpr) || app.renderer.resolution !== view.dpr)
@@ -335,10 +395,11 @@ export function renderPixi() {
     }
     updateDecals();
 
-    // street layer: vehicles (sprites), peds and the player (vector)
+    // street layer: vehicles (sprites), peds and the player (pooled sprites)
     spriteCount = 0;
     const street = dyn.street;
-    street.clear();
+    if (fallbackDrawn) street.clear();
+    fallbackDrawn = false;
     const air = layers.air;
     for (const s of sprites) s.visible = false;
     for (const c of cars) {
@@ -356,31 +417,45 @@ export function renderPixi() {
             const target = c.airborne ? air : layers.street;
             if (s.parent !== target) target.addChild(s);
         } else {
+            fallbackDrawn = true;
             street
                 .rect(c.x - c.spec.w / 2, c.y - 10, c.spec.w, 20)
                 .fill(c.color)
                 .stroke({ width: 2, color: INK });
         }
     }
-    for (const p of peds)
-        if (isOnScreen(p.x, p.y, 40)) drawPed(street, p.x, p.y, p.angle, p.color, p.skin || '#fed7aa');
-    if (!player.inCar && player.deadTimer <= 0) drawPed(street, player.x, player.y, player.angle, HAZARD, '#f1c9a0');
+    pedPool.begin();
+    for (const p of peds) if (isOnScreen(p.x, p.y, 40)) drawPed(p.x, p.y, p.angle, p.color, p.skin || '#fed7aa');
+    if (!player.inCar && player.deadTimer <= 0) drawPed(player.x, player.y, player.angle, HAZARD, '#f1c9a0');
+    pedPool.end();
 
     // projectiles and particles
-    const pj = dyn.projectiles;
-    pj.clear();
-    for (const b of bullets) pj.circle(b.x, b.y, b.explosive ? 5 : 2.5).fill(b.explosive ? '#ff7a1a' : '#ffe27a');
-    const pg = dyn.particles;
-    pg.clear();
+    bulletPool.begin();
+    for (const b of bullets) bulletPool.dot(b.x, b.y, b.explosive ? 5 : 2.5, b.explosive ? 0xff7a1a : 0xffe27a);
+    bulletPool.end();
+    particlePool.begin();
     for (let i = 0; i < particles.count; i++) {
+        const px = particles.x[i];
+        const py = particles.y[i];
+        if (!isOnScreen(px, py, 20)) continue;
         const frac = Math.max(0, particles.life[i] / particles.maxLife[i]);
-        pg.circle(particles.x[i], particles.y[i], Math.max(0.6, particles.size[i] * (0.5 + frac * 0.5))).fill({
-            color: colorStr[particles.color[i]],
-            alpha: Math.min(1, frac * 1.5)
-        });
+        particlePool.dot(
+            px,
+            py,
+            Math.max(0.6, particles.size[i] * (0.5 + frac * 0.5)),
+            tintOf(colorStr[particles.color[i]]),
+            Math.min(1, frac * 1.5)
+        );
     }
+    particlePool.end();
 
+    const t1 = performance.now();
     drawBuildings(shakeX, shakeY, minTX, maxTX, minTY, maxTY);
+    const t2 = performance.now();
     app.renderer.render(app.stage);
+    const t3 = performance.now();
+    pixiStats.build += (t1 - t0 - pixiStats.build) * 0.1;
+    pixiStats.buildings += (t2 - t1 - pixiStats.buildings) * 0.1;
+    pixiStats.draw += (t3 - t2 - pixiStats.draw) * 0.1;
     drawRadar(performance.now() * 0.001);
 }
