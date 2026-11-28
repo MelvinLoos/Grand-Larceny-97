@@ -4,7 +4,9 @@ import { angleToRoadDir, buildFlowField, hasDriveLine, isSolidAt, normalizeAngle
 import { addCar, createCar, spawnLawPed } from './entities.js';
 import { PUNK_HAIR, SHIRT_COLORS, pedLook } from './palette.js';
 import { acquireField, releaseField, setFieldReaper } from './world/flow.js';
-import { camera, cars, decals, emergency, particles, peds, player } from './state.js';
+import { camera, cars, emergency, particles, peds, player } from './state.js';
+import { removeCorpse } from './world/decals.js';
+import { PF } from './world/pools.js';
 import { simRand } from './sim/rng.js';
 
 // A leased flow field is reclaimed once its car is gone from the world or no longer runs that job
@@ -17,17 +19,17 @@ const SPRAY_RANGE = 260;
 
 function puff(x, y, color, n = 1, rise = 40) {
     for (let i = 0; i < n; i++) {
-        particles.push({
-            x: x + (simRand() - 0.5) * 8,
-            y: y + (simRand() - 0.5) * 8,
-            vx: (simRand() - 0.5) * 24,
-            vy: -rise * (0.4 + simRand() * 0.8),
-            size: 2 + ((simRand() * 3) | 0),
-            square: true,
+        particles.spawn(
+            x + (simRand() - 0.5) * 8,
+            y + (simRand() - 0.5) * 8,
+            (simRand() - 0.5) * 24,
+            -rise * (0.4 + simRand() * 0.8),
+            2 + ((simRand() * 3) | 0),
             color,
-            life: 0.5,
-            maxLife: 0.5
-        });
+            0.5,
+            0.5,
+            PF.SQUARE
+        );
     }
 }
 
@@ -253,8 +255,7 @@ export function updateMedic(p, dt) {
             puff(t.x, t.y, '#ffffff', 4, 80);
         }
         if (j.t > 2) {
-            const i = decals.indexOf(t.decal);
-            if (i >= 0) decals.splice(i, 1);
+            removeCorpse(t.decal);
             peds.push({
                 x: t.x,
                 y: t.y,
@@ -290,17 +291,17 @@ export function sprayWater(c, dt) {
     for (let i = 0; i < 4; i++) {
         const sp = 360 + simRand() * 120;
         const jit = a + (simRand() - 0.5) * 0.12;
-        particles.push({
-            x: tx,
-            y: ty,
-            vx: Math.cos(jit) * sp + c.vx * 0.3,
-            vy: Math.sin(jit) * sp + c.vy * 0.3,
-            size: 2 + ((simRand() * 2) | 0),
-            square: true,
-            color: pick(['#ffffff', '#bfeaff', '#7dd3fc', '#e0f7ff']),
-            life: 0.6,
-            maxLife: 0.6
-        });
+        particles.spawn(
+            tx,
+            ty,
+            Math.cos(jit) * sp + c.vx * 0.3,
+            Math.sin(jit) * sp + c.vy * 0.3,
+            2 + ((simRand() * 2) | 0),
+            pick(['#ffffff', '#bfeaff', '#7dd3fc', '#e0f7ff']),
+            0.6,
+            0.6,
+            PF.SQUARE
+        );
     }
     const along = (x, y) => (x - tx) * ca + (y - ty) * sa;
     const across = (x, y) => Math.abs(-(x - tx) * sa + (y - ty) * ca);

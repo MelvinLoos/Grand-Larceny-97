@@ -6,7 +6,7 @@ import { floatingTexts, game, player } from './state.js';
 // Sim-side counterpart of hud.js: updates game state and queues DOM work on the event bus (drained by shell.js).
 
 export function spawnFloatingText(text, x, y, color = '#ffd400', scale = 1) {
-    floatingTexts.push({ text, x, y, vy: -42, life: 1.35, maxLife: 1.35, color, scale });
+    floatingTexts.spawn(text, x, y, -42, 1.35, 1.35, color, scale);
 }
 
 export const updateHUD = () => emit(OP.hudDirty);

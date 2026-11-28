@@ -10,6 +10,7 @@ import { showPager, spawnFloatingText, updateHUD } from './feedback.js';
 import { surfaceAt } from './river.js';
 import { camera, cars, heat, particles, peds, player, roadblocks, spikeStrips } from './state.js';
 import { simRand } from './sim/rng.js';
+import { PF } from './world/pools.js';
 
 // --- TIRES: spike strips and gunfire pop wheels (bits 0..3 = FL, FR, RL, RR) ---
 function wheelPos(c, i) {
@@ -21,17 +22,7 @@ function wheelPos(c, i) {
 }
 
 function spark(x, y, vx, vy) {
-    particles.push({
-        x,
-        y,
-        vx,
-        vy,
-        size: 2,
-        square: true,
-        color: simRand() < 0.5 ? '#ff8a2a' : '#ffd400',
-        life: 0.22 + simRand() * 0.15,
-        maxLife: 0.37
-    });
+    particles.spawn(x, y, vx, vy, 2, simRand() < 0.5 ? '#ff8a2a' : '#ffd400', 0.22 + simRand() * 0.15, 0.37, PF.SQUARE);
 }
 
 export function popTires(car, n = 1) {

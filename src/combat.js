@@ -8,7 +8,8 @@ import { addScore, hideRadio, showBigBanner, showRadio, spawnFloatingText, updat
 import { buzz } from './feedback.js';
 import { addCrime, clearHeat } from './heat.js';
 import { pedLook } from './palette.js';
-import { bullets, camera, cars, decals, emergency, game, mission, particles, peds, player } from './state.js';
+import { bullets, camera, cars, emergency, game, mission, particles, peds, player } from './state.js';
+import { addCorpse } from './world/decals.js';
 import { simRand } from './sim/rng.js';
 import { after } from './sim/timers.js';
 
@@ -200,16 +201,15 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
     });
 
     // Muzzle flash particle
-    particles.push({
-        x: x + Math.cos(finalAng) * 22,
-        y: y + Math.sin(finalAng) * 22,
-        vx: 0,
-        vy: 0,
-        size: weaponIdx === 3 ? 12 : 7,
-        color: '#fef08a',
-        life: 0.07,
-        maxLife: 0.07
-    });
+    particles.spawn(
+        x + Math.cos(finalAng) * 22,
+        y + Math.sin(finalAng) * 22,
+        0,
+        0,
+        weaponIdx === 3 ? 12 : 7,
+        '#fef08a',
+        0.07
+    );
 
     if (fromPlayer) {
         addCrime('shots', { x, y });
@@ -234,16 +234,16 @@ export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul =
     for (let i = 0; i < 32; i++) {
         const a = simRand() * Math.PI * 2;
         const spd = 40 + simRand() * 260;
-        particles.push({
+        particles.spawn(
             x,
             y,
-            vx: Math.cos(a) * spd,
-            vy: Math.sin(a) * spd,
-            size: 10 + simRand() * 18,
-            color: i % 3 === 0 ? '#fef08a' : i % 2 === 0 ? '#ff8a2a' : '#b8322a',
-            life: 0.35 + simRand() * 0.45,
-            maxLife: 0.8
-        });
+            Math.cos(a) * spd,
+            Math.sin(a) * spd,
+            10 + simRand() * 18,
+            i % 3 === 0 ? '#fef08a' : i % 2 === 0 ? '#ff8a2a' : '#b8322a',
+            0.35 + simRand() * 0.45,
+            0.8
+        );
     }
 
     // Damage nearby peds
@@ -292,9 +292,7 @@ export function damagePed(ped, amount, byPlayer = true) {
     ped.hp -= amount;
     if (byPlayer && isLaw(ped)) ped.provoked = true;
     if (ped.hp <= 0) {
-        addDecal('corpse', ped.x, ped.y, simRand() * 6.28, (simRand() * 3) | 0, ped.color);
-        const corpse = decals[decals.length - 1];
-        corpse.head = ped.skin || '#fed7aa';
+        const corpse = addCorpse(ped.x, ped.y, simRand() * 6.28, (simRand() * 3) | 0, ped.color, ped.skin || '#fed7aa');
         // Casualties are logged for the paramedics (2+ nearby sends an ambulance)
         if (ped.role !== 'medic' && ped.role !== 'boss') {
             emergency.casualties.push({ x: ped.x, y: ped.y, age: 0, decal: corpse, claimed: false });

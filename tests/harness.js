@@ -18,6 +18,7 @@ export async function boot(seed = 1997, { populate = true } = {}) {
     const config = await import('../src/config.js');
     const timers = await import('../src/sim/timers.js');
     const clock = await import('../src/sim/clock.js');
+    const decals = await import('../src/world/decals.js');
     const { update } = await import('../src/update.js');
 
     city.buildCity();
@@ -42,6 +43,7 @@ export async function boot(seed = 1997, { populate = true } = {}) {
         config,
         timers,
         clock,
+        decals,
         log,
         // Advances n fixed steps; script(i) may set keys / call game functions before step i
         tick(n, script) {
@@ -59,7 +61,7 @@ const round = (v) => Math.round(v * 1000) / 1000;
 
 // Stable, rounded picture of the world for snapshots
 export function snapshot(sim) {
-    const { player, cars, peds, bullets, particles, decals } = sim.state;
+    const { player, cars, peds, bullets, particles } = sim.state;
     return {
         t: round(sim.clock.simClock.now),
         rng: sim.rng.getState(),
@@ -77,8 +79,8 @@ export function snapshot(sim) {
             cars: cars.length,
             peds: peds.length,
             bullets: bullets.length,
-            particles: particles.length,
-            decals: decals.length
+            particles: particles.count,
+            decals: sim.decals.decalCount()
         },
         cars: cars.slice(0, 8).map((c) => [c.typeKey, round(c.x), round(c.y), round(c.hp), c.aiMode]),
         peds: peds.slice(0, 8).map((p) => [p.role, round(p.x), round(p.y), round(p.hp)]),

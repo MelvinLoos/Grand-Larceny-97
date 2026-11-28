@@ -13,13 +13,12 @@ export const bays = []; // drive-in garage bays (see shops.js)
 export const payphones = [];
 
 // Entities
-export const decals = []; // Tire marks, blood splats, scorch craters
 export const cars = [];
 export const peds = [];
 export const bullets = [];
-export const particles = [];
 export const pickups = [];
-export const floatingTexts = [];
+// Render-only pools (world/pools.js) and the chunked decal rings (world/decals.js)
+export { particles, texts as floatingTexts } from './world/pools.js';
 export const roadblocks = []; // level 3+ tactical blocks (see lawforce.js)
 export const spikeStrips = [];
 export const foliage = []; // trees, groves, bushes (see foliage.js)
