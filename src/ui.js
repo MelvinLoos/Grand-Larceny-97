@@ -18,8 +18,6 @@ export function handleResize() {
     view.w = wrapper.clientWidth;
     view.h = wrapper.clientHeight;
     view.dpr = Math.min(window.devicePixelRatio || 1, game.dprCap);
-    canvas.width = Math.round(view.w * view.dpr);
-    canvas.height = Math.round(view.h * view.dpr);
     // Phones see a wider slice of the street
     view.fit = Math.min(1, Math.max(0.7, Math.min(view.w, view.h) / 720));
     // Camera scale: phones see at least MIN_SPAN_FOOT world px along the short axis (zoom = FOOT_ZOOM * scale on foot)

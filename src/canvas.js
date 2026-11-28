@@ -1,3 +1,2 @@
-// The 2D drawing surface (browser only): kept out of state.js so the simulation can load headless.
+// The element that receives mouse input. It is not a drawing surface: the Pixi renderer owns its own canvas behind it.
 export const canvas = document.getElementById('gameCanvas');
-export const ctx = canvas.getContext('2d');

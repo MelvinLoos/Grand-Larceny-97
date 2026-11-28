@@ -21,10 +21,9 @@ import {
     T_WATER
 } from './config.js';
 import { DISTRICTS, districtAtTile } from './districts.js';
-import { ctx as screenCtx } from './canvas.js';
-
-// The drawing context. Swappable so other backends can run these Canvas routines onto an offscreen canvas (see render/bake.js)
-let ctx = screenCtx;
+// The drawing context of the routine being baked: these Canvas 2D routines are art generators for the Pixi renderer and
+// only ever run onto offscreen canvases (see render/bake.js)
+let ctx = null;
 export function withCtx(c, fn) {
     const prev = ctx;
     ctx = c;
@@ -34,43 +33,19 @@ export function withCtx(c, fn) {
         ctx = prev;
     }
 }
-import { CHUNKS_X, CHUNKS_Y, CHUNK_PX, chunks } from './world/chunks.js';
-import { colorStr } from './world/colors.js';
-import { ANGLE_STEP, DT, RING, ring as decalRing, ringStart } from './world/decals.js';
-import { PF } from './world/pools.js';
-import { drawCanopy, drawFoliageGround } from './foliage.js';
 import { GRIME } from './grime.js';
-import { drawRadar } from './minimap.js';
-import {
-    applyAirScale,
-    drawBridgeDeck,
-    drawBridgeRails,
-    drawRampTile,
-    drawTileBarriers,
-    drawWaterDecor,
-    isRampCell,
-    overlayTiles,
-    tealOf
-} from './render-river.js';
+import { drawBridgeDeck, drawRampTile, drawTileBarriers, drawWaterDecor, isRampCell } from './render-river.js';
 import { BAY_INFO } from './shops.js';
-import { bodyOf, doorFor, skinOf } from './vehicles.js';
+import { skinOf } from './vehicles.js';
 import { HAZARD, INK, PAPER, PARK, PHONE, ROUTE, STREETS_H, STREETS_V, WATER, shade } from './palette.js';
 import {
     bays,
     bldgMeta,
-    bullets,
     camera,
     cars,
     exportBoard,
-    floatingTexts,
-    foliageGrid,
-    game,
-    mapGrid,
     mission,
-    particles,
     payphones,
-    peds,
-    pickups,
     player,
     roadblocks,
     spikeStrips,
@@ -83,12 +58,6 @@ export function worldToScreen(wx, wy, shakeX, shakeY) {
         x: (wx - camera.x) * camera.zoom + view.w * 0.5 + shakeX,
         y: (wy - camera.y) * camera.zoom + view.h * 0.5 + shakeY
     };
-}
-
-// --- CACHED GROUND TILES ---
-// World-space box a building is drawn on: its setback footprint, or the whole tile
-function footprint(b) {
-    return b.meta.fp || { x0: b.tx * TILE, y0: b.ty * TILE, x1: (b.tx + 1) * TILE, y1: (b.ty + 1) * TILE };
 }
 
 function tileCanvas(draw) {
@@ -366,329 +335,6 @@ export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
         ctx.fillRect(x0 + rw * 0.25, y0 + rh * 0.25, rw * 0.5, rh * 0.5);
         ctx.strokeRect(x0 + rw * 0.25, y0 + rh * 0.25, rw * 0.5, rh * 0.5);
     }
-}
-
-export function render() {
-    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-    ctx.fillStyle = WATER;
-    ctx.fillRect(0, 0, view.w, view.h);
-
-    const shakeX = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
-    const shakeY = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
-
-    ctx.save();
-    ctx.translate(view.w * 0.5 + shakeX, view.h * 0.5 + shakeY);
-    ctx.scale(camera.zoom, camera.zoom);
-    ctx.translate(-camera.x, -camera.y);
-
-    // Compute visible tile bounds
-    const halfW = (view.w * 0.5) / camera.zoom + TILE * 2;
-    const halfH = (view.h * 0.5) / camera.zoom + TILE * 2;
-    const minTX = Math.max(0, Math.floor((camera.x - halfW) / TILE));
-    const maxTX = Math.min(MAP_SIZE - 1, Math.floor((camera.x + halfW) / TILE));
-    const minTY = Math.max(0, Math.floor((camera.y - halfH) / TILE));
-    const maxTY = Math.min(MAP_SIZE - 1, Math.floor((camera.y + halfH) / TILE));
-
-    // 1. DRAW GROUND TILES: the foldout street map, printed flat with ink casings
-    const visibleBuildings = [];
-    const visibleFoliage = [];
-    const nowMs = performance.now();
-    const nowSec0 = nowMs * 0.001;
-    overlayTiles.length = 0;
-    for (let ty = minTY; ty <= maxTY; ty++) {
-        for (let tx = minTX; tx <= maxTX; tx++) {
-            const t = mapGrid[ty][tx];
-            const fl = foliageGrid.get(ty * MAP_SIZE + tx);
-            if (fl) visibleFoliage.push(...fl);
-            const x = tx * TILE;
-            const y = ty * TILE;
-
-            drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings);
-        }
-    }
-
-    // 2. DRAW PERSISTENT DECALS (Tire Skidmarks, Blood Splats, Craters)
-    // Only the chunk rings the view touches (a mark belongs to the chunk it sits in; 128 px of slack covers craters)
-    const dcx0 = Math.max(0, Math.floor((camera.x - halfW - 128) / CHUNK_PX));
-    const dcx1 = Math.min(CHUNKS_X - 1, Math.floor((camera.x + halfW + 128) / CHUNK_PX));
-    const dcy0 = Math.max(0, Math.floor((camera.y - halfH - 128) / CHUNK_PX));
-    const dcy1 = Math.min(CHUNKS_Y - 1, Math.floor((camera.y + halfH + 128) / CHUNK_PX));
-    for (let cy = dcy0; cy <= dcy1; cy++)
-        for (let cx = dcx0; cx <= dcx1; cx++) {
-            const c = cy * CHUNKS_X + cx;
-            const cnt = chunks.decalCount[c];
-            const start = ringStart(c);
-            for (let k = 0; k < cnt; k++) {
-                const i = c * RING + ((start + k) % RING);
-                const type = decalRing.type[i];
-                if (type === DT.NONE || type === DT.CORPSE_HEAD) continue;
-                const dx = cx * CHUNK_PX + decalRing.lx[i];
-                const dy = cy * CHUNK_PX + decalRing.ly[i];
-                if (Math.abs(dx - camera.x) > halfW || Math.abs(dy - camera.y) > halfH) continue;
-                const size = decalRing.size[i];
-                ctx.save();
-                ctx.translate(dx, dy);
-                ctx.rotate(decalRing.angle[i] * ANGLE_STEP);
-                if (type === DT.CORPSE) {
-                    const j = c * RING + ((start + k + 1) % RING);
-                    const head =
-                        k + 1 < cnt && decalRing.type[j] === DT.CORPSE_HEAD ? colorStr[decalRing.color[j]] : '#fed7aa';
-                    GRIME.drawCorpse(ctx, size, colorStr[decalRing.color[i]], head);
-                } else if (type === DT.SCRAPE) {
-                    // Rim scrape from a blown tire: a thin bright gouge, not rubber
-                    ctx.fillStyle = 'rgba(226, 218, 196, 0.3)';
-                    ctx.fillRect(-size, -0.8, size * 2, 1.6);
-                } else if (type === DT.SKID) {
-                    ctx.fillStyle = 'rgba(20, 19, 15, 0.30)';
-                    ctx.fillRect(-size, -2.5, size * 2, 5);
-                } else {
-                    ctx.fillStyle = colorStr[decalRing.color[i]];
-                    ctx.beginPath();
-                    ctx.arc(0, 0, size, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-                ctx.restore();
-            }
-        }
-
-    // 2b. FOLIAGE GROUND PASS: drop shadows + trunks (canopies are drawn with the buildings)
-    drawFoliageGround(ctx, visibleFoliage);
-
-    drawLawProps(nowSec0, halfW, halfH);
-
-    // 3. DRAW PAYPHONE BOOTHS, MISSION TARGET RING & PICKUPS
-    const nowSec = performance.now() * 0.001;
-    for (const ph of payphones) drawPayphone(ph, nowSec);
-
-    drawExportBoard();
-
-    if (mission.active) {
-        const col = mission.kind === 'kill' ? ROUTE : HAZARD;
-        const drop = mission.type === 'steal_deliver' && mission.stage === 2;
-        const r = (drop ? 95 : 34) + Math.sin(nowSec * 6) * 4;
-        ctx.save();
-        ctx.globalAlpha = 0.16;
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.arc(mission.targetX, mission.targetY, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 8;
-        ctx.stroke();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 5;
-        ctx.setLineDash([14, 10]);
-        ctx.lineDashOffset = -nowSec * 30;
-        ctx.stroke();
-        ctx.restore();
-    }
-
-    for (const pk of pickups) drawPickup(pk, nowSec);
-
-    // 4. DRAW PEDESTRIANS
-    for (const p of peds) {
-        if (Math.abs(p.x - camera.x) > halfW || Math.abs(p.y - camera.y) > halfH) continue;
-        const mv = Math.hypot(p.x - (p._px ?? p.x), p.y - (p._py ?? p.y));
-        p._px = p.x;
-        p._py = p.y;
-        p._ph = (p._ph || 0) + mv * 0.075;
-        drawCharacter(
-            p.x,
-            p.y,
-            p.angle,
-            p.color,
-            p.skin || '#fed7aa',
-            p._ph,
-            false,
-            mv > 0.05,
-            ((p.x * 7) | 0) & 3,
-            p.hair
-        );
-    }
-
-    // 5. DRAW PLAYER (When On Foot)
-    if (!player.inCar && player.deadTimer <= 0) {
-        drawCharacter(
-            player.x,
-            player.y,
-            player.angle,
-            HAZARD,
-            '#f1c9a0',
-            player.walkCycle,
-            true,
-            player.walkCycle !== player._lastWC
-        );
-        player._lastWC = player.walkCycle;
-        if (player.swimming) {
-            // Head and shoulders above the surface: foam rings, a water-line over the body
-            const ph = performance.now() * 0.006;
-            ctx.fillStyle = 'rgba(47, 109, 181, 0.62)';
-            ctx.beginPath();
-            ctx.ellipse(player.x, player.y + 5, 14, 9, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(242, 248, 246, 0.85)';
-            ctx.lineWidth = 2.5;
-            for (let k = 0; k < 2; k++) {
-                ctx.beginPath();
-                ctx.arc(player.x, player.y + 3, 15 + ((ph + k * 3) % 6) * 2.2, 0, Math.PI * 2);
-                ctx.stroke();
-            }
-        }
-    }
-
-    // 6. DRAW VEHICLES (With Drop Shadows, Headlights, Sirens, Turrets)
-    const seen = cars.filter((c) => Math.abs(c.x - camera.x) <= halfW && Math.abs(c.y - camera.y) <= halfH);
-    ctx.imageSmoothingEnabled = false; // chunky sprite pixels at every zoom
-    for (const c of seen) drawVehicleShadow(c);
-    for (const c of seen) if (!c.airborne) drawVehicle(c, nowSec);
-    // Guardrails stand taller than a deck car: drawn over it
-    for (let i = 0; i < overlayTiles.length; i += 2) drawBridgeRails(ctx, overlayTiles[i], overlayTiles[i + 1]);
-    ctx.imageSmoothingEnabled = true;
-
-    // 7. DRAW BULLETS & PARTICLES
-    for (const b of bullets) {
-        ctx.fillStyle = b.explosive ? ROUTE : INK;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.explosive ? 5.5 : 3, 0, Math.PI * 2);
-        ctx.fill();
-        if (b.explosive) {
-            ctx.strokeStyle = INK;
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-        }
-    }
-
-    for (let i = 0; i < particles.count; i++) {
-        const frac = particles.life[i] / particles.maxLife[i];
-        const px = particles.x[i];
-        const py = particles.y[i];
-        const size = particles.size[i];
-        const flags = particles.flags[i];
-        ctx.globalAlpha = Math.max(0, frac);
-        if (flags & PF.RING) {
-            // splash foam: an expanding ring
-            ctx.strokeStyle = colorStr[particles.color[i]];
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.arc(px, py, size + (1 - frac) * particles.grow[i], 0, Math.PI * 2);
-            ctx.stroke();
-            continue;
-        }
-        ctx.fillStyle = colorStr[particles.color[i]];
-        if (flags & PF.SQUARE) {
-            ctx.fillRect(Math.round(px - size / 2), Math.round(py - size / 2), size, size);
-            continue;
-        }
-        ctx.beginPath();
-        ctx.arc(px, py, size, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-
-    // 7b. AIRBORNE CARS: their own pass above traffic, rails, foam and spray
-    ctx.imageSmoothingEnabled = false;
-    for (const c of seen) if (c.airborne) drawVehicle(c, nowSec);
-    ctx.imageSmoothingEnabled = true;
-
-    ctx.restore();
-
-    // 8. DRAW TRUE 2.5D PERSPECTIVE-EXTRUDED BUILDINGS (Screen-Space Painter's Order!)
-    // On the box front the city is seen through the die-cut window: lean buildings from the window's centre, flatter
-    let cxScreen = view.w * 0.5;
-    let cyScreen = view.h * 0.5;
-    let hMul = Math.min(1, camera.zoom / 0.75);
-    if (game.state === 'title' && game.attractWindow) {
-        cxScreen = game.attractWindow.x;
-        cyScreen = game.attractWindow.y;
-        hMul *= 0.35;
-    }
-    // Shake moves the whole scene rigidly, so the vanishing point shakes with the footprints
-    const vpSx = cxScreen + shakeX;
-    const vpSy = cyScreen + shakeY;
-
-    // Painter's order must be taken around the point the walls lean away from (the vanishing point),
-    // otherwise a nearer box can be drawn underneath a farther one.
-    const vpX = camera.x + (cxScreen - view.w * 0.5) / camera.zoom;
-    const vpY = camera.y + (cyScreen - view.h * 0.5) / camera.zoom;
-    for (const b of visibleBuildings) {
-        const fp = footprint(b);
-        b.d = ((fp.x0 + fp.x1) / 2 - vpX) ** 2 + ((fp.y0 + fp.y1) / 2 - vpY) ** 2;
-    }
-    // Tree canopies join the same far-to-near painter's order (cars and peds pass underneath)
-    const props = visibleBuildings.concat(visibleFoliage.map((f) => ({ f, d: (f.x - vpX) ** 2 + (f.y - vpY) ** 2 })));
-    props.sort((a, b) => b.d - a.d);
-
-    // Ground shadows first, so no shadow is ever stamped over a neighbouring building's wall or roof
-    ctx.fillStyle = 'rgba(20, 19, 15, 0.22)';
-    for (const b of visibleBuildings) {
-        const fp = footprint(b);
-        const s = worldToScreen(fp.x0, fp.y0, shakeX, shakeY);
-        ctx.fillRect(s.x + 8, s.y + 10, (fp.x1 - fp.x0) * camera.zoom, (fp.y1 - fp.y0) * camera.zoom);
-    }
-
-    for (const b of props) {
-        if (b.f) {
-            ctx.imageSmoothingEnabled = false;
-            drawCanopy(ctx, b.f, vpSx, vpSy, hMul, shakeX, shakeY, nowSec);
-            ctx.imageSmoothingEnabled = true;
-            continue;
-        }
-        const fp = footprint(b);
-        const wx0 = fp.x0;
-        const wy0 = fp.y0;
-        const wx1 = fp.x1;
-        const wy1 = fp.y1;
-
-        const s00 = worldToScreen(wx0, wy0, shakeX, shakeY);
-        const s10 = worldToScreen(wx1, wy0, shakeX, shakeY);
-        const s11 = worldToScreen(wx1, wy1, shakeX, shakeY);
-        const s01 = worldToScreen(wx0, wy1, shakeX, shakeY);
-
-        const h = b.meta.h * hMul;
-        ctx.globalAlpha = b.bay ? b.bay.roofAlpha : 1; // the bay's roof fades so you can watch the car pull in
-        const r00 = { x: s00.x + (s00.x - vpSx) * h, y: s00.y + (s00.y - vpSy) * h };
-        const r10 = { x: s10.x + (s10.x - vpSx) * h, y: s10.y + (s10.y - vpSy) * h };
-        const r11 = { x: s11.x + (s11.x - vpSx) * h, y: s11.y + (s11.y - vpSy) * h };
-        const r01 = { x: s01.x + (s01.x - vpSx) * h, y: s01.y + (s01.y - vpSy) * h };
-
-        if (s00.y > vpSy) drawWallQuad(s00, s10, r10, r00, b.meta.wall, b.meta.win, b.meta.winAlpha);
-        if (s11.y < vpSy) drawWallQuad(s11, s01, r01, r11, b.meta.dark, b.meta.win, b.meta.winAlpha);
-        if (s00.x > vpSx) drawWallQuad(s01, s00, r00, r01, b.meta.wall, b.meta.win, b.meta.winAlpha);
-        if (s10.x < vpSx) drawWallQuad(s10, s11, r11, r10, b.meta.dark, b.meta.win, b.meta.winAlpha);
-
-        const rw = r10.x - r00.x;
-        const rh = r01.y - r00.y;
-        drawRoofTop(b, r00.x, r00.y, rw, rh, b.bay ? () => drawBayFront(b, s00, s10, s11, s01, vpSx, vpSy, h) : null);
-    }
-
-    // Paper grain printed over the whole map (screen-space, fixed to the sheet not the camera)
-    if (!render._paper) render._paper = ctx.createPattern(GRIME.paper, 'repeat');
-    ctx.save();
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = render._paper;
-    ctx.translate(-(camera.x * camera.zoom) % 256, -(camera.y * camera.zoom) % 256);
-    ctx.fillRect(0, 0, view.w + 256, view.h + 256);
-    ctx.restore();
-
-    // 9. DRAW FLOATING ARCADE POP-UPS & DIRECTIONAL ARROWS!
-    for (let i = 0; i < floatingTexts.count; i++) {
-        const sp = worldToScreen(floatingTexts.x[i], floatingTexts.y[i], shakeX, shakeY);
-        ctx.globalAlpha = Math.min(1, Math.max(0, floatingTexts.life[i] / floatingTexts.maxLife[i]) * 3);
-        ctx.font = `700 ${Math.round(24 * (floatingTexts.scale[i] || 1))}px "Barlow Condensed", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.lineJoin = 'round';
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = INK;
-        ctx.strokeText(floatingTexts.text[i], sp.x, sp.y);
-        ctx.fillStyle = colorStr[floatingTexts.color[i]];
-        ctx.fillText(floatingTexts.text[i], sp.x, sp.y);
-    }
-    ctx.globalAlpha = 1;
-
-    drawNavigationArrows(shakeX, shakeY);
-    drawDangerChevrons(shakeX, shakeY, nowSec);
-    drawRadar(nowSec);
 }
 
 // Fixed sidewalk booth: grounded, never bobs. Ringing/available phones are cyan with sound waves;
@@ -989,33 +635,6 @@ export function drawBayFront(b, s00, s10, s11, s01, vpSx, vpSy, h) {
     ctx.globalAlpha = 1;
 }
 
-export function drawWallQuad(b1, b2, t2, t1, wallColor, winColor, winAlpha = 0.5) {
-    ctx.fillStyle = wallColor;
-    ctx.beginPath();
-    ctx.moveTo(b1.x, b1.y);
-    ctx.lineTo(b2.x, b2.y);
-    ctx.lineTo(t2.x, t2.y);
-    ctx.lineTo(t1.x, t1.y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    if (winAlpha <= 0) return;
-    const a0 = ctx.globalAlpha;
-    ctx.fillStyle = winColor;
-    ctx.globalAlpha = a0 * winAlpha;
-    for (let row = 0.25; row <= 0.78; row += 0.26) {
-        for (let col = 0.18; col <= 0.82; col += 0.22) {
-            const wxA = (b1.x * (1 - col) + b2.x * col) * (1 - row) + (t1.x * (1 - col) + t2.x * col) * row;
-            const wyA = (b1.y * (1 - col) + b2.y * col) * (1 - row) + (t1.y * (1 - col) + t2.y * col) * row;
-            ctx.fillRect(wxA - 2.5, wyA - 2, 5, 4);
-        }
-    }
-    ctx.globalAlpha = a0;
-}
-
 export function drawCharacter(
     x,
     y,
@@ -1045,47 +664,6 @@ export function drawCharacter(
     }
     ctx.restore();
 }
-export function drawCharacterVector(x, y, angle, shirtColor, headColor, cycle = 0, isPlayer = false) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-
-    // Shadow
-    ctx.fillStyle = 'rgba(20,19,15,0.3)';
-    ctx.beginPath();
-    ctx.arc(2, 3, 9, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Swinging arms/feet when walking
-    const swing = Math.sin(cycle) * 4;
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(-3 + swing, -9, 6, 4);
-    ctx.fillRect(-3 - swing, 5, 6, 4);
-
-    // Shoulders / Shirt
-    ctx.fillStyle = shirtColor;
-    ctx.beginPath();
-    ctx.roundRect(-6, -8, 12, 16, 4);
-    ctx.fill();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    // Weapon held forward
-    if (isPlayer && player.weaponIdx > 0) {
-        ctx.fillStyle = '#27272a';
-        ctx.fillRect(4, 2, 11, 3.5);
-    }
-
-    // Head
-    ctx.fillStyle = headColor;
-    ctx.beginPath();
-    ctx.arc(0, 0, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-}
-
 export function carGrime(c) {
     if (c._grime) return c._grime;
     c._gs = c._gs || ((Math.random() * 1e9) | 0) + 1;
@@ -1162,22 +740,6 @@ export function carGrime(c) {
     return (c._grime = cv);
 }
 
-function drawBeams(c, l, w) {
-    if (c.driver && c.hp > 0 && !c.spec.isTank) {
-        const grad = ctx.createLinearGradient(l * 0.5, 0, l * 0.5 + 85, 0);
-        grad.addColorStop(0, 'rgba(254, 240, 138, 0.28)');
-        grad.addColorStop(1, 'rgba(254, 240, 138, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(l * 0.48, -w * 0.35);
-        ctx.lineTo(l * 0.5 + 85, -w * 0.9);
-        ctx.lineTo(l * 0.5 + 85, w * 0.9);
-        ctx.lineTo(l * 0.48, w * 0.35);
-        ctx.closePath();
-        ctx.fill();
-    }
-}
-
 // Car bomb: satchel on the roof; once armed it blinks red/orange, faster as the fuse runs down
 export function drawCarBomb(c, nowSec, l) {
     if (!c.hasBomb || c.hp <= 0) return;
@@ -1203,38 +765,6 @@ export function drawCarBomb(c, nowSec, l) {
         ctx.arc(x + 5, 0, 16, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 1;
-    }
-}
-
-// Roof bomb, grime and dents, in the car frame (nose = +x)
-function drawCarTop(c, nowSec, l, w) {
-    drawCarBomb(c, nowSec, l);
-
-    // Grime: oil, rust and dents (static layer cached per car, dents grow with damage)
-    const gm = carGrime(c);
-    ctx.drawImage(gm, -l * 0.5, -w * 0.5, l, w);
-    const dents = Math.min(7, Math.floor((1 - Math.max(0, c.hp) / c.maxHp) * 8));
-    for (let i = 0; i < dents; i++) {
-        const h = (c._gs * (i + 3) * 2654435761) >>> 0;
-        const dx = ((h & 255) / 255 - 0.5) * l * 0.8,
-            dy = (((h >> 8) & 255) / 255 - 0.5) * w * 0.8,
-            dr = 3 + ((h >> 16) & 3);
-        ctx.fillStyle = 'rgba(20,19,15,0.28)';
-        ctx.beginPath();
-        ctx.ellipse(dx, dy, dr * 1.4, dr, (h & 7) * 0.4, 0, 6.283);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(236,230,210,0.55)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(dx, dy, dr * 1.1, 3.6, 5.3);
-        ctx.stroke();
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(dx - dr, dy + dr * 0.3);
-        ctx.lineTo(dx, dy - dr * 0.2);
-        ctx.lineTo(dx + dr, dy + dr * 0.4);
-        ctx.stroke();
     }
 }
 
@@ -1294,195 +824,6 @@ export function drawLawProps(nowSec, halfW, halfH) {
             ctx.restore();
         }
     }
-}
-
-function drawVehicleVector(c, nowSec) {
-    const w = c.spec.w;
-    const l = c.spec.l;
-
-    ctx.save();
-    ctx.translate(c.x, c.y);
-    applyAirScale(ctx, c);
-    ctx.rotate(c.angle);
-
-    // Drop shadow
-    ctx.fillStyle = 'rgba(20, 19, 15, 0.32)';
-    ctx.beginPath();
-    ctx.roundRect(-l * 0.5 + 4, -w * 0.5 + 5, l, w, 6);
-    ctx.fill();
-
-    drawBeams(c, l, w);
-
-    // Tires / Tank Treads
-    ctx.fillStyle = INK;
-    if (c.spec.isTank) {
-        ctx.fillRect(-l * 0.48, -w * 0.54, l * 0.96, 7);
-        ctx.fillRect(-l * 0.48, w * 0.54 - 7, l * 0.96, 7);
-    } else {
-        ctx.fillRect(l * 0.22, -w * 0.55, 11, 4);
-        ctx.fillRect(l * 0.22, w * 0.55 - 4, 11, 4);
-        ctx.fillRect(-l * 0.36, -w * 0.55, 11, 4);
-        ctx.fillRect(-l * 0.36, w * 0.55 - 4, 11, 4);
-    }
-
-    // Main Chassis Body
-    ctx.fillStyle = c.color;
-    ctx.beginPath();
-    ctx.roundRect(-l * 0.5, -w * 0.5, l, w, c.spec.isTank ? 3 : 7);
-    ctx.fill();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Police White Doors
-    if (c.spec.isPolice && c.hp > 0) {
-        ctx.fillStyle = PAPER;
-        ctx.fillRect(-l * 0.18, -w * 0.46, l * 0.38, w * 0.92);
-    }
-
-    // Racing Stripes (Hellcrab GTS / Blitz / Taxi Checker)
-    if (c.spec.stripe && c.hp > 0) {
-        ctx.fillStyle = c.spec.stripe;
-        ctx.fillRect(-l * 0.48, -3, l * 0.96, 6);
-    }
-
-    if (c.spec.isTank) {
-        // Tank Turret & Cannon Barrel
-        ctx.fillStyle = '#6a8a3a';
-        ctx.beginPath();
-        ctx.arc(-4, 0, 13, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#27272a';
-        ctx.fillRect(4, -3.5, 34, 7);
-    } else {
-        // Windshield & Rear Window
-        ctx.fillStyle = c.hp > 0 ? '#23303f' : '#3a3a36';
-        ctx.fillRect(l * 0.06, -w * 0.38, l * 0.2, w * 0.76);
-        ctx.fillRect(-l * 0.32, -w * 0.36, l * 0.14, w * 0.72);
-
-        // Roof
-        ctx.fillStyle = c.spec.isPolice && c.hp > 0 ? PAPER : c.color;
-        ctx.fillRect(-l * 0.18, -w * 0.38, l * 0.24, w * 0.76);
-
-        // Taxi Yellow Roof Sign
-        if (c.spec.taxiSign && c.hp > 0) {
-            ctx.fillStyle = '#fef08a';
-            ctx.fillRect(-4, -6, 7, 12);
-        }
-
-        // Flashing Red & Blue Police Lightbar!
-        if (c.spec.isPolice && c.hp > 0) {
-            const flash = Math.floor(nowSec * 10) % 2 === 0;
-            ctx.fillStyle = c.sirenOn || c.lightsOnly ? (flash ? '#d23a2a' : '#3b82f6') : '#64748b';
-            ctx.fillRect(-4, -w * 0.32, 7, w * 0.3);
-            ctx.fillStyle = c.sirenOn || c.lightsOnly ? (flash ? '#3b82f6' : '#d23a2a') : '#64748b';
-            ctx.fillRect(-4, 1, 7, w * 0.3);
-        }
-
-        // Headlights & Taillights
-        if (c.hp > 0) {
-            ctx.fillStyle = '#fef08a';
-            ctx.fillRect(l * 0.46, -w * 0.4, 3, 6);
-            ctx.fillRect(l * 0.46, w * 0.4 - 6, 3, 6);
-            ctx.fillStyle = '#d23a2a';
-            ctx.fillRect(-l * 0.49, -w * 0.4, 3, 6);
-            ctx.fillRect(-l * 0.49, w * 0.4 - 6, 3, 6);
-        }
-    }
-
-    drawCarTop(c, nowSec, l, w);
-
-    ctx.restore();
-}
-
-// Pass 1 (ground): every car's shadow before any body, so a shadow never lands on a neighbouring car
-export function drawVehicleShadow(c) {
-    const skin = skinOf(c);
-    if (!skin || c.sink > 0.7) return;
-    // Sun in the north-west, like the trees and peds. The higher the car, the further south-east its shadow falls
-    // on the surface below (even across the water), smaller and fainter.
-    const off = 6 + Math.max(0, c.z) * 0.6;
-    const k = 1 - Math.min(0.18, Math.max(0, c.z) / 300);
-    ctx.save();
-    ctx.globalAlpha = Math.max(0.4, 1 - Math.max(0, c.z) / 190) * (1 - (c.sink || 0));
-    ctx.translate(c.x + off, c.y + off);
-    ctx.rotate(c.angle + Math.PI / 2);
-    ctx.drawImage(skin.shadow, (-skin.dw / 2) * k, (-skin.dh / 2) * k, skin.dw * k, skin.dh * k);
-    ctx.restore();
-    const t = skin.turret;
-    if (t) {
-        ctx.save();
-        ctx.globalAlpha = 1 - (c.sink || 0);
-        ctx.translate(c.x + off + Math.cos(c.angle) * t.ring, c.y + off + Math.sin(c.angle) * t.ring);
-        ctx.rotate(c.turretAngle + Math.PI / 2);
-        ctx.drawImage(t.shadow, -t.ox, -t.oy, skin.dw, skin.dh);
-        ctx.restore();
-    }
-}
-
-// Pass 2 (cars): chassis, siren, grime, bomb, door flap, then the independently aimed turret
-export function drawVehicle(c, nowSec) {
-    const skin = skinOf(c);
-    if (!skin) return drawVehicleVector(c, nowSec);
-    const l = skin.dh;
-    const w = skin.dw;
-
-    ctx.save();
-    ctx.translate(c.x, c.y);
-    applyAirScale(ctx, c);
-    ctx.rotate(c.angle);
-    if (c.sink > 0) ctx.globalAlpha = 1 - 0.45 * Math.min(1, c.sink);
-    if (c.driver && c.hp > 0 && !c.spec.isTank && !(c.sink > 0)) drawBeams(c, l, w);
-
-    // Sprites are drawn nose-up, the car frame is nose-right
-    ctx.save();
-    ctx.rotate(Math.PI / 2);
-    ctx.drawImage(bodyOf(c, skin), -w / 2, -l / 2, w, l);
-    if (c.sink > 0) {
-        ctx.globalAlpha = Math.min(0.78, c.sink * 0.95) * (1 - 0.45 * Math.min(1, c.sink));
-        ctx.drawImage(tealOf(skin), -w / 2, -l / 2, w, l);
-        ctx.globalAlpha = 1 - 0.45 * Math.min(1, c.sink);
-    }
-    if (skin.lights && c.hp > 0 && (c.sirenOn || c.lightsOnly)) {
-        const flash = Math.floor(nowSec * 10) % 2 === 0;
-        const k = skin.k;
-        for (const { x0, x1, y, h, c: cols } of skin.lights) {
-            const mid = (x0 + x1) / 2;
-            for (const [a, b, left] of [
-                [x0, mid, true],
-                [mid, x1, false]
-            ]) {
-                ctx.fillStyle = flash === left ? cols[0] : cols[1];
-                ctx.fillRect((a - skin.rw / 2) * k, (y - skin.rh / 2) * k, (b - a) * k, h * k);
-                ctx.globalAlpha = 0.3;
-                ctx.fillRect((a - skin.rw / 2) * k - 2, (y - skin.rh / 2) * k - 2, (b - a) * k + 4, h * k + 4);
-                ctx.globalAlpha = 1;
-            }
-        }
-    }
-    ctx.restore();
-
-    drawCarTop(c, nowSec, l, w);
-
-    // Door flap swings open and shut at the driver's (left) hinge while jacking / entering / exiting
-    if (c.doorT > 0 && !c.spec.isTank) {
-        ctx.save();
-        ctx.translate(l * 0.12, -w / 2);
-        ctx.rotate(Math.sin(Math.PI * (1 - c.doorT / 0.5)) * 1.1);
-        ctx.drawImage(doorFor(skin.def.door || c.color), -12, -2.5);
-        ctx.restore();
-    }
-
-    const t = skin.turret;
-    if (t) {
-        ctx.save();
-        ctx.translate(t.ring, 0);
-        ctx.rotate(c.turretAngle - c.angle + Math.PI / 2);
-        ctx.drawImage(c.hp > 0 ? t.plain : t.wreck, -t.ox, -t.oy, w, l);
-        ctx.restore();
-    }
-    ctx.restore();
 }
 
 // Orbiting Navigation Arrows around Player!

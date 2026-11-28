@@ -18,7 +18,6 @@ import { bakeFoliage, plantFoliage } from './foliage.js';
 import { bakeVehicles } from './vehicles.js';
 import { showPager, updateHUD } from './hud.js';
 import { canvas } from './canvas.js';
-import { render } from './render.js';
 import * as state from './state.js';
 import { camera, game, player, view } from './state.js';
 import { handleResize, setupEvents } from './ui.js';
@@ -108,7 +107,7 @@ function gameLoop(timestamp) {
     }
     applyInterp(alpha, game.state !== 'title');
     try {
-        (pixi ? pixi.renderPixi : render)();
+        pixi.renderPixi();
     } finally {
         restoreInterp();
     }
@@ -116,14 +115,21 @@ function gameLoop(timestamp) {
 }
 
 // --- BOOTSTRAP (module scripts run after the document is parsed) ---
-let pixi = null; // the Pixi backend, only loaded (as its own chunk) for ?renderer=pixi
+let pixi = null; // the Pixi renderer (its own chunk, loaded at boot)
 async function init() {
     seedRandom();
     life.enabled = true; // the living city: ambient pedestrians come from the citizen table
     handleResize();
-    if (new URLSearchParams(location.search).get('renderer') === 'pixi') {
+    try {
         pixi = await import('./render/pixi.js');
         await pixi.initPixi(document.getElementById('canvas-wrapper'), canvas);
+    } catch (err) {
+        console.error('Renderer failed to start', err);
+        document.body.insertAdjacentHTML(
+            'beforeend',
+            '<p role="alert" style="position:fixed;inset:auto 0 0 0;padding:12px;background:#d23a2a;color:#fff;font:700 16px sans-serif;z-index:99">This game needs WebGL. Enable hardware acceleration or try another browser.</p>'
+        );
+        return;
     }
     await Promise.all([bakeFoliage(), bakeVehicles()]);
     buildCity();
