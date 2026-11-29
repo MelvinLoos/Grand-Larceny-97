@@ -3,8 +3,8 @@ import { player } from '../state.js';
 
 // Rain loop: filtered noise, a hiss (upper mids) over a soft low rumble, both following weather.rain01. In a car the
 // roof muffles it. Pure mixing function first so it can be tested without an AudioContext.
-export const RAIN_HISS = 0.045;
-export const RAIN_RUMBLE = 0.016;
+export const RAIN_HISS = 0.03;
+export const RAIN_RUMBLE = 0.011;
 export const CUTOFF_OPEN = 5200;
 export const CUTOFF_CAR = 1800;
 
