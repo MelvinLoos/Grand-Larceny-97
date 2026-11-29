@@ -31,10 +31,20 @@ export function ambientAt(tod, out = { r: 1, g: 1, b: 1 }) {
     return out;
 }
 
+// Share of windows that are lit at hour `tod` (offices and flats: busy in the evening, nearly dark before dawn)
+export function litFraction(tod) {
+    const t = ((tod % 24) + 24) % 24;
+    if (t >= 17 && t < 23) return 0.85;
+    if (t >= 23 || t < 2) return 0.55;
+    if (t < 5) return 0.2;
+    return 0.5; // early morning
+}
+
 export const worldClock = {
     override: null, // an hour (0..24) pins the time of day, for the ?tod= URL parameter and screenshots
     ambient: { r: 1, g: 1, b: 1 },
     day01: 1, // 1 = full daylight, 0 = deepest night
+    glow01: 0, // 0 in daylight .. 1 at night: how much lamps and lit windows shine (they fade in through dusk)
     tod() {
         if (this.override !== null) return this.override;
         return (START_TOD + (simClock.now / DAY_SEC) * 24) % 24;
@@ -46,5 +56,6 @@ export const worldClock = {
     update() {
         const a = ambientAt(this.tod(), this.ambient);
         this.day01 = Math.min(1, Math.max(0, (Math.min(a.r, a.g, a.b) - 0.2) / 0.8));
+        this.glow01 = Math.min(1, Math.max(0, (0.75 - this.day01) / 0.5));
     }
 };

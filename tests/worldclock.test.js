@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { simClock } from '../src/sim/clock.js';
-import { DAY_SEC, START_TOD, ambientAt, worldClock } from '../src/sim/worldclock.js';
+import { DAY_SEC, START_TOD, ambientAt, litFraction, worldClock } from '../src/sim/worldclock.js';
 import { KIND, LightTable } from '../src/render/lighttable.js';
 
 describe('world clock', () => {
@@ -34,6 +34,25 @@ describe('world clock', () => {
         expect(worldClock.day01).toBe(0);
         expect(worldClock.dark).toBe(true);
         worldClock.override = null;
+    });
+});
+
+describe('night glow', () => {
+    it('lamps and windows glow only when dark, fading in through dusk', () => {
+        const at = (h) => {
+            worldClock.override = h;
+            worldClock.update();
+            return worldClock.glow01;
+        };
+        expect(at(12)).toBe(0);
+        expect(at(19)).toBeGreaterThan(0);
+        expect(at(19)).toBeLessThan(1);
+        expect(at(23)).toBe(1);
+        worldClock.override = null;
+    });
+    it('more windows are lit in the evening than before dawn', () => {
+        expect(litFraction(20)).toBeGreaterThan(litFraction(3));
+        expect(litFraction(25)).toBe(litFraction(1));
     });
 });
 

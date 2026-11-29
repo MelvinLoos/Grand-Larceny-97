@@ -4,7 +4,7 @@ import { bayByTile } from '../city.js';
 import { drawBayFront, drawRoofTop } from '../render.js';
 import { bldgMeta, camera, foliageGrid, game, mapGrid, view } from '../state.js';
 import { INK } from '../palette.js';
-import { worldClock } from '../sim/worldclock.js';
+import { litFraction, worldClock } from '../sim/worldclock.js';
 import { PageCache } from './decalpages.js';
 import { cssTint, lights } from './light.js';
 import { KIND } from './lighttable.js';
@@ -34,6 +34,33 @@ function wallTexture(wall, win, winAlpha) {
         g.strokeRect(0, 0, 64, 64);
         t = canvasTexture(c, true);
         wallTex.set(key, t);
+    }
+    return t;
+}
+
+// Lit windows for the night glow: the same 4 x 3 grid as wallTexture, a stable random subset lit (more of them as the
+// evening is busier), soft edges. One texture per (variant, level); a building keeps its variant.
+const WARM = ['#ffd27a', '#ffe6a8', '#ffc65c', '#9fd8ff'];
+const LEVELS = [0.2, 0.55, 0.85];
+const glowTex = new Map();
+function glowTexture(variant, level) {
+    const key = `${variant}|${level}`;
+    let t = glowTex.get(key);
+    if (!t) {
+        const c = makeCanvas(64, 64);
+        const g = c.getContext('2d');
+        let i = 0;
+        for (let row = 0.25; row <= 0.78; row += 0.26)
+            for (let col = 0.18; col <= 0.82; col += 0.22) {
+                const h = ((variant * 31 + i * 17 + 7) * 2654435761) >>> 0;
+                i++;
+                if ((h % 1000) / 1000 >= LEVELS[level]) continue;
+                g.shadowColor = g.fillStyle = WARM[(h >> 14) % 7 === 0 ? 3 : (h >> 10) % 3];
+                g.shadowBlur = 4;
+                g.fillRect(col * 64 - 3, (1 - row) * 64 - 2.5, 6, 5);
+            }
+        t = canvasTexture(c, true);
+        glowTex.set(key, t);
     }
     return t;
 }
@@ -68,6 +95,7 @@ class BuildingView {
         });
         this.roof = new Sprite(Texture.EMPTY);
         this.root.addChild(this.roof);
+        this.glow = null; // 4 additive wall meshes of lit windows, created the first night they are needed
         this.bayCanvas = null;
         this.bay = null;
     }
@@ -88,7 +116,8 @@ class CanopyView {
 }
 
 export class Scene {
-    constructor(layer) {
+    constructor(layer, glowLayer) {
+        this.glowLayer = glowLayer;
         this.shadowLayer = layer.addChild(new Container());
         this.root = layer.addChild(new Container());
         this.root.sortableChildren = true;
@@ -187,7 +216,10 @@ export class Scene {
                 v.root.zIndex = rank;
             }
         }
-        for (let i = bi; i < this.bViews.length; i++) this.bViews[i].root.visible = false;
+        for (let i = bi; i < this.bViews.length; i++) {
+            this.bViews[i].root.visible = false;
+            if (this.bViews[i].glow) for (const m of this.bViews[i].glow) m.visible = false;
+        }
         for (let i = ci; i < this.cViews.length; i++) this.cViews[i].root.visible = false;
     }
     building(v, b, hMul, vpSx, vpSy, S) {
@@ -226,6 +258,7 @@ export class Scene {
         wall(w1, s11.y < vpSy, s11, s01, r01, r11, meta.dark);
         wall(w2, s00.x > vpSx, s01, s00, r00, r01, meta.wall);
         wall(w3, s10.x < vpSx, s10, s11, r11, r10, meta.dark);
+        this.windowGlow(v, b, v.walls);
         const roof = roofTexture(b, fp);
         v.roof.texture = roof.tex;
         v.roof.position.set(r00.x - 2 * ((r10.x - r00.x) / roof.w), r00.y - 2 * ((r01.y - r00.y) / roof.h));
@@ -252,6 +285,39 @@ export class Scene {
             v.bay.position.set(mx, my);
             v.bay.visible = true;
         } else if (v.bay) v.bay.visible = false;
+    }
+    // Lit windows: additive copies of the visible wall quads, above the lightmap so they stay bright at night
+    windowGlow(v, b, walls) {
+        const on = worldClock.glow01 > 0.02 && (b.meta.winAlpha ?? 0.5) > 0 && !b.bay;
+        if (!on) {
+            if (v.glow) for (const m of v.glow) m.visible = false;
+            return;
+        }
+        if (!v.glow)
+            v.glow = walls.map(() => {
+                const m = new MeshSimple({
+                    texture: Texture.EMPTY,
+                    vertices: new Float32Array(8),
+                    uvs: new Float32Array([0, 1, 1, 1, 1, 0, 0, 0])
+                });
+                m.blendMode = 'add';
+                this.glowLayer.addChild(m);
+                return m;
+            });
+        const variant = (b.tx * 7 + b.ty * 13) & 3;
+        const tod = worldClock.tod();
+        const lf = litFraction(tod);
+        const level = lf > 0.7 ? 2 : lf > 0.35 ? 1 : 0;
+        for (let i = 0; i < 4; i++) {
+            const m = v.glow[i];
+            const src = walls[i];
+            m.visible = src.visible;
+            m.autoUpdate = src.visible;
+            if (!src.visible) continue;
+            m.texture = glowTexture((variant + i) & 3, level);
+            m.vertices.set(src.vertices);
+            m.alpha = worldClock.glow01;
+        }
     }
     canopy(v, f, hMul, vpSx, vpSy, shakeX, shakeY, t, S) {
         const z = camera.zoom;

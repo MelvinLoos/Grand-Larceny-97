@@ -2,7 +2,8 @@ import { Color, Container, Rectangle, RenderTexture, Sprite, Texture } from 'pix
 import { isOnScreen } from '../city.js';
 import { bullets } from '../ecs/world.js';
 import { worldClock } from '../sim/worldclock.js';
-import { cars, view } from '../state.js';
+import { TILE, MAP_SIZE, T_PAVEMENT, T_ROAD_H, T_ROAD_V, T_ROAD_X } from '../config.js';
+import { cars, mapGrid, view } from '../state.js';
 import { skinOf } from '../vehicles.js';
 import { canvasTexture, drawRegion, makeCanvas } from './bake.js';
 import { KIND, LIGHT_CAP, LightTable } from './lighttable.js';
@@ -19,6 +20,36 @@ export const cssTint = (css) => {
 };
 
 const HEADLIGHT = 0xfff0b0;
+const LAMP = 0xffd9a0;
+const TAIL = 0xff2a1a;
+
+// Streetlights: every third pavement tile that touches a road gets a lamp on the kerb side. Derived from the map
+// (which is seeded and static), so nothing is stored; built on first use.
+let lampX = null;
+let lampY = null;
+const isRoad = (t) => t === T_ROAD_H || t === T_ROAD_V || t === T_ROAD_X;
+function buildLamps() {
+    const xs = [];
+    const ys = [];
+    const dirs = [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1]
+    ];
+    for (let ty = 1; ty < MAP_SIZE - 1; ty++)
+        for (let tx = 1; tx < MAP_SIZE - 1; tx++) {
+            if (mapGrid[ty][tx] !== T_PAVEMENT || (tx + ty) % 3 !== 0) continue;
+            for (const [dx, dy] of dirs)
+                if (isRoad(mapGrid[ty + dy][tx + dx])) {
+                    xs.push((tx + 0.5 + dx * 0.38) * TILE);
+                    ys.push((ty + 0.5 + dy * 0.38) * TILE);
+                    break;
+                }
+        }
+    lampX = Float32Array.from(xs);
+    lampY = Float32Array.from(ys);
+}
 const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: coarse)').matches;
 const DIV = COARSE ? 6 : 4; // lightmap pixel = DIV screen px
 
@@ -76,6 +107,21 @@ export class Lighting {
         this.map = layer.addChild(new Sprite(this.rt));
         this.map.blendMode = 'multiply';
         this.map.visible = false;
+        // emissive things drawn after the multiply, so they stay bright: cores in world space (mirrors the camera) and
+        // lit windows in screen space (handed to the Scene)
+        this.glowWorld = layer.addChild(new Container());
+        this.glowScreen = layer.addChild(new Container());
+        this.glowWorld.visible = this.glowScreen.visible = false;
+        this.glows = [];
+        for (let i = 0; i < LIGHT_CAP; i++) {
+            const sp = new Sprite(f.radial);
+            sp.anchor.set(0.5);
+            sp.blendMode = 'add';
+            sp.alpha = 0;
+            this.glowWorld.addChild(sp);
+            this.glows.push(sp);
+        }
+        this.glowShown = 0;
     }
     resize(w, h) {
         this.rt.resize(Math.ceil(w / DIV), Math.ceil(h / DIV));
@@ -87,6 +133,11 @@ export class Lighting {
     gather(nowSec) {
         if (!worldClock.dark) return;
         const flash = Math.floor(nowSec * 10) % 2 === 0;
+        const g = worldClock.glow01;
+        if (!lampX) buildLamps();
+        for (let i = 0; i < lampX.length; i++)
+            if (isOnScreen(lampX[i], lampY[i], 260))
+                lights.add(KIND.RADIAL, lampX[i], lampY[i], 0, 200, LAMP, 0.8 * g, 6);
         for (const c of cars) {
             if (!isOnScreen(c.x, c.y, 320)) continue;
             const skin = skinOf(c);
@@ -102,11 +153,18 @@ export class Lighting {
                 const ca = Math.cos(c.angle);
                 const sa = Math.sin(c.angle);
                 lights.add(KIND.CONE, c.x + ca * len * 0.48, c.y + sa * len * 0.48, c.angle, 230, HEADLIGHT, 0.95);
-                lights.add(KIND.RADIAL, c.x + ca * len * 0.55, c.y + sa * len * 0.55, 0, 52, HEADLIGHT, 0.5);
+                lights.add(KIND.RADIAL, c.x + ca * len * 0.55, c.y + sa * len * 0.55, 0, 52, HEADLIGHT, 0.5, 4);
+                // tail lights, brighter on the brake
+                const bx = c.x - ca * len * 0.5;
+                const by = c.y - sa * len * 0.5;
+                const side = skin.dw * 0.32;
+                const k = c.handbrake || c.throttle < 0 ? 1 : 0.55;
+                lights.add(KIND.RADIAL, bx - sa * side, by + ca * side, 0, 30, TAIL, 0.6 * k, 2.2);
+                lights.add(KIND.RADIAL, bx + sa * side, by - ca * side, 0, 30, TAIL, 0.6 * k, 2.2);
             }
             if (skin?.lights && (c.sirenOn || c.lightsOnly)) {
                 const cols = skin.lights[0].c;
-                lights.add(KIND.RADIAL, c.x, c.y, 0, 170, cssTint(flash ? cols[0] : cols[1]), 0.85);
+                lights.add(KIND.RADIAL, c.x, c.y, 0, 170, cssTint(flash ? cols[0] : cols[1]), 0.85, 9);
             }
         }
         for (const b of bullets) {
@@ -117,8 +175,9 @@ export class Lighting {
     }
     // Draws the lightmap into its texture and shows it; hides it (and skips the pass) in daylight
     render() {
-        this.map.visible = worldClock.dark;
-        if (!worldClock.dark) return;
+        const dark = worldClock.dark;
+        this.map.visible = this.glowWorld.visible = this.glowScreen.visible = dark;
+        if (!dark) return;
         const w = this.world;
         this.cam.position.set(w.x / DIV, w.y / DIV);
         this.cam.scale.set(w.scale.x / DIV);
@@ -141,6 +200,23 @@ export class Lighting {
         }
         for (let i = n; i < this.shown; i++) this.sprites[i].alpha = 0;
         this.shown = n;
+        // emissive cores
+        const gw = this.glowWorld;
+        gw.position.copyFrom(w.position);
+        gw.scale.copyFrom(w.scale);
+        gw.pivot.copyFrom(w.pivot);
+        let m = 0;
+        for (let i = 0; i < n; i++) {
+            const core = lights.core[i];
+            if (core <= 0) continue;
+            const sp = this.glows[m++];
+            sp.position.set(lights.x[i], lights.y[i]);
+            sp.scale.set((core * 2.6) / 64);
+            sp.tint = lights.tint[i];
+            sp.alpha = Math.min(1, lights.intensity[i] + 0.25);
+        }
+        for (let i = m; i < this.glowShown; i++) this.glows[i].alpha = 0;
+        this.glowShown = m;
         const a = worldClock.ambient;
         this.renderer.render({ container: this.root, target: this.rt, clear: true, clearColor: [a.r, a.g, a.b, 1] });
         this.map.setSize(view.w, view.h);
