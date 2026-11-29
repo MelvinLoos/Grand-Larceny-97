@@ -3,6 +3,7 @@ export const LAYERS = [
     'water',
     'ground',
     'decals',
+    'wet', // light reflections on wet asphalt and rain splashes
     'groundProps',
     'street', // peds, player, ground vehicles
     'deck',
@@ -11,6 +12,7 @@ export const LAYERS = [
     'air', // airborne vehicles
     'screen', // building shadows, extrusions, canopies (screen space)
     'light',
+    'weather', // rain streaks (screen space)
     'paper',
     'uiWorld'
 ];

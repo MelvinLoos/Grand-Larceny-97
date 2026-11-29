@@ -4,12 +4,13 @@ import { PAGE_PX, PageCache, pageKey, pageOrigin, pagesFor } from '../src/render
 import { LAYERS, createLayers } from '../src/render/layers.js';
 
 describe('layer order', () => {
-    it('is the 13-layer stack from the spec, bottom to top', () => {
+    it('is the 15-layer stack from the spec, bottom to top', () => {
         expect(LAYERS).toMatchInlineSnapshot(`
           [
             "water",
             "ground",
             "decals",
+            "wet",
             "groundProps",
             "street",
             "deck",
@@ -18,6 +19,7 @@ describe('layer order', () => {
             "air",
             "screen",
             "light",
+            "weather",
             "paper",
             "uiWorld",
           ]

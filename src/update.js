@@ -74,6 +74,7 @@ import {
 import { updateBullets } from './ecs/bullets.js';
 import { freePed, newPed } from './ecs/peds.js';
 import { simClock } from './sim/clock.js';
+import { weather } from './sim/weather.js';
 import { PF } from './world/pools.js';
 import { recountResidents } from './world/chunks.js';
 import { carHash, pedHash } from './world/spatial.js';
@@ -268,6 +269,7 @@ function updateCamera(dt) {
 
 export function update(dt) {
     simClock.advance(dt);
+    weather.update(dt);
     runDue();
 
     // Respawn handling after WASTED / BUSTED: nearest hospital or precinct, fee, weapons, impound

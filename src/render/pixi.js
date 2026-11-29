@@ -44,6 +44,7 @@ import { PAGE_PX, PageCache } from './decalpages.js';
 import { LAYERS, createLayers } from './layers.js';
 import { Hud } from './hud.js';
 import { Lighting } from './light.js';
+import { Weather } from './weather.js';
 import { ParticlePool, SHAPE, particleFrames } from './particlepool.js';
 import { Scene } from './scene.js';
 
@@ -55,6 +56,7 @@ const WORLD_LAYERS = new Set([
     'water',
     'ground',
     'decals',
+    'wet',
     'groundProps',
     'street',
     'deck',
@@ -84,6 +86,7 @@ let paper;
 const overlay = { law: null };
 let hud;
 let lighting;
+let rainfx;
 const textPool = [];
 const pedSprites = [];
 // phones get a smaller cache: 40 pages cover a portrait view at the lowest zoom with room to spare
@@ -160,6 +163,7 @@ export async function initPixi(wrapper, gameCanvas) {
     bigMini = new MiniPool(layers.groundProps, 260);
     missionRing = layers.groundProps.addChild(new Graphics());
     lighting = new Lighting(app.renderer, layers.light, world);
+    rainfx = new Weather(layers);
     scene = new Scene(layers.screen, lighting.glowRoot);
     hud = new Hud(layers.uiWorld);
 
@@ -580,6 +584,7 @@ export function renderPixi() {
     updateHud(shakeX, shakeY, nowSec);
     paper.tilePosition.set(-(camera.x * camera.zoom) % 256, -(camera.y * camera.zoom) % 256);
     lighting.gather(nowSec);
+    rainfx.update(nowSec, worldClock.ambient);
     lighting.render();
     const t2 = performance.now();
     calls = 0;
