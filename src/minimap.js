@@ -81,6 +81,7 @@ const ICONS = () => [
     ...payphones.map((p) => ({ x: p.x, y: p.y, kind: 'phone' })),
     ...LANDMARKS.hospitals.map((h) => ({ x: h.x, y: h.y, kind: 'hospital' })),
     ...LANDMARKS.precincts.map((p) => ({ x: p.x, y: p.y, kind: 'precinct' })),
+    ...LANDMARKS.firehouses.map((f) => ({ x: f.x, y: f.y, kind: 'firehouse' })),
     { x: RIVER.star.x, y: RIVER.star.y, kind: 'stunt' },
     { x: barge.x, y: barge.y, kind: 'barge' },
     ...(mission.active ? [{ x: mission.targetX, y: mission.targetY, kind: 'target' }] : [])
@@ -175,6 +176,28 @@ function drawIcon(g, kind, x, y, r, t) {
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillText('P', x, y + 0.5);
+        return;
+    }
+    if (kind === 'firehouse') {
+        // flame-orange shield with a white F: a fire station, distinct from the hospital cross and precinct P
+        const rr = r * pulse;
+        g.fillStyle = '#e5532b';
+        g.strokeStyle = INK;
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(x - rr, y - rr * 1.05);
+        g.lineTo(x + rr, y - rr * 1.05);
+        g.lineTo(x + rr, y + rr * 0.2);
+        g.quadraticCurveTo(x + rr, y + rr * 1.05, x, y + rr * 1.35);
+        g.quadraticCurveTo(x - rr, y + rr * 1.05, x - rr, y + rr * 0.2);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.fillStyle = PAPER;
+        g.font = `900 ${Math.round(rr * 1.7)}px "Archivo", sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('F', x, y + rr * 0.1);
         return;
     }
     const col = BAY_INFO[kind].color;

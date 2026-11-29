@@ -8,6 +8,7 @@ import { simRand } from './sim/rng.js';
 import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
 import { getLamps } from './world/lamps.js';
+import { beginReturnHome, nearestStation, unlinkRig, wakeRig } from './sim/fleet.js';
 
 // --- CRIME TABLE ---
 // minor: only counts if a cop can see it (or a civilian rings 911, p911 chance, never in back-alleys)
@@ -155,6 +156,16 @@ export function addCrime(cat, opts = {}) {
 // Mission clear / busted / wasted: heat goes to zero, every pursuer stands down, roadblocks dissolve
 export function releasePursuer(c) {
     c.pursuit = false;
+    // A station-owned cruiser stands down by driving home; a lost/stolen/wrecked one frees its motor-pool bay instead.
+    if (c.station) {
+        if (c === player.inCar || c.hp <= 0 || c.sunk || c.sink > 0 || c.stranded) {
+            if (c.aiMode === 'police') c.aiMode = 'traffic';
+            unlinkRig(c.station, c);
+        } else if (!beginReturnHome(c)) c.aiMode = 'traffic';
+        c.dismount = null; // a half-finished unload is abandoned with the chase
+        c.pinT = 0;
+        return;
+    }
     if (c.aiMode === 'police') c.aiMode = 'traffic';
     if (player.inCar !== c) {
         c.sirenOn = false;
@@ -217,6 +228,15 @@ function fillSlot(level, units) {
                 startPursuit(c);
                 return true;
             }
+        }
+        // Live station rollout: otherwise wake the nearest precinct's parked motor-pool cruiser (its gate opens as
+        // it reaches the arm, see sim/fleet.js).
+        const st = nearestStation('precinct', player.x, player.y, 2600);
+        if (st) {
+            const c = wakeRig(st);
+            c.crewCount = 2;
+            startPursuit(c);
+            return true;
         }
     }
     const spot = pickRoadSpawnNear(player.x, player.y, 580, 920);

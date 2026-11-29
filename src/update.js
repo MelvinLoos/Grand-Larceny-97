@@ -49,6 +49,7 @@ import { addDecal, initCar, pickCarType, spawnRandomPed } from './entities.js';
 import { buzz } from './feedback.js';
 import { showPager, spawnFloatingText, trackHpLoss, updateDistrictName, updateHUD } from './feedback.js';
 import { updateEmergency, updateMedic, updateRescueCarAI, sprayWater } from './emergency.js';
+import { updateFleet, updateReturnHomeAI } from './sim/fleet.js';
 import { addCrime, footCopRoom, updateHeat } from './heat.js';
 import {
     returnToCruiser,
@@ -660,7 +661,8 @@ export function update(dt) {
     updateBays(dt);
     updateCarBombs(dt);
     updateGangs(dt);
-
+    // Civic fleet bookkeeping (unlink stolen/wrecked rigs, off-screen restock, precinct gate hold) before the car pass
+    updateFleet(dt);
     // --- UPDATE VEHICLES & COLLISIONS ---
     carHash.build(cars);
     pedHash.build(peds);
@@ -698,6 +700,8 @@ export function update(dt) {
                 updatePoliceCarAI(c, dt);
             } else if (c.aiMode === 'rescue') {
                 updateRescueCarAI(c, dt);
+            } else if (c.aiMode === 'return_home') {
+                updateReturnHomeAI(c, dt);
             } else if (c.aiMode === 'traffic') {
                 updateTrafficCarAI(c, dt);
 

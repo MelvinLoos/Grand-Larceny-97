@@ -3,7 +3,7 @@ import { TILE, T_BAY, T_BLDG, MAP_SIZE } from '../config.js';
 import { bayByTile } from '../city.js';
 import { drawBayFront, drawRoofTop } from '../render.js';
 import { bldgMeta, camera, foliageGrid, game, mapGrid, view } from '../state.js';
-import { INK } from '../palette.js';
+import { HAZARD, INK } from '../palette.js';
 import { litFraction, worldClock } from '../sim/worldclock.js';
 import { PageCache } from './decalpages.js';
 import { cssTint, lightFrames, lights } from './light.js';
@@ -119,6 +119,37 @@ function neonTexture(b, roof) {
 const footprint = (b) =>
     b.meta.rect || b.meta.fp || { x0: b.tx * TILE, y0: b.ty * TILE, x1: (b.tx + 1) * TILE, y1: (b.ty + 1) * TILE };
 
+// Apparatus-bay rollup doors for a firehouse hall's front WALL (not its roof). Two yellow slatted bays under a dark
+// header, laid onto the south-facing wall quad by the building() door mesh.
+let doorTex = null;
+function rollupDoorTexture() {
+    if (doorTex) return doorTex;
+    const c = makeCanvas(128, 64);
+    const g = c.getContext('2d');
+    g.fillStyle = '#20242b'; // recessed frame
+    g.fillRect(0, 0, 128, 64);
+    g.fillStyle = INK; // header casing
+    g.fillRect(0, 0, 128, 11);
+    for (let d = 0; d < 2; d++) {
+        const x = 6 + d * 60;
+        g.fillStyle = HAZARD;
+        g.fillRect(x, 13, 52, 49);
+        g.strokeStyle = 'rgba(20, 19, 15, 0.55)';
+        g.lineWidth = 1;
+        for (let s = 17; s < 60; s += 5) {
+            g.beginPath();
+            g.moveTo(x, s);
+            g.lineTo(x + 52, s);
+            g.stroke();
+        }
+        g.strokeStyle = INK;
+        g.lineWidth = 2;
+        g.strokeRect(x, 13, 52, 49);
+    }
+    doorTex = canvasTexture(c, true);
+    return doorTex;
+}
+
 class BuildingView {
     constructor() {
         this.root = new Container();
@@ -131,6 +162,14 @@ class BuildingView {
             this.root.addChild(m);
             return m;
         });
+        // Apparatus-bay doors painted onto the front wall (firehouse halls only); drawn over the wall, under the roof
+        this.door = new MeshSimple({
+            texture: Texture.EMPTY,
+            vertices: new Float32Array(8),
+            uvs: new Float32Array([0, 1, 1, 1, 1, 0, 0, 0])
+        });
+        this.door.visible = false;
+        this.root.addChild(this.door);
         this.roof = new Sprite(Texture.EMPTY);
         this.root.addChild(this.roof);
         this.gv = null; // glow-pass copy (lit windows on black), created the first night it is needed
@@ -378,6 +417,26 @@ export class Scene {
         wall(w1, s11.y < vpSy, s11, s01, r01, r11, meta.dark);
         wall(w2, s00.x > vpSx, s01, s00, r00, r01, meta.wall);
         wall(w3, s10.x < vpSx, s10, s11, r11, r10, meta.dark);
+        // Firehouse hall: apparatus-bay rollup doors on the FRONT (south) wall, drawn over the wall, under the roof
+        v.door.visible = false;
+        v.door.autoUpdate = false;
+        if (meta.bayDoors && s11.y < vpSy) {
+            const f = 0.62; // door fills the ground-to-62% band of the front wall
+            const dTopL = { x: s11.x + (r11.x - s11.x) * f, y: s11.y + (r11.y - s11.y) * f };
+            const dTopR = { x: s01.x + (r01.x - s01.x) * f, y: s01.y + (r01.y - s01.y) * f };
+            const vtx = v.door.vertices;
+            vtx[0] = s11.x;
+            vtx[1] = s11.y;
+            vtx[2] = s01.x;
+            vtx[3] = s01.y;
+            vtx[4] = dTopR.x;
+            vtx[5] = dTopR.y;
+            vtx[6] = dTopL.x;
+            vtx[7] = dTopL.y;
+            v.door.texture = rollupDoorTexture();
+            v.door.visible = true;
+            v.door.autoUpdate = true;
+        }
         const roof = roofTexture(b, fp);
         v.roof.texture = roof.tex;
         v.roof.position.set(r00.x - 2 * ((r10.x - r00.x) / roof.w), r00.y - 2 * ((r01.y - r00.y) / roof.h));

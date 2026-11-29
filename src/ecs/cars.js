@@ -65,7 +65,7 @@ export const CRF = { HAS_DRIVER: 1, DEPLOYED: 2 }; // Crew.flags
 export const PUF = { ACTIVE: 1, STRANDED: 2 }; // Pursuit.flags
 export const ELF = { AIRBORNE: 1, ON_BRIDGE: 2, ON_RAMP: 4, SUNK: 8, ON_BARGE: 16, RAMP_BASCULE: 32 }; // Elevation.flags
 export const BOMB = { NONE: 0, FITTED: 1, ARMED: 2 };
-export const AI_MODES = ['traffic', 'parked', 'police', 'player', 'target', 'rescue'];
+export const AI_MODES = ['traffic', 'parked', 'police', 'player', 'target', 'rescue', 'return_home'];
 const ROLES = ['chase', 'cutoff'];
 const STATION_KEYS = Object.keys(STATIONS);
 const ARCH_KEYS = Object.keys(CAR_TYPES);
@@ -203,6 +203,16 @@ class Car {
         this.roadblock = null;
         this.dismount = null;
         this.jump = null;
+        // civic station ownership (see sim/fleet.js): `station` is the fleet slot that owns this rig,
+        // `returnHome` is the 2-stage drive-home job while aiMode === 'return_home'. Both stay NON-enumerable so the
+        // station<->car back-reference never turns a car into a circular structure for JSON snapshots.
+        Object.defineProperty(this, 'station', { value: null, writable: true, enumerable: false, configurable: true });
+        Object.defineProperty(this, 'returnHome', {
+            value: null,
+            writable: true,
+            enumerable: false,
+            configurable: true
+        });
         this._grime = undefined;
         // interpolation stamps written by sim/interp.js
         this.px0 = undefined;
