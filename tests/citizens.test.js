@@ -29,8 +29,16 @@ describe('citizen table', () => {
         expect(Array.from(b.cz.citizens.seed.slice(0, 50))).toEqual(a);
     });
 
-    it('MACRO citizens follow the schedule: home first, then toward work', async () => {
+    it('follows the WorldClock schedule: work by day, hangout in the evening, home at night', async () => {
         const { sim, cz, walkNodes } = await open(200);
+        const { worldClock } = await import('../src/sim/worldclock.js');
+        expect(cz.phaseAt(8)).toBe(1);
+        expect(cz.phaseAt(12)).toBe(1);
+        expect(cz.phaseAt(17)).toBe(2);
+        expect(cz.phaseAt(22)).toBe(2);
+        expect(cz.phaseAt(23)).toBe(0);
+        expect(cz.phaseAt(3)).toBe(0);
+
         const dist = (i, n) =>
             Math.hypot(
                 cz.citizens.x[i] - (walkNodes.tx[n] + 0.5) * 144,
@@ -38,18 +46,22 @@ describe('citizen table', () => {
             );
         sim.state.player.x = sim.state.camera.x = 20;
         sim.state.player.y = sim.state.camera.y = 20; // everyone far away
-        sim.tick(60 * 19);
-        let home = 0;
-        const d0 = [];
-        for (let i = 0; i < 200; i++) {
-            if (dist(i, cz.citizens.home[i]) < 150) home++;
-            d0.push(dist(i, cz.citizens.work[i]));
-        }
-        expect(home).toBeGreaterThan(180); // the home leg: they stay put
-        sim.tick(60 * 20); // the work leg
-        let closer = 0;
-        for (let i = 0; i < 200; i++) if (dist(i, cz.citizens.work[i]) < d0[i] - 100) closer++;
-        expect(closer).toBeGreaterThan(100);
+
+        const leg = async (tod, target) => {
+            worldClock.override = tod;
+            const d0 = [];
+            for (let i = 0; i < 200; i++) d0.push(dist(i, cz.citizens[target][i]));
+            // drive the A-Life table directly: one pass over every row per simulated second
+            const passes = Math.ceil(cz.citizens.count / cz.SLICE_ROWS);
+            for (let k = 0; k < 90 * passes; k++) cz.updateCitizens();
+            let closer = 0;
+            for (let i = 0; i < 200; i++) if (dist(i, cz.citizens[target][i]) < d0[i] - 150) closer++;
+            return closer;
+        };
+        expect(await leg(8, 'work')).toBeGreaterThan(120); // 07:00-17:00: to work
+        expect(await leg(18, 'hangout')).toBeGreaterThan(120); // 17:00-23:00: to the hangout
+        expect(await leg(2, 'home')).toBeGreaterThan(120); // 23:00-07:00: home
+        worldClock.override = null;
     }, 20000);
 
     it('is deterministic: the same run moves every row the same way', async () => {
@@ -131,5 +143,59 @@ describe('slicer budget', () => {
         const per = (performance.now() - t0) / 600;
         expect(cz.SLICE_ROWS * 60).toBeGreaterThanOrEqual(8192);
         expect(per).toBeLessThan(0.5);
+    });
+});
+
+describe('living-city weather behaviour', () => {
+    it('thins the streets late at night and in heavy rain, without an RNG draw', async () => {
+        const { cz } = await open(10);
+        const { worldClock } = await import('../src/sim/worldclock.js');
+        const { weather } = await import('../src/sim/weather.js');
+        weather.override = null;
+        weather.rain01 = 0;
+        worldClock.override = 12;
+        expect(cz.citizenDensity()).toBe(1);
+        worldClock.override = 2;
+        expect(cz.citizenDensity()).toBeCloseTo(0.55);
+        worldClock.override = 12;
+        weather.rain01 = 0.5;
+        expect(cz.citizenDensity()).toBeCloseTo(0.6);
+        worldClock.override = 2;
+        expect(cz.citizenDensity()).toBeCloseTo(0.33);
+
+        weather.rain01 = 0;
+        cz.initCitizens(0); // resets the spawn credit
+        let allowed = 0;
+        for (let i = 0; i < 10000; i++) if (cz.ambientWakeAllowed()) allowed++;
+        expect(allowed).toBeGreaterThan(5400);
+        expect(allowed).toBeLessThan(5600);
+        weather.rain01 = 0;
+        worldClock.override = null;
+    });
+
+    it('moves un-panicked walkers 1.3x faster out of the rain', async () => {
+        const { sim, cz } = await open(137); // exactly one slicer tick covers the whole table
+        const { worldClock } = await import('../src/sim/worldclock.js');
+        const { weather } = await import('../src/sim/weather.js');
+        sim.state.player.x = sim.state.camera.x = 20;
+        sim.state.player.y = sim.state.camera.y = 20;
+        worldClock.override = 8; // work leg: everyone is walking
+        const step = (rain) => {
+            weather.override = null;
+            weather.rain01 = rain;
+            const x0 = Array.from(cz.citizens.x.slice(0, 137));
+            const y0 = Array.from(cz.citizens.y.slice(0, 137));
+            cz.updateCitizens(); // each MACRO row walks exactly one second
+            let sum = 0;
+            for (let i = 0; i < 137; i++) sum += Math.hypot(cz.citizens.x[i] - x0[i], cz.citizens.y[i] - y0[i]);
+            return sum / 137;
+        };
+        const dry = step(0);
+        const wet = step(0.6);
+        expect(dry).toBeGreaterThan(30);
+        expect(wet / dry).toBeGreaterThan(1.15);
+        expect(wet / dry).toBeLessThan(1.45);
+        weather.rain01 = 0;
+        worldClock.override = null;
     });
 });

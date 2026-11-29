@@ -1,6 +1,16 @@
 import { audio } from './audio.js';
 import { buzz } from './haptics.js';
-import { hideRadio, onDistrict, onHpLoss, showBigBanner, showBreath, showPager, showRadio, updateHUD } from './hud.js';
+import {
+    hideRadio,
+    onDistrict,
+    onHpLoss,
+    showBigBanner,
+    showBreath,
+    showPager,
+    showRadio,
+    updateClock,
+    updateHUD
+} from './hud.js';
 import { drain } from './sim/events.js';
 
 // The shell end of the sim event bus: replays queued sim events into the existing audio / HUD / DOM handlers.
@@ -31,4 +41,7 @@ function handle(name, a) {
     }
 }
 
-export const drainToShell = () => drain(handle);
+export const drainToShell = () => {
+    updateClock(); // 24h time / weather / LIGHTS OFF, DOM writes only on change
+    drain(handle);
+};

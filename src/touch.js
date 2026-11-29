@@ -3,7 +3,7 @@ import { toggleEnterExitVehicle } from './combat.js';
 import { buzz } from './haptics.js';
 import { safeInsets } from './safe.js';
 import { game, keys, player, stick } from './state.js';
-import { cycleRadio, cycleWeapon, measureHud } from './ui.js';
+import { cycleRadio, cycleWeapon, measureHud, toggleHeadlights } from './ui.js';
 
 const RADIUS = 56;
 const DEADZONE = RADIUS * 0.18;
@@ -144,13 +144,17 @@ function setupButtons() {
     held(document.getElementById('touch-car'), toggleEnterExitVehicle, () => {});
     held(document.getElementById('touch-radio'), cycleRadio, () => {});
 
-    // HORN: honk on press in a civilian car. Cop and emergency cars wait to tell a tap (honk) from a
-    // hold (>= SIREN_HOLD_MS toggles the siren; the button stays lit while it wails). On foot it is WEAPON.
+    // HORN: honk on release in a civilian car; hold >= LIGHTS_HOLD_MS cuts the headlamps there instead.
+    // Cop and emergency cars wait to tell a tap (honk) from a hold (>= SIREN_HOLD_MS toggles the siren; the
+    // button stays lit while it wails). On foot it is WEAPON.
     const horn = document.getElementById('touch-horn');
     let hornTimer = 0;
     let hornCar = null;
     let hornHeld = false;
     let hornT0 = 0;
+    let lightTimer = 0;
+    let lightCar = null;
+    const LIGHTS_HOLD_MS = 350;
     // One toggle per press: from the timer, or on release if the timer never ran (throttled / cancelled)
     const latchSiren = () => {
         if (hornHeld || !hornCar) return;
@@ -165,14 +169,30 @@ function setupButtons() {
         () => {
             const car = player.inCar;
             if (!car) return cycleWeapon();
-            hornCar = car.spec.isPolice || car.spec.isEmergency ? car : null;
+            if (!car.spec.isPolice && !car.spec.isEmergency) {
+                lightCar = car;
+                clearTimeout(lightTimer);
+                lightTimer = setTimeout(() => {
+                    lightCar = null;
+                    toggleHeadlights();
+                    buzz(20);
+                }, LIGHTS_HOLD_MS);
+                return;
+            }
+            hornCar = car;
             hornHeld = false;
-            if (!hornCar) return audio.horn(car);
             hornT0 = performance.now();
             clearTimeout(hornTimer);
             hornTimer = setTimeout(latchSiren, SIREN_HOLD_MS);
         },
         () => {
+            if (lightCar) {
+                clearTimeout(lightTimer);
+                const c = lightCar;
+                lightCar = null;
+                if (c.hp > 0) audio.horn(c); // a short tap still honks, just on release
+                return;
+            }
             clearTimeout(hornTimer);
             if (hornCar && performance.now() - hornT0 >= SIREN_HOLD_MS) latchSiren();
             else if (hornCar && !hornHeld) audio.horn(hornCar); // a tap honks and leaves a wailing siren alone

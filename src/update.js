@@ -1,7 +1,7 @@
 import { updatePoliceCarAI, updateTrafficCarAI } from './ai.js';
 import { audio } from './sim/audio.js';
 import { updateTiers } from './sim/tiers.js';
-import { life, updateCitizens, wakeCitizen } from './sim/citizens.js';
+import { life, ambientWakeAllowed, citizenDensity, updateCitizens, wakeCitizen } from './sim/citizens.js';
 import { bombPressed, driveCommand, footCommand, handbrakeHeld, readIntent } from './sim/input.js';
 import {
     applyWallFeelers,
@@ -75,6 +75,7 @@ import { updateBullets } from './ecs/bullets.js';
 import { freePed, newPed } from './ecs/peds.js';
 import { simClock } from './sim/clock.js';
 import { weather } from './sim/weather.js';
+import { worldClock } from './sim/worldclock.js';
 import { slideGrip, tractionAt } from './sim/traction.js';
 import { PF } from './world/pools.js';
 import { recountResidents } from './world/chunks.js';
@@ -271,6 +272,19 @@ function updateCamera(dt) {
 export function update(dt) {
     simClock.advance(dt);
     weather.update(dt);
+    worldClock.update(); // sim-side, so night, lamps and storms never depend on the renderer having drawn a frame
+
+    // Weather fronts talk to the shell through the sim event bus: one pager advisory per incoming front, thunder on
+    // every storm clap (the cover window itself is already open by then)
+    if (weather.advisory) {
+        weather.advisory = false;
+        if (game.state === 'play') showPager('WEATHER FRONT ROLLING OFF NEON BAY - SLICK BRIDGES AHEAD');
+    }
+    if (weather.thunder) {
+        weather.thunder = false;
+        audio.thunder(player.x, player.y);
+    }
+
     runDue();
 
     // Respawn handling after WASTED / BUSTED: nearest hospital or precinct, fee, weapons, impound
@@ -767,6 +781,7 @@ export function update(dt) {
     // --- UPDATE PEDESTRIANS ---
     drownPeds();
     const parkLoop = LANDMARKS.parkLoop;
+    const pedDensity = life.enabled ? citizenDensity() : 1; // one clock read for the whole pass
 
     for (let i = peds.length - 1; i >= 0; i--) {
         const p = peds[i];
@@ -821,7 +836,7 @@ export function update(dt) {
             ((p.role === 'civilian' && distP > 2600) ||
                 (p.role === 'gangster' && distP > 2200) ||
                 (isLaw(p) && !p.cover && distP > 1800)) &&
-            simRand() < dt * 0.4
+            simRand() < dt * 0.4 * (2 - pedDensity)
         ) {
             freePed(peds.splice(i, 1)[0]);
             continue;
@@ -917,7 +932,7 @@ export function update(dt) {
             // Normal sidewalk stroll, safe zebra-crosswalk crossing, or panic sprint
             if (p.panicTimer > 0) p.panicTimer -= dt;
             const panic = p.panicTimer > 0;
-            const spd = panic ? 118 : p.speed;
+            const spd = panic ? 118 : p.speed * (p.role === 'civilian' && weather.rain01 > 0.35 ? 1.3 : 1);
             const heading = steerAroundTrunks(p.x, p.y, p.angle);
             const onPavement = isSidewalkAt(p.x, p.y);
             let crossRoll; // at most one crossing roll per ped per frame, however many headings get tried
@@ -992,8 +1007,10 @@ export function update(dt) {
     if (peds.length < 75 && simRand() < dt * 2) {
         const lvl = Math.floor(player.wanted);
         const wants = lvl >= 2 && simRand() < 0.25 && footCopRoom(lvl);
-        // with the living city on, a table citizen steps into the bubble; otherwise (or if none is in range) roll one
-        if (wants || !life.enabled || !wakeCitizen()) spawnRandomPed(wants ? 'cop' : 'civilian', true);
+        // with the living city on, a table citizen steps into the bubble; otherwise (or if none is in range) roll one.
+        // The density gate lets late-night / heavy-rain spawns through at 55% / 60% without a single RNG draw.
+        if (wants || !life.enabled) spawnRandomPed(wants ? 'cop' : 'civilian', true);
+        else if (ambientWakeAllowed() && !wakeCitizen()) spawnRandomPed('civilian', true);
     }
 
     // --- UPDATE BULLETS (ECS projectile system) ---

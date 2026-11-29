@@ -52,7 +52,7 @@ export const AgentAI = {
 export const Elevation = { flags: u8(), sink: f64() };
 
 export const VDF = { MEDKIT_USED: 1, SERVICE_LOCK: 2, MISSION_CAR: 4, DESPAWN: 8, IMPOUNDED: 16 }; // VehicleDamage.flags
-export const GF = { SIREN_ON: 1, LIGHTS_ONLY: 2 }; // Gadgets.flags
+export const GF = { SIREN_ON: 1, LIGHTS_ONLY: 2, HEADLIGHTS_OFF: 4 }; // Gadgets.flags
 export const CRF = { HAS_DRIVER: 1, DEPLOYED: 2 }; // Crew.flags
 export const PUF = { ACTIVE: 1, STRANDED: 2 }; // Pursuit.flags
 export const ELF = { AIRBORNE: 1, ON_BRIDGE: 2, ON_RAMP: 4, SUNK: 8 }; // Elevation.flags
@@ -131,6 +131,7 @@ const FIELDS = {
     impounded: bit(VehicleDamage.flags, VDF.IMPOUNDED),
     sirenOn: bit(Gadgets.flags, GF.SIREN_ON),
     lightsOnly: bit(Gadgets.flags, GF.LIGHTS_ONLY),
+    headlightsOff: bit(Gadgets.flags, GF.HEADLIGHTS_OFF),
     radioStation: en(Gadgets.station, STATION_KEYS, 'radio station'),
     honkCooldown: num(Gadgets.hornCd),
     bombTimer: num(Gadgets.bombT),
@@ -235,3 +236,6 @@ export function freeCar(c) {
 }
 
 export const isCarEntity = (c) => c.eid > 0;
+
+// Shared visual/stealth predicate: a driven car with its headlamps on (AI cars always light up; only the player cuts them)
+export const headlightsLit = (c) => !!c.driver && !c.headlightsOff;

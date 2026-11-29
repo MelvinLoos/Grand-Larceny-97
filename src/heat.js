@@ -1,10 +1,13 @@
 import { audio } from './sim/audio.js';
 import { hasLineOfSight, pickRoadSpawnNear, tileAtWorld } from './city.js';
-import { T_ROAD_H, T_ROAD_V, T_ROAD_X, T_PAVEMENT, WANTED_TIERS, isLaw } from './config.js';
+import { MAP_SIZE, TILE, T_ROAD_H, T_ROAD_V, T_ROAD_X, T_PAVEMENT, WANTED_TIERS, isLaw } from './config.js';
 import { addCar, createCar } from './entities.js';
 import { setWantedCooling, showPager, updateHUD } from './feedback.js';
 import { cars, heat, mission, peds, player, roadblocks } from './state.js';
 import { simRand } from './sim/rng.js';
+import { weather } from './sim/weather.js';
+import { worldClock } from './sim/worldclock.js';
+import { getLamps } from './world/lamps.js';
 
 // --- CRIME TABLE ---
 // minor: only counts if a cop can see it (or a civilian rings 911, p911 chance, never in back-alleys)
@@ -25,6 +28,69 @@ const CRIMES = {
 
 const WITNESS_RANGE = 520;
 const SIGHT_RANGE = 600;
+
+// --- NIGHT VISIBILITY (PR 14) ---
+// Cops and bystanders see as far as the light reaches. A lit avenue or a car with its headlamps on is fully visible;
+// a shot-out lamp pocket or a car with its lights cut in an unlit alley shrinks police sight to the 200-260 px band.
+export const VIS_MIN = 0.42; // range multiplier at illum 0 (600 px -> 252 px)
+export const RAIN_VIS_LOSS = 0.18; // downpour visibility loss at rain01 1
+export const STEALTH_ILLUM = 0.35; // below this at night the cops lost you: unseenTimer runs faster
+export const STEALTH_MULT = 1.6;
+export const LAMP_REACH = 200; // px of a streetlight's pool
+export const LAMP_GAIN = 0.55; // one lamp at point-blank adds this much
+export const DARK_POCKET = 0.02; // a fully shot-out / unlit alley at night
+export const HEADLIGHTS_FLOOR = 0.85; // your own beam / siren lights you up
+export const CAR_LIGHT_REACH = 240; // self-light only applies within this distance of the car
+
+// Night-time illumination at (x, y), 0..1. Zero allocation: a constant 5x5 window read straight out of the lamps'
+// dense Int32Array tile map (a 3x3 window misses lamps 145-200 px away from a tile-edge player).
+export function illuminationAt(x, y) {
+    const day = worldClock.day01;
+    if (day >= 0.98 || worldClock.glow01 <= 0.1) return day; // broad daylight: no sweep at all
+    const l = getLamps();
+    const tx = Math.floor(x / TILE);
+    const ty = Math.floor(y / TILE);
+    let light = 0;
+    for (let oy = -2; oy <= 2; oy++) {
+        const row = ty + oy;
+        if (row < 0 || row >= MAP_SIZE) continue;
+        const base = row * MAP_SIZE;
+        for (let ox = -2; ox <= 2; ox++) {
+            const col = tx + ox;
+            if (col < 0 || col >= MAP_SIZE) continue;
+            const i = l.byTileArr[base + col];
+            if (i < 0 || l.broken[i]) continue;
+            const dx = l.x[i] - x;
+            const dy = l.y[i] - y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < LAMP_REACH * LAMP_REACH) light += LAMP_GAIN * (1 - Math.sqrt(d2) / LAMP_REACH);
+        }
+    }
+    // unbroken streetlamps hold the light up even with the headlamps off: only darkness lets the cut pay off
+    let illum = Math.max(day < 0.1 ? DARK_POCKET : day, light > 1 ? 1 : light);
+    const car = player.inCar;
+    if (car) {
+        const dx = car.x - x;
+        const dy = car.y - y;
+        // self-light belongs to the car's own pool: a crime across the street is judged where it happened
+        if (dx * dx + dy * dy <= CAR_LIGHT_REACH * CAR_LIGHT_REACH) {
+            if (car.sirenOn || car.lightsOnly || (car.driver && !car.headlightsOff))
+                illum = Math.max(illum, HEADLIGHTS_FLOOR);
+        }
+    }
+    return illum;
+}
+
+// Range multiplier for police sight / witness calls at a given illumination
+export const visibilityAt = (illum) => (VIS_MIN + (1 - VIS_MIN) * illum) * (1 - RAIN_VIS_LOSS * weather.rain01);
+
+// Chance a civilian bystander rings 911 for a minor crime. Thunder masks the noise entirely; heavy rain and the
+// small hours leave the avenues empty (55% of the usual chance).
+export function p911Chance(def) {
+    if (weather.thunderCoverT > 0) return 0;
+    const h = worldClock.tod();
+    return weather.rain01 > 0.5 || (h >= 0 && h < 5) ? def.p911 * 0.55 : def.p911;
+}
 
 // Mission heat curve: early missions ease the player in
 export function missionCurve() {
@@ -63,7 +129,11 @@ export function addCrime(cat, opts = {}) {
 
     const x = opts.x ?? player.x;
     const y = opts.y ?? player.y;
-    if (def.minor && !lawNear(x, y, WITNESS_RANGE) && !(onAvenue(x, y) && simRand() < def.p911)) return;
+    if (def.minor) {
+        // seen / heard from as far as the light and the rain allow, judged where the crime happened
+        const vis = visibilityAt(illuminationAt(x, y));
+        if (!lawNear(x, y, WITNESS_RANGE * vis) && !(onAvenue(x, y) && simRand() < p911Chance(def))) return;
+    }
 
     const curve = missionCurve();
     let amount = cat === 'scripted' ? opts.amount : def.amt * curve.mult;
@@ -86,7 +156,10 @@ export function addCrime(cat, opts = {}) {
 export function releasePursuer(c) {
     c.pursuit = false;
     if (c.aiMode === 'police') c.aiMode = 'traffic';
-    if (player.inCar !== c) c.sirenOn = false; // a hijacked cop car keeps the player's own siren state
+    if (player.inCar !== c) {
+        c.sirenOn = false;
+        c.headlightsOff = false; // back on AI duty with the lamps on
+    }
     c.dismount = null; // a half-finished unload is abandoned with the chase
     c.pinT = 0;
     if (!c.stranded) c.handbrake = false;
@@ -120,6 +193,7 @@ export function startPursuit(c) {
     c.pursuit = true;
     c.aiMode = 'police';
     c.sirenOn = true;
+    c.headlightsOff = false; // an AI driver never runs dark
     roleFlip = !roleFlip;
     c.pursuitRole = roleFlip ? 'cutoff' : 'chase';
 }
@@ -221,14 +295,20 @@ export function updateHeat(dt) {
     const level = Math.floor(player.wanted);
     if (level !== heat.lastLevel) onLevelChange(level);
 
-    // Does any cop see the player? (4 Hz)
+    // Does any cop see the player? (4 Hz, range scaled by the light around them and the rain)
     heat.losTimer -= dt;
     if (heat.losTimer <= 0) {
         heat.losTimer = 0.25;
-        heat.seen = player.wanted > 0 && lawNear(player.x, player.y, SIGHT_RANGE);
+        heat.illum = illuminationAt(player.x, player.y);
+        heat.vis = visibilityAt(heat.illum);
+        heat.seen = player.wanted > 0 && lawNear(player.x, player.y, SIGHT_RANGE * heat.vis);
     }
     if (heat.seen || player.wanted <= 0 || player.wanted >= 3) player.unseenTimer = 0;
-    else player.unseenTimer += dt;
+    else {
+        // ducking into the dark with the lights cut loses them 60% faster
+        const stealth = worldClock.glow01 > 0.1 && heat.illum < STEALTH_ILLUM;
+        player.unseenTimer += dt * (stealth ? STEALTH_MULT : 1);
+    }
 
     // Natural cooldown: lose a star by staying out of sight (levels 3-4 need Spray-B-Gone or a bribe)
     const small = player.wanted < 1;

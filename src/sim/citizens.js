@@ -9,6 +9,8 @@ import { TILE, MAP_SIZE } from '../config.js';
 import { simClock } from './clock.js';
 import { getState } from './rng.js';
 import { tierOf } from './tiers.js';
+import { weather } from './weather.js';
+import { worldClock } from './worldclock.js';
 
 // --- CITIZEN TABLE (spec §4.3): the whole city's ambient people as rows, simulated at the tier they are in ---
 // ACTIVE rows are real peds (hydrated). WARM rows (10 Hz) and MACRO rows (1 Hz, sliced) walk the sidewalk graph on
@@ -34,7 +36,12 @@ export const citizens = {
     reviveT: new Float32Array(CAP) // seconds until a dead citizen is replaced by a new one at home
 };
 const pedOf = new Array(CAP).fill(null); // hydrated ped per row (cold)
-const PHASE_SECS = 20; // schedule: home -> work -> hangout, in sim seconds per leg (a WorldClock replaces this later)
+// Schedule: 07:00-17:00 -> work, 17:00-23:00 -> hangout, 23:00-07:00 -> home (real WorldClock time)
+const WORK_FROM = 7;
+const HANGOUT_FROM = 17;
+const HOME_FROM = 23;
+const HURRY = 1.3; // "out of the rain" pace for un-panicked walkers
+let phase = 0; // 0 home, 1 work, 2 hangout (refreshed once per tick)
 const WALK = 46;
 const SLICE = Math.ceil(CAP / 60); // rows scanned per tick, so the table is covered once a second
 export const SLICE_ROWS = SLICE;
@@ -65,6 +72,7 @@ function randomNodeNear(seed, step, from, radiusTiles) {
 let cursor = 0;
 let ticks = 0;
 let wakeCursor = 0;
+let wakeCredit = 0; // deterministic spawn throttle credit (no RNG draws)
 
 function fillRow(i, seed) {
     const c = citizens;
@@ -87,15 +95,34 @@ function fillRow(i, seed) {
 // Fills the table (a fixed function of the run's seed; no draws from the sim RNG)
 export function initCitizens(n = 1500) {
     cursor = ticks = wakeCursor = 0;
+    wakeCredit = 0;
+    phase = phaseAt(worldClock.tod());
     citizens.count = walkNodes.count ? Math.min(n, CAP) : 0;
     const base = getState();
     for (let i = 0; i < citizens.count; i++) fillRow(i, (base + Math.imul(i + 1, 0x9e3779b1)) >>> 0);
 }
 
-const dest = (i) => {
-    const phase = Math.floor(simClock.now / PHASE_SECS) % 3;
-    return phase === 0 ? citizens.home[i] : phase === 1 ? citizens.work[i] : citizens.hangout[i];
-};
+// Time-of-day schedule leg: 0 home, 1 work, 2 hangout
+export function phaseAt(tod) {
+    return tod >= WORK_FROM && tod < HANGOUT_FROM ? 1 : tod >= HANGOUT_FROM && tod < HOME_FROM ? 2 : 0;
+}
+
+const dest = (i) => (phase === 1 ? citizens.work[i] : phase === 2 ? citizens.hangout[i] : citizens.home[i]);
+
+// Ambient density: streets thin out late at night and in heavy rain (deterministic, no RNG draw)
+export function citizenDensity() {
+    const td = worldClock.tod();
+    const late = td >= HOME_FROM || td < WORK_FROM;
+    return (late ? 0.55 : 1) * (weather.rain01 > 0.35 ? 0.6 : 1);
+}
+
+// Spawn throttle: accumulated credit lets exactly `citizenDensity()` of the requested spawns through
+export function ambientWakeAllowed() {
+    wakeCredit += citizenDensity();
+    if (wakeCredit < 1) return false;
+    wakeCredit -= 1;
+    return true;
+}
 
 // Next node for a walker standing on `n` heading to `d`: the neighbour closest to it, else a deterministic wander
 function nextNode(n, d, seed, step) {
@@ -120,7 +147,8 @@ function nextNode(n, d, seed, step) {
 // Walks a row `dt` seconds toward its destination (straight lines between adjacent nodes)
 function walk(i, dt) {
     const c = citizens;
-    let left = WALK * dt;
+    // everyone un-panicked hurries out of heavy rain (hydrated peds do the same in update.js)
+    let left = WALK * (weather.rain01 > 0.35 ? HURRY : 1) * dt;
     const d = dest(i);
     for (let hop = 0; hop < 8 && left > 0; hop++) {
         const tx = nodeX(c.node[i]);
@@ -164,6 +192,7 @@ export function updateCitizens() {
     const c = citizens;
     if (!c.count) return;
     ticks++;
+    phase = phaseAt(worldClock.tod()); // one clock read per tick
     for (let k = 0; k < SLICE; k++) {
         const i = cursor;
         cursor = (cursor + 1) % c.count;

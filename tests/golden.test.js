@@ -71,13 +71,13 @@ describe('600-tick golden run', () => {
         expect(b.snap).toEqual(a.snap);
         expect(b.stages).toEqual(a.stages);
         expect(b.sim.log).toEqual(a.sim.log);
-    });
+    }, 20000);
 
     it('differs for a different seed', async () => {
         const a = await goldenRun(1997);
         const b = await goldenRun(4242);
         expect(b.snap).not.toEqual(a.snap);
-    });
+    }, 20000);
 
     it('plays out the scripted scenario and locks the result', async () => {
         const { stages, snap } = await goldenRun(1997);

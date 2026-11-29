@@ -33,6 +33,8 @@ export const OPS = {
     thump: 'audio.thump:nn',
     tirePop: 'audio.tirePop:nn',
     yelp: 'audio.yelp:nn',
+    thunder: 'audio.thunder:nn',
+    click: 'audio.click:',
     // DOM / HUD
     pager: 'pager:o',
     banner: 'banner:oooo',

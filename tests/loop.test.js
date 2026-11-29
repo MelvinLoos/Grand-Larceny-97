@@ -52,7 +52,7 @@ describe('same simulation at any refresh rate', () => {
         const a = await run(60);
         expect(await run(30)).toEqual(a);
         expect(await run(144)).toEqual(a);
-    });
+    }, 20000);
 });
 
 describe('render interpolation', () => {

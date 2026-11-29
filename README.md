@@ -15,6 +15,7 @@ A parody homage to '90s top-down crime games, not affiliated with any publisher.
 | Click / Ctrl  | Fire                              |
 | Q / 1–4       | Switch weapon                     |
 | H             | Horn (siren in a cop car)         |
+| L             | Headlights on/off (night stealth) |
 | Esc / P       | Pause and open the manual         |
 
 On touch devices, use the on-screen pad and buttons.

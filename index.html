@@ -172,6 +172,12 @@
                         <div class="st-score">
                             <span id="hud-score" aria-label="Cash">$0,000,000</span>
                             <span id="hud-multiplier" title="Cash multiplier">×1</span>
+                            <div id="hud-clock" role="status" aria-live="off" title="16:30 - CLEAR">
+                                <span id="hud-clock-time">16:30</span>
+                                <span id="hud-clock-wx">CLEAR</span>
+                                <span id="hud-clock-glyph" aria-hidden="true">*</span>
+                                <span id="hud-lights" hidden>LIGHTS OFF</span>
+                            </div>
                         </div>
                         <div id="hud-mission-timer" hidden>
                             <span class="lbl">Job</span><span id="mission-text"></span>
@@ -364,6 +370,8 @@
                             <dd>Switch weapon</dd>
                             <dt><kbd>H</kbd></dt>
                             <dd>Horn, or siren in a cop car</dd>
+                            <dt><kbd>L</kbd></dt>
+                            <dd>Headlights on or off: cut them at night to stay unseen</dd>
                             <dt><kbd>R</kbd></dt>
                             <dd>Next radio station, or radio off (tap the radio on a phone)</dd>
                             <dt><kbd>N</kbd></dt>
@@ -377,7 +385,8 @@
                         </dl>
                         <p class="manual-note">
                             On a phone, drag anywhere on the left half to walk or drive. The car heads where you point.
-                            The buttons on the right jack cars, fire, brake and honk.
+                            The buttons on the right jack cars, fire, brake and honk. Hold HORN in a civilian car to cut
+                            the headlights at night.
                         </p>
                         <p class="manual-note">
                             The river is deadly: take the bridges, or hit the broken drawbridge ramps flat out for a

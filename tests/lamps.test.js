@@ -40,6 +40,21 @@ describe('streetlights', () => {
         }
     });
 
+    it('exposes a dense tile lookup for the zero-allocation illumination sweep', async () => {
+        await boot(1997, { populate: false });
+        const { getLamps } = await import('../src/world/lamps.js');
+        const l = getLamps();
+        let n = 0;
+        for (let key = 0; key < l.byTileArr.length; key++) {
+            const v = l.byTileArr[key];
+            if (v < 0) continue;
+            n++;
+            expect(l.byTile.get(key)).toBe(v);
+        }
+        expect(n).toBe(l.count);
+        expect(l.byTileArr[0]).toBe(-1); // a corner tile has no kerb lamp
+    });
+
     it('a rebuilt city starts with whole lamps', async () => {
         const sim = await boot(1997, { populate: false });
         const { getLamps, blastLamps } = await import('../src/world/lamps.js');

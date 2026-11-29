@@ -50,11 +50,13 @@ describe('wet roads', () => {
         const sim = await boot(1997, { populate: false });
         const { tractionAt, slideGrip } = await import('../src/sim/traction.js');
         const { weather } = await import('../src/sim/weather.js');
+        const { isBridgeTile } = await import('../src/river.js');
         const { T_ROAD_H, T_GRASS, TILE, MAP_SIZE } = sim.config;
         const find = (t) => {
             for (let ty = 0; ty < MAP_SIZE; ty++)
                 for (let tx = 0; tx < MAP_SIZE; tx++)
-                    if (sim.state.mapGrid[ty][tx] === t) return [(tx + 0.5) * TILE, (ty + 0.5) * TILE];
+                    if (sim.state.mapGrid[ty][tx] === t && !(t === T_ROAD_H && isBridgeTile(tx, ty)))
+                        return [(tx + 0.5) * TILE, (ty + 0.5) * TILE];
         };
         const [rx, ry] = find(T_ROAD_H);
         const [gx, gy] = find(T_GRASS);
@@ -65,6 +67,30 @@ describe('wet roads', () => {
         expect(tractionAt(gx, gy)).toBe(1);
         expect(slideGrip(0.91, 1)).toBe(0.91);
         expect(slideGrip(0.91, 0.55)).toBeLessThan(0.86);
+        weather.wet01 = 0;
+    });
+
+    it('soaked steel bridge decks lose 58% grip (0.42), slicker than asphalt', async () => {
+        const sim = await boot(1997, { populate: false });
+        const { tractionAt, WET_BRIDGE_GRIP_LOSS } = await import('../src/sim/traction.js');
+        const { isBridgeTile } = await import('../src/river.js');
+        const { weather } = await import('../src/sim/weather.js');
+        const { TILE, MAP_SIZE } = sim.config;
+        let spot = null;
+        for (let ty = 0; ty < MAP_SIZE && !spot; ty++)
+            for (let tx = 0; tx < MAP_SIZE; tx++)
+                if (isBridgeTile(tx, ty)) {
+                    spot = [(tx + 0.5) * TILE, (ty + 0.5) * TILE];
+                    break;
+                }
+        expect(spot).not.toBeNull();
+        expect(WET_BRIDGE_GRIP_LOSS).toBe(0.58);
+        weather.wet01 = 0;
+        expect(tractionAt(spot[0], spot[1])).toBe(1);
+        weather.wet01 = 1;
+        expect(tractionAt(spot[0], spot[1])).toBeCloseTo(0.42);
+        weather.wet01 = 0.5;
+        expect(tractionAt(spot[0], spot[1])).toBeCloseTo(1 - 0.58 * 0.5);
         weather.wet01 = 0;
     });
 

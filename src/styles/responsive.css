@@ -86,6 +86,18 @@
         justify-content: center;
     }
 }
+/* Narrow tablets and large phones: the clock wraps under the cash instead of widening the strip */
+@media (max-width: 620px) {
+    .st-score {
+        flex-wrap: wrap;
+        row-gap: 3px;
+    }
+    #hud-clock {
+        flex-basis: 100%;
+        justify-content: flex-end;
+        margin-left: 0;
+    }
+}
 /* ---------- PHONE HUD ---------- */
 /* Portrait phones. Top bar: status (left) + cash and buttons (right). Under it one slot shared by the pager,
    the job timer and the radio readout, with the radar beside it. --status-h is measured by ui.js. */
@@ -124,6 +136,16 @@
     .st-score {
         padding: 3px 5px 3px 10px;
         gap: 6px;
+        flex-wrap: wrap;
+        row-gap: 3px;
+    }
+    /* the clock drops under the cash instead of widening the row: .st-right stays clear of .st-status */
+    #hud-clock {
+        flex-basis: 100%;
+        justify-content: flex-end;
+        margin-left: 0;
+        padding: 0 4px;
+        font-size: 11px;
     }
     #hud-score {
         font-size: 21px;
@@ -252,6 +274,31 @@
     .st-score {
         padding: 2px 6px 2px 10px;
         gap: 6px;
+    }
+    /* the clock becomes the radar's header: fixed over the radar's top edge, so it can never push the strip into the cash */
+    #hud-clock {
+        position: fixed;
+        top: var(--strip-bottom);
+        right: calc(12px + var(--safe-r));
+        width: 104px;
+        height: 15px;
+        margin: 0;
+        padding: 0 4px;
+        gap: 4px;
+        justify-content: center;
+        font-size: 10px;
+        border-radius: 8px 8px 0 0;
+        border-bottom-width: 0;
+    }
+    #hud-clock-wx {
+        display: none;
+    }
+    #hud-clock-glyph {
+        display: inline;
+    }
+    #hud-lights {
+        font-size: 9px;
+        padding: 0 2px;
     }
     #hud-score {
         font-size: 24px;
@@ -395,6 +442,24 @@
     .st-score {
         gap: 4px;
         padding-left: 7px;
+    }
+}
+/* Very narrow phones: a 7-figure score must still leave >= 8px beside the status strip */
+@media (max-width: 420px) {
+    .st-status {
+        padding: 7px 8px 5px;
+    }
+    .st-score {
+        padding: 2px 4px 2px 7px;
+        gap: 4px;
+    }
+    #hud-score {
+        font-size: 19px;
+    }
+    #hud-multiplier {
+        min-width: 22px;
+        height: 22px;
+        font-size: 11px;
     }
 }
 @media (prefers-reduced-motion: reduce) {
