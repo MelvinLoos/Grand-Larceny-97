@@ -1,4 +1,5 @@
 import { simClock } from './clock.js';
+import { weather } from './weather.js';
 
 // Time of day (spec §6.5, PR 13). A pure function of the sim clock, so it is deterministic, freezes with the pause and
 // needs no saved state of its own. One in-game day is DAY_SEC real seconds; the game starts at START_TOD.
@@ -44,6 +45,7 @@ export const worldClock = {
     override: null, // an hour (0..24) pins the time of day, for the ?tod= URL parameter and screenshots
     ambient: { r: 1, g: 1, b: 1 },
     day01: 1, // 1 = full daylight, 0 = deepest night
+    dim: 0, // 0..1 overcast from rain: darkens the ambient and keeps the lightmap on in daytime
     glow01: 0, // 0 in daylight .. 1 at night: how much lamps and lit windows shine (they fade in through dusk)
     tod() {
         if (this.override !== null) return this.override;
@@ -51,11 +53,16 @@ export const worldClock = {
     },
     // True while the lightmap has any effect; at full day the renderer skips it completely
     get dark() {
-        return this.day01 < 0.98;
+        return this.day01 < 0.98 || this.dim > 0.02;
     },
     update() {
         const a = ambientAt(this.tod(), this.ambient);
         this.day01 = Math.min(1, Math.max(0, (Math.min(a.r, a.g, a.b) - 0.2) / 0.8));
         this.glow01 = Math.min(1, Math.max(0, (0.75 - this.day01) / 0.5));
+        // rain: a cool grey overcast on top of the time-of-day ambient
+        const r = (this.dim = weather.rain01);
+        a.r *= 1 - 0.24 * r;
+        a.g *= 1 - 0.2 * r;
+        a.b *= 1 - 0.12 * r;
     }
 };
