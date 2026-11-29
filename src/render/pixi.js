@@ -41,6 +41,7 @@ import { CarLayer } from './cars.js';
 import { PAGE_PX, PageCache } from './decalpages.js';
 import { LAYERS, createLayers } from './layers.js';
 import { Hud } from './hud.js';
+import { ParticlePool, SHAPE, particleFrames } from './particlepool.js';
 import { Scene } from './scene.js';
 
 // Pixi v8 backend, selected with ?renderer=pixi. It draws the same simulation state as the Canvas renderer and reuses
@@ -69,8 +70,6 @@ let world;
 let scene;
 let carLayer;
 let walkers;
-let discTex;
-let ringTex;
 let bulletPool;
 let discPool;
 let squarePool;
@@ -83,7 +82,9 @@ const overlay = { law: null };
 let hud;
 const textPool = [];
 const pedSprites = [];
-const groundPages = new PageCache(90);
+// phones get a smaller cache: 40 pages cover a portrait view at the lowest zoom with room to spare
+const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: coarse)').matches;
+const groundPages = new PageCache(COARSE ? 40 : 90);
 const decalPages = new PageCache(40);
 const dirtyDecal = new Set();
 const seenWrites = new Uint32Array(chunks.decalCount.length);
@@ -96,42 +97,6 @@ const tintOf = (css) => {
 
 export const pixiStats = { build: 0, scene: 0, draw: 0 };
 if (typeof window !== 'undefined') window.__pixiStats = pixiStats;
-
-class Pool {
-    constructor(layer, texture) {
-        this.layer = layer;
-        this.texture = texture;
-        this.items = [];
-        this.n = 0;
-    }
-    begin() {
-        this.n = 0;
-    }
-    next() {
-        if (this.n === this.items.length) {
-            const sp = new Sprite(this.texture);
-            sp.anchor.set(0.5);
-            this.layer.addChild(sp);
-            this.items.push(sp);
-        }
-        const sp = this.items[this.n++];
-        sp.visible = true;
-        return sp;
-    }
-    end() {
-        for (let i = this.n; i < this.items.length; i++) {
-            if (!this.items[i].visible) break;
-            this.items[i].visible = false;
-        }
-    }
-}
-const dot = (pool, x, y, r, tint, alpha = 1) => {
-    const sp = pool.next();
-    sp.position.set(x, y);
-    sp.scale.set(r / 8);
-    sp.tint = tint;
-    sp.alpha = alpha;
-};
 
 export async function initPixi(wrapper, gameCanvas) {
     app = new Application();
@@ -157,37 +122,20 @@ export async function initPixi(wrapper, gameCanvas) {
     for (const name of LAYERS) if (WORLD_LAYERS.has(name)) world.addChild(layers[name]);
     app.stage.setChildIndex(world, 0);
 
-    // drawn on canvases, not generateTexture'd: a canvas source re-uploads itself after a WebGL context restore,
-    // a RenderTexture would come back empty and every bullet and particle would vanish
-    const dc = makeCanvas(32, 32);
-    drawRegion(dc, 0, 0, 2, (g) => {
-        g.fillStyle = '#fff';
-        g.beginPath();
-        g.arc(8, 8, 8, 0, Math.PI * 2);
-        g.fill();
-    });
-    discTex = canvasTexture(dc, true);
-    discTex.source.resolution = 2;
-    const rc = makeCanvas(70, 70);
-    drawRegion(rc, -1.5, -1.5, 2, (g) => {
-        g.strokeStyle = '#fff';
-        g.lineWidth = 3;
-        g.beginPath();
-        g.arc(16, 16, 15, 0, Math.PI * 2);
-        g.stroke();
-    });
-    ringTex = canvasTexture(rc, true);
-    ringTex.source.resolution = 2;
+    // particles and bullets: frames of one canvas (a canvas source re-uploads itself after a WebGL context restore;
+    // a generateTexture RenderTexture would come back empty)
+    const fr = particleFrames();
+    const mapPx = MAP_SIZE * TILE;
+    bulletPool = new ParticlePool(layers.projectiles, fr.disc, mapPx);
+    discPool = new ParticlePool(layers.particles, fr.disc, mapPx);
+    squarePool = new ParticlePool(layers.particles, fr.square, mapPx);
+    ringPool = new ParticlePool(layers.particles, fr.ring, mapPx);
 
     walkers = layers.street.addChild(new Container());
     const shadows = layers.street.addChild(new Container());
     const carBodies = layers.street.addChild(new Container());
     const fallback = carBodies.addChild(new Graphics());
     carLayer = new CarLayer(carBodies, shadows, layers.air, fallback);
-    bulletPool = new Pool(layers.projectiles, discTex);
-    discPool = new Pool(layers.particles, discTex);
-    squarePool = new Pool(layers.particles, Texture.WHITE);
-    ringPool = new Pool(layers.particles, ringTex);
     itemMini = new MiniPool(layers.groundProps, 112);
     bigMini = new MiniPool(layers.groundProps, 260);
     missionRing = layers.groundProps.addChild(new Graphics());
@@ -238,10 +186,35 @@ function bakeGround(px, py) {
         add(rails, layers.deck);
     }
     overlayTiles.length = 0;
-    return { destroy: () => sprites.forEach((s) => s.destroy({ texture: true, textureSource: true })) };
+    return {
+        sprites,
+        shown: true,
+        destroy: () => sprites.forEach((s) => s.destroy({ texture: true, textureSource: true }))
+    };
+}
+
+// Pages outside the view are hidden (visible flips only when a page crosses the edge, so the render group is not
+// rebuilt every frame) and an idle page's GPU copy can be reclaimed; canvas sources re-upload when shown again.
+function cullPages(cache, size, originOf, x0, x1, y0, y1) {
+    for (const [key, page] of cache.map) {
+        const [ox, oy] = originOf(key);
+        const show = ox < x1 && ox + size > x0 && oy < y1 && oy + size > y0;
+        if (show === (page.shown !== false)) continue;
+        page.shown = show;
+        for (const sp of page.sprites || [page.sprite]) sp.visible = show;
+    }
 }
 
 function updateGround(minTX, maxTX, minTY, maxTY) {
+    cullPages(
+        groundPages,
+        GROUND_PX,
+        (key) => [(key % 64) * GROUND_PX, Math.floor(key / 64) * GROUND_PX],
+        minTX * TILE,
+        maxTX * TILE + TILE,
+        minTY * TILE,
+        maxTY * TILE + TILE
+    );
     let budget = 8;
     for (let py = Math.floor(minTY / GROUND_TILES); py <= Math.floor(maxTY / GROUND_TILES); py++)
         for (let px = Math.floor(minTX / GROUND_TILES); px <= Math.floor(maxTX / GROUND_TILES); px++) {
@@ -305,6 +278,15 @@ function bakeDecals(page, px, py) {
 }
 
 function updateDecals(minX, maxX, minY, maxY) {
+    cullPages(
+        decalPages,
+        PAGE_PX,
+        (key) => [(key % 4096) * PAGE_PX, Math.floor(key / 4096) * PAGE_PX],
+        minX,
+        maxX,
+        minY,
+        maxY
+    );
     for (let ci = 0; ci < seenWrites.length; ci++) {
         if (seenWrites[ci] === ring.writes[ci]) continue;
         seenWrites[ci] = ring.writes[ci];
@@ -522,9 +504,9 @@ export function renderPixi() {
     bulletPool.begin();
     for (const b of bullets) {
         if (b.explosive) {
-            dot(bulletPool, b.x, b.y, 6.5, 0x14130f);
-            dot(bulletPool, b.x, b.y, 5.5, 0xd23a2a);
-        } else dot(bulletPool, b.x, b.y, 3, 0x14130f);
+            bulletPool.put(b.x, b.y, 6.5 / SHAPE.discR, 6.5 / SHAPE.discR, 0x14130f, 1);
+            bulletPool.put(b.x, b.y, 5.5 / SHAPE.discR, 5.5 / SHAPE.discR, 0xd23a2a, 1);
+        } else bulletPool.put(b.x, b.y, 3 / SHAPE.discR, 3 / SHAPE.discR, 0x14130f, 1);
     }
     bulletPool.end();
     discPool.begin();
@@ -540,18 +522,15 @@ export function renderPixi() {
         const alpha = Math.max(0, frac);
         const tint = tintOf(colorStr[particles.color[i]]);
         if (flags & PF.RING) {
-            const sp = ringPool.next();
-            sp.position.set(px, py);
-            sp.scale.set((size + (1 - frac) * particles.grow[i]) / 15);
-            sp.tint = tint;
-            sp.alpha = alpha;
+            const k = (size + (1 - frac) * particles.grow[i]) / SHAPE.ringR;
+            ringPool.put(px, py, k, k, tint, alpha);
         } else if (flags & PF.SQUARE) {
-            const sp = squarePool.next();
-            sp.position.set(px, py);
-            sp.width = sp.height = size;
-            sp.tint = tint;
-            sp.alpha = alpha;
-        } else dot(discPool, px, py, size, tint, alpha);
+            const k = size / SHAPE.squareW;
+            squarePool.put(px, py, k, k, tint, alpha);
+        } else {
+            const k = size / SHAPE.discR;
+            discPool.put(px, py, k, k, tint, alpha);
+        }
     }
     discPool.end();
     squarePool.end();
