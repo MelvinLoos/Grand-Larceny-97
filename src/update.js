@@ -75,6 +75,7 @@ import { updateBullets } from './ecs/bullets.js';
 import { freePed, newPed } from './ecs/peds.js';
 import { simClock } from './sim/clock.js';
 import { weather } from './sim/weather.js';
+import { slideGrip, tractionAt } from './sim/traction.js';
 import { PF } from './world/pools.js';
 import { recountResidents } from './world/chunks.js';
 import { carHash, pedHash } from './world/spatial.js';
@@ -320,6 +321,7 @@ export function update(dt) {
             const spec = car.spec;
             const flats = flatCount(car);
             const hbrake = handbrakeHeld(it, spec);
+            const trac = tractionAt(car.x, car.y); // 1 dry, down to 0.55 on a soaked road
 
             if (car.airborne || car.sink > 0) {
                 // Wheels off the ground (or going under): no steering, no braking, no screech
@@ -341,14 +343,14 @@ export function update(dt) {
                 if (throttle > 0) {
                     forwardSpeed += spec.accel * throttle * dt;
                 } else if (throttle < 0) {
-                    forwardSpeed += spec.accel * 0.8 * throttle * dt;
+                    forwardSpeed += spec.accel * 0.8 * trac * throttle * dt;
                 } else {
                     forwardSpeed *= 1 - 1.6 * dt;
                 }
 
                 // Handbrake drift!
                 if (hbrake) {
-                    forwardSpeed *= 1 - 3.2 * dt;
+                    forwardSpeed *= 1 - 3.2 * trac * dt;
                     lateralSpeed *= 0.965;
                     if (!flats && Math.hypot(car.vx, car.vy) > 130) {
                         addDecal(
@@ -368,7 +370,9 @@ export function update(dt) {
                     }
                 } else {
                     // Blown tires: permanently loose tail-slide
-                    lateralSpeed *= flats ? 1 - (1 - spec.grip) * (flats >= 3 ? 0.25 : 0.45) : spec.grip;
+                    lateralSpeed *= flats
+                        ? 1 - (1 - spec.grip) * (flats >= 3 ? 0.25 : 0.45)
+                        : slideGrip(spec.grip, trac);
                     if (!flats && Math.abs(lateralSpeed) > 75) {
                         addDecal(
                             'skid',

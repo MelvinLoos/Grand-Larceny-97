@@ -15,6 +15,7 @@ import { deployCrew } from './lawforce.js';
 import { cars, heat, mapGrid, peds, player } from './state.js';
 import { carHash, pedHash } from './world/spatial.js';
 import { simRand } from './sim/rng.js';
+import { slideGrip, tractionAt } from './sim/traction.js';
 
 // --- SMART TRAFFIC & POLICE DRIVING AI ---
 export function driveAICarToward(c, targetX, targetY, desiredSpeed, dt) {
@@ -41,7 +42,9 @@ export function driveAICarToward(c, targetX, targetY, desiredSpeed, dt) {
     // Slow down proportionally on sharp turns so vehicles don't swing wide onto sidewalks
     const cornerFactor = Math.max(0.45, 1 - Math.abs(diff) * 0.55);
     const flats = flatCount(c);
-    const finalTargetSpd = desiredSpeed * cornerFactor * (flats ? flatSpeedMul(c) : 1);
+    const trac = tractionAt(c.x, c.y);
+    const wetSlow = trac === 1 ? 1 : 1 - 0.27 * (1 - trac); // drivers ease off on wet roads (12% at full wet)
+    const finalTargetSpd = desiredSpeed * cornerFactor * wetSlow * (flats ? flatSpeedMul(c) : 1);
 
     const fx = Math.cos(c.angle);
     const fy = Math.sin(c.angle);
@@ -51,9 +54,9 @@ export function driveAICarToward(c, targetX, targetY, desiredSpeed, dt) {
     let fwd = c.vx * fx + c.vy * fy;
     let lat = c.vx * rx + c.vy * ry;
 
-    const accelRate = finalTargetSpd < fwd ? 6.5 : 3.8;
+    const accelRate = finalTargetSpd < fwd ? 6.5 * trac : 3.8;
     fwd += (finalTargetSpd - fwd) * accelRate * dt;
-    lat *= flats ? 0.94 : 0.78; // High lateral tire grip keeps AI cleanly inside lanes (blown tires slide)!
+    lat *= flats ? 0.94 : slideGrip(0.78, trac); // High lateral tire grip keeps AI cleanly inside lanes (blown tires slide)!
 
     c.vx = fx * fwd + rx * lat;
     c.vy = fy * fwd + ry * lat;
