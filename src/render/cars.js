@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
-import { isOnScreen } from '../city.js';
+import { seen } from './views.js';
 import { cars } from '../state.js';
 import { bodyOf, doorFor, skinOf } from '../vehicles.js';
 import { carGrime, drawCarBomb } from '../render.js';
@@ -257,7 +257,7 @@ export class CarLayer {
         if (this.fallbackUsed) this.fallback.clear();
         this.fallbackUsed = false;
         for (const c of cars) {
-            if (!isOnScreen(c.x, c.y, 200)) continue;
+            if (!seen(c.x, c.y, 200)) continue;
             const skin = skinOf(c);
             if (!skin) {
                 this.fallbackUsed = true;
