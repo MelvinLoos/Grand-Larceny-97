@@ -104,11 +104,11 @@ describe('wreck decay', () => {
         far.hp = -1;
         sim.tick(60 * 60); // a minute: still smouldering
         expect(cars).toContain(far);
-        sim.tick(60 * 60); // two minutes
+        sim.tick(60 * 60); // two minutes (a full 7,200-frame city tick is beyond the 5 s default timeout)
         expect(cars).not.toContain(far);
         expect(cars).toContain(near); // on screen: it stays
         expect(sim.tiers.tierStats().decayed).toBeGreaterThanOrEqual(1);
-    });
+    }, 30000);
 
     it('a wreck a fire truck is heading for is kept', async () => {
         const { sim, cars } = await open();

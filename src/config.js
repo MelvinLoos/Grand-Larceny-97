@@ -42,6 +42,12 @@ export const SWIM_TIME = 3.5;
 export const PHONE_RING_PERIOD = 6.5; // seconds between a ringing payphone's double-rings
 export const PHONE_RING_ON = 0.85; // the double-ring (0.35 + 0.15 + 0.35) plus a breath
 export const CAR_HIT_SPEED = 45; // a car must be at least this fast (px/s) and driving INTO someone to hurt them
+// --- CAR-ON-PED IMPACT TIERS (PR 15): a bumper tap nudges, a braking traffic hit knocks down, a floored car splatters
+export const CAR_NUDGE_SPEED = 70; // below this: a shove, zero HP damage
+export const CAR_LETHAL_SPEED = 185; // at or above this: classic GTA plow (28..150 damage, blood, corpse)
+export const CAR_MAX_IMPACT = 150; // damage cap for the plow tier
+export const PED_HURT_CD = 0.65; // seconds a ped cannot be re-damaged by a hull
+export const PED_KNOCKDOWN_T = 1.1; // seconds on the ground (stunned) after a fender-bender
 export const PICKUP_RESPAWN = 60; // seconds before a collected pickup returns
 export const METERS_PER_PX = 1 / 12; // HUD distance readout: a 56px car is roughly 4.7m
 export const CAR_H = 16; // cars further apart than this vertically don't touch

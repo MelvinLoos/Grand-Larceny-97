@@ -8,6 +8,7 @@ import { walkEdges, walkNodeAt, walkNodes } from '../world/roadgraph.js';
 import { TILE, MAP_SIZE } from '../config.js';
 import { simClock } from './clock.js';
 import { getState } from './rng.js';
+import { temperOf } from './human.js';
 import { tierOf } from './tiers.js';
 import { weather } from './weather.js';
 import { worldClock } from './worldclock.js';
@@ -240,6 +241,10 @@ export function wakeCitizen() {
             panicTimer: 0,
             shootTimer: 0.6
         });
+        // The same citizen keeps the same temperament every time it hydrates: the row's own seed decides (PR 15),
+        // overwriting the temporary one allocPed() derived from the entity id.
+        p.traitSeed = c.seed[i];
+        p.temper = temperOf(c.seed[i]);
         peds.push(p);
         pedOf[i] = p;
         c.flags[i] |= CF.HYDRATED;

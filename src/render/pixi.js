@@ -1,5 +1,5 @@
 import { Application, BitmapText, Color, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
-import { MAP_SIZE, TILE } from '../config.js';
+import { MAP_SIZE, PED_KNOCKDOWN_T, TILE } from '../config.js';
 import { LANDMARKS } from '../city.js';
 import { bullets } from '../ecs/world.js';
 import { drawFoliageGround } from '../foliage.js';
@@ -382,7 +382,7 @@ function characterTexture(key, draw) {
     }).tex;
 }
 let pedUsed = 0;
-function drawWalker(x, y, angle, key, draw) {
+function drawWalker(x, y, angle, key, draw, knockdownT = 0) {
     let sp = pedSprites[pedUsed];
     if (!sp) {
         sp = pedSprites[pedUsed] = new Sprite(Texture.EMPTY);
@@ -393,7 +393,11 @@ function drawWalker(x, y, angle, key, draw) {
     sp.visible = true;
     sp.texture = characterTexture(key, draw);
     sp.position.set(x, y);
-    sp.rotation = angle;
+    // Knocked down (PR 15): topple sideways, squash flat and flash — no new art, just the same sprite transformed
+    const k = knockdownT > 0 ? Math.min(1, knockdownT / PED_KNOCKDOWN_T) : 0;
+    sp.rotation = angle + 0.9 * k;
+    sp.scale.set(1 + 0.3 * k, 1 - 0.35 * k);
+    sp.tint = k > 0 ? 0xffc0b0 : 0xffffff;
 }
 const FRAMES = 12;
 const bucket = (cycle) => Math.floor(((((cycle / 6.28318) % 1) + 1) % 1) * FRAMES);
@@ -411,8 +415,13 @@ function updateWalkers(halfW, halfH) {
         const b = bucket(p._ph);
         const salt = ((p.x * 7) | 0) & 3;
         const key = `n|${p.color}|${skin}|${p.hair}|${moving ? b : -1}|${p.hair ? 0 : salt}`;
-        drawWalker(p.x, p.y, p.angle, key, () =>
-            drawCharacter(0, 0, 0, p.color, skin, (b / FRAMES) * 6.28318, false, moving, salt, p.hair)
+        drawWalker(
+            p.x,
+            p.y,
+            p.angle,
+            key,
+            () => drawCharacter(0, 0, 0, p.color, skin, (b / FRAMES) * 6.28318, false, moving, salt, p.hair),
+            p.knockdownT
         );
     }
     if (!player.inCar && player.deadTimer <= 0) {

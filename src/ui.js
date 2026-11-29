@@ -245,6 +245,7 @@ export function setupEvents() {
                 if (player.inCar.spec.isPolice || player.inCar.spec.isEmergency) {
                     player.inCar.sirenOn = !player.inCar.sirenOn;
                 }
+                player.inCar.hornAt = simClock.now; // a horn snaps nearby distracted walkers awake (PR 15)
                 audio.horn(player.inCar);
             } else if (e.code === 'KeyL' && player.inCar) toggleHeadlights();
         }
