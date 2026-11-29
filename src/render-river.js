@@ -131,7 +131,73 @@ export function drawTileBarriers(g, tx, ty) {
                 g.fillStyle = i & 1 ? '#f4efe0' : '#e8731f';
                 g.fillRect(b.x0 + 1, yy, w - 2, Math.min(14, b.y1 - yy));
             }
+        } else if (b.kind === 'fence') {
+            drawFence(g, b, w, h);
+        } else if (b.kind === 'gate') {
+            drawGate(g, b, w, h);
         }
+    }
+}
+
+// Chain-link security fence: a light mesh band with ink casing and posts. Post spacing is anchored to the absolute
+// world coordinate, so segments that meet at a tile boundary continue the same rhythm. A climbable segment is the
+// pedestrian wicket and gets green posts + a single rail so it reads as a way in on foot.
+function drawFence(g, b, w, h) {
+    const horiz = w > h;
+    const wicket = b.climb;
+    g.fillStyle = wicket ? 'rgba(63, 143, 94, 0.85)' : 'rgba(196, 205, 213, 0.8)';
+    g.fillRect(b.x0, b.y0, w, h);
+    g.fillStyle = 'rgba(20, 19, 15, 0.4)';
+    if (horiz) for (let k = 2; k < w; k += 5) g.fillRect(b.x0 + k, b.y0, 1, h);
+    else for (let k = 2; k < h; k += 5) g.fillRect(b.x0, b.y0 + k, w, 1);
+    g.strokeStyle = INK;
+    g.lineWidth = 1;
+    g.strokeRect(b.x0 + 0.5, b.y0 + 0.5, w - 1, h - 1);
+    // posts
+    g.fillStyle = INK;
+    if (horiz) {
+        for (let p = Math.ceil(b.x0 / 28) * 28; p <= b.x1 - 4; p += 28) g.fillRect(p - 1, b.y0 - 1, 4, h + 2);
+        g.fillRect(b.x0 - 1, b.y0 - 1, 3, h + 2);
+        g.fillRect(b.x1 - 2, b.y0 - 1, 3, h + 2);
+    } else {
+        for (let p = Math.ceil(b.y0 / 28) * 28; p <= b.y1 - 4; p += 28) g.fillRect(b.x0 - 1, p - 1, w + 2, 4);
+        g.fillRect(b.x0 - 1, b.y0 - 1, w + 2, 3);
+        g.fillRect(b.x0 - 1, b.y1 - 2, w + 2, 3);
+    }
+    if (wicket) {
+        // one rail instead of mesh: the pedestrian gate
+        g.fillStyle = INK;
+        if (horiz) g.fillRect(b.x0 + 2, (b.y0 + b.y1) / 2 - 1, w - 4, 2);
+        else g.fillRect((b.x0 + b.x1) / 2 - 1, b.y0 + 2, 2, h - 4);
+    }
+}
+
+// Security gate arm: yellow/black barred arm between two posts. The stripe phase comes from the absolute world
+// coordinate, so the two tile-halves of one gate line up as a single arm across the mouth.
+function drawGate(g, b, w, h) {
+    const arm = 6;
+    const horiz = w > h;
+    const step = arm * 2;
+    g.fillStyle = INK;
+    g.fillRect(b.x0, b.y0, w, h);
+    if (horiz) {
+        for (let x = b.x0, i = Math.round(b.x0 / step); x < b.x1; x += step, i++) {
+            g.fillStyle = i & 1 ? '#14130f' : HAZARD;
+            g.fillRect(x, b.y0 + 1, Math.min(step, b.x1 - x), Math.max(1, h - 2));
+        }
+    } else {
+        for (let y = b.y0, i = Math.round(b.y0 / step); y < b.y1; y += step, i++) {
+            g.fillStyle = i & 1 ? '#14130f' : HAZARD;
+            g.fillRect(b.x0 + 1, y, Math.max(1, w - 2), Math.min(step, b.y1 - y));
+        }
+    }
+    g.fillStyle = '#8f9aa6'; // end posts
+    if (horiz) {
+        g.fillRect(b.x0 - 2, b.y0 - 3, 5, h + 6);
+        g.fillRect(b.x1 - 3, b.y0 - 3, 5, h + 6);
+    } else {
+        g.fillRect(b.x0 - 3, b.y0 - 2, w + 6, 5);
+        g.fillRect(b.x0 - 3, b.y1 - 3, w + 6, 5);
     }
 }
 

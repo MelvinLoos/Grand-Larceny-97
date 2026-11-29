@@ -18,6 +18,25 @@ export const CURB = { NONE: 0, ER: 1, POOL: 2 };
 export const curb = new Uint8Array(N);
 export const curbSide = new Uint8Array(N);
 
+// Purpose-built lot art on the compound aprons (PR 13b): the ER forecourt and the precinct impound yard. Purely
+// cosmetic - the tile type is untouched, so walkGraph, ped spawns and the golden run keep their exact shape.
+// `apronSide` is the DIR_VECS index of the flush drive-out edge (the side with no kerb / sidewalk rim).
+export const APRON = {
+    NONE: 0,
+    PLAZA: 1, // clean plaza at a RESPAWN entrance (no tarmac)
+    ER_BAY: 2, // red/white ER ambulance box under PARKED_CAR
+    ER_LANE: 3, // red cross drop-off lane in front of the ER wing
+    ER_DRIVE: 4, // ambulance drive-in to the avenue
+    IMPOUND_SLOT: 5, // stall box under IMPOUND_SLOT
+    IMPOUND_BAY: 6, // stall box under the police cruiser
+    IMPOUND_LANE: 7 // yard lane: hazard hatching, IMPOUND stencil
+};
+export const apron = new Uint8Array(N);
+export const apronSide = new Uint8Array(N);
+// Lots are painted per tile but read as one pad: adjacent tiles of the same group share a seamless edge (no concrete
+// cross cutting through the middle of a 2x2 yard). PLAZA belongs to no group - it is pavement, not tarmac.
+export const apronGroup = (v) => (v >= APRON.ER_BAY && v <= APRON.ER_DRIVE ? 1 : v >= APRON.IMPOUND_SLOT ? 2 : 0);
+
 export const mapGrid = Array.from({ length: MAP_SIZE }, (_, y) => tileType.subarray(y * MAP_SIZE, (y + 1) * MAP_SIZE));
 export const bldgMeta = Array.from({ length: MAP_SIZE }, () => new Array(MAP_SIZE).fill(null));
 
@@ -28,6 +47,8 @@ export function resetGrid() {
     zProfile.fill(Z.FLAT);
     curb.fill(CURB.NONE);
     curbSide.fill(0);
+    apron.fill(APRON.NONE);
+    apronSide.fill(0);
     resetBuildings();
     for (let ty = 0; ty < MAP_SIZE; ty++)
         for (let tx = 0; tx < MAP_SIZE; tx++) {

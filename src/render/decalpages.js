@@ -14,6 +14,14 @@ export class PageCache {
     has(key) {
         return this.map.has(key);
     }
+    // Drops one page (e.g. a baked ground page whose barrier just broke) so the next touch re-bakes it
+    delete(key) {
+        const v = this.map.get(key);
+        if (v === undefined) return false;
+        this.map.delete(key);
+        v?.destroy?.(true);
+        return true;
+    }
     // Returns the page value, creating it with `make(key)` (and evicting the oldest page) when absent
     touch(key, make) {
         if (this.map.has(key)) {

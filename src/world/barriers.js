@@ -3,7 +3,7 @@ import { MAP_SIZE } from '../config.js';
 // BarrierTable: low barriers (seawalls, ladders, bollards, bridge rails, sawhorses) as typed columns, indexed per
 // tile by a CSR (tileStart / order). Callers still get a barrier object with the old field names: a cached handle
 // whose getters read the columns, so `b.broken = true` writes the flag bit.
-export const BKIND = ['wall', 'ladder', 'bollard', 'rail', 'sawhorse'];
+export const BKIND = ['wall', 'ladder', 'bollard', 'rail', 'sawhorse', 'fence', 'gate'];
 export const F_BREAKABLE = 1;
 export const F_CLIMB = 2;
 export const F_BROKEN = 4;
@@ -20,11 +20,21 @@ export const barrierTable = {
     dir: new Uint8Array(MAX), // side of the tile facing the water, NO_DIR when n/a
     flags: new Uint8Array(MAX),
     tile: new Uint16Array(MAX),
+    link: new Uint16Array(MAX), // partner id + 1 (0 = none): a two-tile gate smashes and heals as one
     count: 0,
     tileStart: new Uint16Array(MAP_SIZE * MAP_SIZE + 1),
     order: new Uint16Array(MAX) // barrier ids grouped by tile
 };
 const T = barrierTable;
+
+// Tiles whose baked ground page must be re-drawn because a barrier broke (or healed): the renderer drains this,
+// which is why the gate disappears from the asphalt the frame it is smashed without any per-frame draw cost.
+const DIRTY_MAX = 64;
+export const barrierDirty = { tiles: new Uint16Array(DIRTY_MAX), n: 0, version: 0 };
+function markDirty(tile) {
+    if (barrierDirty.n < DIRTY_MAX) barrierDirty.tiles[barrierDirty.n++] = tile; // drained every frame
+    barrierDirty.version++;
+}
 
 class Barrier {
     constructor(id) {
@@ -67,9 +77,23 @@ class Barrier {
     get broken() {
         return (T.flags[this.id] & F_BROKEN) !== 0;
     }
+    // Linked halves (a two-tile gate) always share their state, so smashing either end opens the whole mouth and the
+    // distance heal cannot resurrect half a gate. Both tiles go to the dirty list for the ground-page re-bake.
     set broken(v) {
-        if (v) T.flags[this.id] |= F_BROKEN;
-        else T.flags[this.id] &= ~F_BROKEN;
+        const id = this.id;
+        if (v) {
+            if (T.flags[id] & F_BROKEN) return;
+            T.flags[id] |= F_BROKEN;
+            markDirty(T.tile[id]);
+            const p = T.link[id];
+            if (p) handles[p - 1].broken = true;
+        } else {
+            if (!(T.flags[id] & F_BROKEN)) return;
+            T.flags[id] &= ~F_BROKEN;
+            markDirty(T.tile[id]);
+            const p = T.link[id];
+            if (p) handles[p - 1].broken = false;
+        }
     }
 }
 
@@ -81,6 +105,15 @@ export function resetBarriers() {
     handles.length = 0;
     tileLists.clear();
     T.tileStart.fill(0);
+    T.link.fill(0);
+    barrierDirty.n = 0;
+    barrierDirty.version = 0;
+}
+
+// Binds two barriers (the halves of one gate) so breaking/healing either one does the same to the other
+export function linkBarriers(a, b) {
+    T.link[a.id] = b.id + 1;
+    T.link[b.id] = a.id + 1;
 }
 
 export function addBarrier(tx, ty, x0, y0, x1, y1, kind, top, { breakable = false, climb = false, d } = {}) {

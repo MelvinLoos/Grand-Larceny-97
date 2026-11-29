@@ -78,6 +78,17 @@ describe('seeded city', () => {
             [12, 10]
         ]);
     });
+
+    it('keeps trees off every compound lot and forecourt', async () => {
+        const { city, state } = await boot(1997);
+        const T = 144;
+        expect(city.LANDMARKS.compoundLots).toHaveLength(4);
+        for (const r of city.LANDMARKS.compoundLots) {
+            expect([r.x1 - r.x0, r.y1 - r.y0]).toEqual([2, 2]); // the whole 3x3 block, in tile coords
+            for (const f of state.foliage)
+                expect(f.x < r.x0 * T || f.x >= (r.x1 + 1) * T || f.y < r.y0 * T || f.y >= (r.y1 + 1) * T).toBe(true);
+        }
+    });
 });
 
 describe('surfaceAt elevation profiles', () => {

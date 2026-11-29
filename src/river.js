@@ -114,6 +114,11 @@ export function carveRiver() {
         const ox = west ? tx * T : (tx + 1) * T - 10;
         addBarrier(tx, br, ox, br * T + 10, ox + 10, (br + 1) * T - 10, 'sawhorse', WALL_TOP, { breakable: true });
     }
+}
+
+// Called once the compounds have added their fences / gates / bollards: builds the per-tile CSR and the heal list.
+// (carveRiver() used to finish the table itself, which would have made every later barrier invisible to barriersAt.)
+export function sealBarriers() {
     finalizeBarriers();
     breakables = allBarriers.filter((b) => b.breakable);
 }
@@ -168,6 +173,9 @@ export function lowBarrierAt(px, py, z, walk = false) {
     const list = barriersAt(tx, ty);
     if (!list) return null;
     for (const b of list) {
+        // A smashed barrier is gone. `walk` = on foot: a climbable segment is an opening (seawall ladder, the impound
+        // pedestrian wicket), while a chain-link fence, a gate arm, a bollard or a sawhorse stops walkers exactly like
+        // cars do - so nobody phases through the yard fence, only through the wicket or a broken gate.
         if (b.broken || z >= b.top || (walk && b.climb)) continue;
         if (px >= b.x0 && px < b.x1 && py >= b.y0 && py < b.y1) return b;
     }

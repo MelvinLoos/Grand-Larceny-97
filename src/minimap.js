@@ -17,6 +17,7 @@ import { DISTRICTS, districtAtTile } from './districts.js';
 import { HAZARD, INK, PAPER, ROUTE, WATER } from './palette.js';
 import { RIVER } from './river.js';
 import { bays, bldgMeta, game, mapGrid, mission, payphones, player } from './state.js';
+import { APRON, apron } from './world/grid.js';
 import { BAY_INFO } from './shops.js';
 
 // --- RADAR + FOLD-OUT CITY MAP ---
@@ -40,8 +41,11 @@ function bakeCity() {
             else if (t === T_GRASS) col = '#79a957';
             else if (t === T_BLDG) col = bldgMeta[ty][tx]?.roof || '#888';
             else if (t === T_ALLEY) col = '#8b5a45';
-            else if (t === T_BAY) col = '#2d2c2e';
-            else if (t === T_PAVEMENT) col = d.ground.walk;
+            else if (t === T_BAY) {
+                // compound forecourt / impound yard reads as a paved lot, not as a mechanic-garage floor
+                const lot = apron[ty * MAP_SIZE + tx];
+                col = lot >= APRON.IMPOUND_SLOT ? '#3a3d43' : lot ? '#b6b8b3' : '#2d2c2e';
+            } else if (t === T_PAVEMENT) col = d.ground.walk;
             else col = d.ground.road;
             g.fillStyle = col;
             g.fillRect(tx * PX, ty * PX, PX, PX);
