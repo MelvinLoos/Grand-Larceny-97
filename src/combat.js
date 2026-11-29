@@ -1,4 +1,5 @@
 import { audio } from './sim/audio.js';
+import { blasts } from './sim/blasts.js';
 import { hasLineOfSight, isSolidAt, normalizeAngle, walkBlockedAt } from './city.js';
 import { surfaceAt } from './river.js';
 import { resetSwim } from './stunts.js';
@@ -257,6 +258,7 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
 
 export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul = 1) {
     audio.explosion(x, y, dmgMul > 1);
+    blasts.add(x, y, radius, dmgMul > 1 ? 1.5 : 1); // the renderer's shockwave
     camera.shake = Math.max(camera.shake, 18);
     addDecal('crater', x, y, simRand() * 6.28, radius * 0.42, 'rgba(15, 15, 15, 0.72)');
 

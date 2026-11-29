@@ -1,6 +1,7 @@
 import { Color, Container, Rectangle, RenderTexture, Sprite, Texture } from 'pixi.js';
 import { isOnScreen } from '../city.js';
 import { bullets } from '../ecs/world.js';
+import { BLAST_CAP, blasts } from '../sim/blasts.js';
 import { worldClock } from '../sim/worldclock.js';
 import { cars, view } from '../state.js';
 import { skinOf } from '../vehicles.js';
@@ -114,6 +115,20 @@ export class Lighting {
     // Cars, bullets: everything that is not tied to a building
     gather(nowSec) {
         if (!worldClock.dark) return;
+        // explosion flash: a big warm light that dies in 0.15 s
+        for (let i = 0; i < BLAST_CAP; i++) {
+            const age = blasts.age(i);
+            if (age >= 0 && age < 0.15)
+                lights.add(
+                    KIND.RADIAL,
+                    blasts.x[i],
+                    blasts.y[i],
+                    0,
+                    blasts.radius[i] * 2.6,
+                    0xffc070,
+                    (1 - age / 0.15) * 0.95
+                );
+        }
         const flash = Math.floor(nowSec * 10) % 2 === 0;
         const g = worldClock.glow01;
         const lamps = getLamps();
