@@ -20,6 +20,7 @@ import { D_MIDTOWN, DISTRICTS, buildingMeta, containerMeta, districtAtTile, pick
 import { carveRiver, lowBarrierAt, sealBarriers, surfaceAt } from './river.js';
 import { bays, bldgMeta, camera, cars, mapGrid, payphones, player, view } from './state.js';
 import { MinHeap, policeFlowDist } from './world/flow.js';
+import { resetLamps } from './world/lamps.js';
 import { BF, buildings } from './world/buildings.js';
 import { AK, addAnchor, anchors, resetAnchors } from './world/anchors.js';
 import { addBarrier, linkBarriers } from './world/barriers.js';
@@ -538,6 +539,7 @@ function placeCompoundAnchors() {
 }
 
 export function buildCity() {
+    resetLamps();
     bays.length = 0;
     bayByTile.clear();
     payphones.length = 0;

@@ -1,6 +1,7 @@
 import { isWallAt } from '../city.js';
 import { damagePed, damagePlayer, destroyCar, triggerExplosion } from '../combat.js';
 import { maybePopByBullet } from '../lawforce.js';
+import { shootLamp } from '../world/lamps.js';
 import { audio } from '../sim/audio.js';
 import { cars, particles, peds, player } from '../state.js';
 import { carHash, pedHash } from '../world/spatial.js';
@@ -32,6 +33,7 @@ export function updateBullets(dt) {
         const fromPlayer = (flags & PJ.FROM_PLAYER) !== 0;
 
         let hit = false;
+        shootLamp(x, y); // a streetlight shot out; the bullet flies on
         if (isWallAt(x, y, 3)) {
             hit = true;
             audio.impact(x, y, 'wall');

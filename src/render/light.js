@@ -6,7 +6,7 @@ import { worldClock } from '../sim/worldclock.js';
 import { cars, view } from '../state.js';
 import { skinOf } from '../vehicles.js';
 import { canvasTexture, drawRegion, makeCanvas } from './bake.js';
-import { getLamps } from './lamps.js';
+import { getLamps } from '../world/lamps.js';
 import { KIND, LIGHT_CAP, LightTable } from './lighttable.js';
 
 // Dynamic lighting (spec §6.5). A quarter-resolution lightmap is cleared to the ambient colour, every light is an
@@ -133,7 +133,7 @@ export class Lighting {
         const g = worldClock.glow01;
         const lamps = getLamps();
         for (let i = 0; i < lamps.count; i++)
-            if (isOnScreen(lamps.x[i], lamps.y[i], 260))
+            if (!lamps.broken[i] && isOnScreen(lamps.x[i], lamps.y[i], 260))
                 lights.add(KIND.RADIAL, lamps.x[i], lamps.y[i], 0, 200, LAMP, 0.8 * g);
         for (const c of cars) {
             if (!isOnScreen(c.x, c.y, 320)) continue;

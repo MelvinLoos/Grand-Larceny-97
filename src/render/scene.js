@@ -7,7 +7,7 @@ import { INK } from '../palette.js';
 import { litFraction, worldClock } from '../sim/worldclock.js';
 import { PageCache } from './decalpages.js';
 import { cssTint, lightFrames, lights } from './light.js';
-import { getLamps } from './lamps.js';
+import { getLamps } from '../world/lamps.js';
 import { particleFrames } from './particlepool.js';
 import { KIND } from './lighttable.js';
 import { canvasTexture, drawRegion, makeCanvas } from './bake.js';
@@ -80,8 +80,40 @@ function roofTexture(b, fp) {
         const c = makeCanvas(w + 4, h + 4);
         drawRegion(c, -2, -2, 1, () => drawRoofTop(b, 0, 0, w, h, null));
         const tex = canvasTexture(c, true);
-        return { tex, w, h, destroy: () => tex.destroy(true) };
+        const r = {
+            tex,
+            w,
+            h,
+            neon: null,
+            destroy: () => {
+                tex.destroy(true);
+                r.neon?.destroy(true);
+            }
+        };
+        return r;
     });
+}
+
+// The neon roof trim alone, bright on black, same size and placement as the roof plate: the emissive core that is
+// drawn after the lightmap so the tube stays saturated at night (the halo and core strokes match drawRoofTop)
+function neonTexture(b, roof) {
+    if (!roof.neon) {
+        const c = makeCanvas(roof.w + 4, roof.h + 4);
+        drawRegion(c, -2, -2, 1, (g) => {
+            g.fillStyle = '#000';
+            g.fillRect(-2, -2, roof.w + 4, roof.h + 4);
+            const pad = Math.max(4, roof.w * 0.09);
+            g.strokeStyle = b.meta.neon;
+            g.globalAlpha = 0.45;
+            g.lineWidth = 7;
+            g.strokeRect(pad, pad, roof.w - pad * 2, roof.h - pad * 2);
+            g.globalAlpha = 1;
+            g.lineWidth = 2.5;
+            g.strokeRect(pad, pad, roof.w - pad * 2, roof.h - pad * 2);
+        });
+        roof.neon = canvasTexture(c, true);
+    }
+    return roof.neon;
 }
 
 const footprint = (b) =>
@@ -262,7 +294,7 @@ export class Scene {
                     this.glowRoot.addChild(v.glow);
                 }
                 li++;
-                this.lamp(v, lamps.x[o.l], lamps.y[o.l], hMul, vpSx, vpSy, S);
+                this.lamp(v, lamps.x[o.l], lamps.y[o.l], lamps.broken[o.l] === 1, hMul, vpSx, vpSy, S);
                 v.root.zIndex = v.glow.zIndex = rank;
             } else if (o.f) {
                 let v = this.cViews[ci];
@@ -300,6 +332,20 @@ export class Scene {
         v.root.visible = true;
         v.root.alpha = b.bay ? b.bay.roofAlpha : 1; // a bay's walls and roof fade so you can watch the car pull in
         const { fp, meta } = b;
+        if (worldClock.glow01 > 0.02 && !b.bay && (meta.winAlpha ?? 0.5) > 0) {
+            // lit windows spill a warm pool onto the pavement around the building
+            const spread = Math.max(fp.x1 - fp.x0, fp.y1 - fp.y0) * 0.5 + 110;
+            const lit = litFraction(worldClock.tod());
+            lights.add(
+                KIND.RADIAL,
+                (fp.x0 + fp.x1) / 2,
+                (fp.y0 + fp.y1) / 2,
+                0,
+                spread,
+                0xffc878,
+                0.28 * lit * worldClock.glow01
+            );
+        }
         if (meta.neon && worldClock.dark)
             lights.add(KIND.RADIAL, (fp.x0 + fp.x1) / 2, (fp.y0 + fp.y1) / 2, 0, 300, cssTint(meta.neon), 0.7);
         const s00 = S(fp.x0, fp.y0);
@@ -361,7 +407,7 @@ export class Scene {
         } else if (v.bay) v.bay.visible = false;
     }
     // A streetlight: a leaning pole like a tree trunk, a dark head and, at night, the lit head in the glow pass
-    lamp(v, wx, wy, hMul, vpSx, vpSy, S) {
+    lamp(v, wx, wy, broken, hMul, vpSx, vpSy, S) {
         const z = camera.zoom;
         const s0 = S(wx, wy);
         const h = LAMP_H * hMul;
@@ -381,8 +427,9 @@ export class Scene {
         }
         v.head.position.set(Math.round(cx), Math.round(cy));
         v.head.width = v.head.height = 8 * z;
-        v.glow.visible = this.night;
-        if (this.night) {
+        v.head.tint = broken ? 0x0d0e11 : 0x2a2c33;
+        v.glow.visible = this.night && !broken;
+        if (v.glow.visible) {
             v.glow.position.set(Math.round(cx), Math.round(cy));
             v.glow.width = v.glow.height = 20 * z;
         }
@@ -423,6 +470,13 @@ export class Scene {
             if (!src.visible) continue;
             m.texture = lit ? glowTexture((variant + i) & 3, level) : glowTexture(-1, 0);
             m.vertices.set(src.vertices);
+        }
+        if (b.meta.neon) {
+            v.groof.texture = neonTexture(b, roofTexture(b, b.fp));
+            v.groof.tint = 0xffffff;
+        } else {
+            v.groof.texture = Texture.WHITE;
+            v.groof.tint = 0x000000;
         }
         v.groof.position.copyFrom(v.roof.position);
         v.groof.width = v.roof.width;
