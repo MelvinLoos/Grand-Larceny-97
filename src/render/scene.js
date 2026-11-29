@@ -4,9 +4,11 @@ import { bayByTile } from '../city.js';
 import { drawBayFront, drawRoofTop } from '../render.js';
 import { bldgMeta, camera, foliageGrid, game, mapGrid, view } from '../state.js';
 import { INK } from '../palette.js';
-import { worldClock } from '../sim/worldclock.js';
+import { litFraction, worldClock } from '../sim/worldclock.js';
 import { PageCache } from './decalpages.js';
-import { cssTint, lights } from './light.js';
+import { cssTint, lightFrames, lights } from './light.js';
+import { getLamps } from './lamps.js';
+import { particleFrames } from './particlepool.js';
 import { KIND } from './lighttable.js';
 import { canvasTexture, drawRegion, makeCanvas } from './bake.js';
 
@@ -34,6 +36,37 @@ function wallTexture(wall, win, winAlpha) {
         g.strokeRect(0, 0, 64, 64);
         t = canvasTexture(c, true);
         wallTex.set(key, t);
+    }
+    return t;
+}
+
+// Lit windows for the night glow: the same 4 x 3 grid as wallTexture, a stable random subset lit (more of them as the
+// evening is busier), soft edges. One texture per (variant, level); a building keeps its variant.
+const WARM = ['#ffd27a', '#ffe6a8', '#ffc65c', '#9fd8ff'];
+const LEVELS = [0.2, 0.55, 0.85];
+const glowTex = new Map();
+// Opaque on black: it is drawn into the glow target in painter's order, so a wall hides what is behind it.
+// variant -1 is plain black (a wall with no lit windows, still an occluder).
+function glowTexture(variant, level) {
+    const key = `${variant}|${level}`;
+    let t = glowTex.get(key);
+    if (!t) {
+        const c = makeCanvas(64, 64);
+        const g = c.getContext('2d');
+        g.fillStyle = '#000';
+        g.fillRect(0, 0, 64, 64);
+        let i = 0;
+        for (let row = 0.25; row <= 0.78 && variant >= 0; row += 0.26)
+            for (let col = 0.18; col <= 0.82; col += 0.22) {
+                const h = ((variant * 31 + i * 17 + 7) * 2654435761) >>> 0;
+                i++;
+                if ((h % 1000) / 1000 >= LEVELS[level]) continue;
+                g.shadowColor = g.fillStyle = WARM[(h >> 14) % 7 === 0 ? 3 : (h >> 10) % 3];
+                g.shadowBlur = 4;
+                g.fillRect(col * 64 - 3, (1 - row) * 64 - 2.5, 6, 5);
+            }
+        t = canvasTexture(c, true);
+        glowTex.set(key, t);
     }
     return t;
 }
@@ -68,8 +101,28 @@ class BuildingView {
         });
         this.roof = new Sprite(Texture.EMPTY);
         this.root.addChild(this.roof);
+        this.gv = null; // glow-pass copy (lit windows on black), created the first night it is needed
         this.bayCanvas = null;
         this.bay = null;
+    }
+}
+
+const LAMP_H = 0.05; // pole height in the same lean units as buildings and trees
+class LampView {
+    constructor(frames) {
+        this.root = new Container();
+        this.poleInk = new Sprite(Texture.WHITE);
+        this.poleInk.tint = 0x14130f;
+        this.pole = new Sprite(Texture.WHITE);
+        this.pole.tint = 0x4a4f58;
+        for (const t of [this.poleInk, this.pole]) t.anchor.set(0, 0.5);
+        this.head = new Sprite(frames.disc);
+        this.head.anchor.set(0.5);
+        this.head.tint = 0x2a2c33;
+        this.root.addChild(this.poleInk, this.pole, this.head);
+        this.glow = new Sprite(frames.radial); // the lit head, in the glow pass
+        this.glow.anchor.set(0.5);
+        this.glow.tint = 0xffd9a0;
     }
 }
 
@@ -84,11 +137,16 @@ class CanopyView {
         this.crown = new Sprite(Texture.EMPTY);
         this.crown.anchor.set(0.5);
         this.root.addChild(this.trunkInk, this.trunk, this.crown);
+        this.occ = null; // black crown in the glow pass, hides windows behind a tree
     }
 }
 
 export class Scene {
-    constructor(layer) {
+    constructor(layer, glowRoot) {
+        this.glowRoot = glowRoot;
+        this.lampFrames = { disc: particleFrames().disc, radial: lightFrames().radial };
+        this.lViews = [];
+        this.night = false;
         this.shadowLayer = layer.addChild(new Container());
         this.root = layer.addChild(new Container());
         this.root.sortableChildren = true;
@@ -126,6 +184,7 @@ export class Scene {
             y: (wy - camera.y) * z + view.h * 0.5 + shakeY
         });
 
+        this.night = worldClock.glow01 > 0.02;
         const list = [];
         const trees = [];
         for (let ty = minTY; ty <= maxTY; ty++)
@@ -147,6 +206,18 @@ export class Scene {
                 list.push(b);
             }
         for (const f of trees) f.d = (f.x - vpX) ** 2 + (f.y - vpY) ** 2;
+        const lampList = [];
+        const lamps = getLamps();
+        const lx0 = minTX * TILE;
+        const lx1 = (maxTX + 1) * TILE;
+        const ly0 = minTY * TILE;
+        const ly1 = (maxTY + 1) * TILE;
+        for (let i = 0; i < lamps.count; i++) {
+            const x = lamps.x[i];
+            const y = lamps.y[i];
+            if (x < lx0 || x > lx1 || y < ly0 || y > ly1) continue;
+            lampList.push({ l: i, d: (x - vpX) ** 2 + (y - vpY) ** 2 });
+        }
 
         // ground shadows first, so no shadow is stamped over a neighbour's wall or roof
         for (let i = 0; i < list.length; i++) {
@@ -160,14 +231,25 @@ export class Scene {
         for (let i = list.length; i < this.shadows.length; i++) this.shadows[i].visible = false;
 
         // far-to-near painter's order across buildings and canopies
-        const order = [...list.map((b) => ({ b, d: b.d })), ...trees.map((f) => ({ f, d: f.d }))].sort(
+        const order = [...list.map((b) => ({ b, d: b.d })), ...trees.map((f) => ({ f, d: f.d })), ...lampList].sort(
             (a, c) => c.d - a.d
         );
         let bi = 0;
         let ci = 0;
+        let li = 0;
         for (let rank = 0; rank < order.length; rank++) {
             const o = order[rank];
-            if (o.f) {
+            if (o.l !== undefined) {
+                let v = this.lViews[li];
+                if (!v) {
+                    v = this.lViews[li] = new LampView(this.lampFrames);
+                    this.root.addChild(v.root);
+                    this.glowRoot.addChild(v.glow);
+                }
+                li++;
+                this.lamp(v, lamps.x[o.l], lamps.y[o.l], hMul, vpSx, vpSy, S);
+                v.root.zIndex = v.glow.zIndex = rank;
+            } else if (o.f) {
                 let v = this.cViews[ci];
                 if (!v) {
                     v = this.cViews[ci] = new CanopyView();
@@ -176,6 +258,7 @@ export class Scene {
                 ci++;
                 this.canopy(v, o.f, hMul, vpSx, vpSy, shakeX, shakeY, nowSec, S);
                 v.root.zIndex = rank;
+                if (v.occ) v.occ.zIndex = rank;
             } else {
                 let v = this.bViews[bi];
                 if (!v) {
@@ -185,10 +268,18 @@ export class Scene {
                 bi++;
                 this.building(v, o.b, hMul, vpSx, vpSy, S);
                 v.root.zIndex = rank;
+                if (v.gv) v.gv.zIndex = rank;
             }
         }
-        for (let i = bi; i < this.bViews.length; i++) this.bViews[i].root.visible = false;
-        for (let i = ci; i < this.cViews.length; i++) this.cViews[i].root.visible = false;
+        for (let i = bi; i < this.bViews.length; i++) {
+            this.bViews[i].root.visible = false;
+            if (this.bViews[i].gv) this.bViews[i].gv.visible = false;
+        }
+        for (let i = ci; i < this.cViews.length; i++) {
+            this.cViews[i].root.visible = false;
+            if (this.cViews[i].occ) this.cViews[i].occ.visible = false;
+        }
+        for (let i = li; i < this.lViews.length; i++) this.lViews[i].root.visible = this.lViews[i].glow.visible = false;
     }
     building(v, b, hMul, vpSx, vpSy, S) {
         v.root.visible = true;
@@ -231,6 +322,7 @@ export class Scene {
         v.roof.position.set(r00.x - 2 * ((r10.x - r00.x) / roof.w), r00.y - 2 * ((r01.y - r00.y) / roof.h));
         v.roof.width = (r10.x - r00.x) * ((roof.w + 4) / roof.w);
         v.roof.height = (r01.y - r00.y) * ((roof.h + 4) / roof.h);
+        this.buildingGlow(v, b);
         if (b.bay) {
             if (!v.bayCanvas) {
                 v.bayCanvas = makeCanvas(360, 360);
@@ -253,6 +345,74 @@ export class Scene {
             v.bay.visible = true;
         } else if (v.bay) v.bay.visible = false;
     }
+    // A streetlight: a leaning pole like a tree trunk, a dark head and, at night, the lit head in the glow pass
+    lamp(v, wx, wy, hMul, vpSx, vpSy, S) {
+        const z = camera.zoom;
+        const s0 = S(wx, wy);
+        const h = LAMP_H * hMul;
+        const cx = s0.x + (s0.x - vpSx) * h;
+        const cy = s0.y + (s0.y - vpSy) * h;
+        v.root.visible = true;
+        const len = Math.hypot(cx - s0.x, cy - s0.y);
+        const rot = Math.atan2(cy - s0.y, cx - s0.x);
+        for (const [sp, w] of [
+            [v.poleInk, 3.4 * z],
+            [v.pole, 2 * z]
+        ]) {
+            sp.position.set(s0.x, s0.y);
+            sp.rotation = rot;
+            sp.width = Math.max(1, len);
+            sp.height = Math.max(1, w);
+        }
+        v.head.position.set(Math.round(cx), Math.round(cy));
+        v.head.width = v.head.height = 8 * z;
+        v.glow.visible = this.night;
+        if (this.night) {
+            v.glow.position.set(Math.round(cx), Math.round(cy));
+            v.glow.width = v.glow.height = 20 * z;
+        }
+    }
+    // Glow-pass copy of a building: its visible walls as opaque textures (lit windows on black) plus a black roof, so
+    // in painter's order a nearer building or roof hides the windows of the one behind it
+    buildingGlow(v, b) {
+        if (!this.night) {
+            if (v.gv) v.gv.visible = false;
+            return;
+        }
+        if (!v.gv) {
+            v.gv = new Container();
+            v.gwalls = v.walls.map(() => {
+                const m = new MeshSimple({
+                    texture: Texture.EMPTY,
+                    vertices: new Float32Array(8),
+                    uvs: new Float32Array([0, 1, 1, 1, 1, 0, 0, 0])
+                });
+                v.gv.addChild(m);
+                return m;
+            });
+            v.groof = new Sprite(Texture.WHITE);
+            v.groof.tint = 0x000000;
+            v.gv.addChild(v.groof);
+            this.glowRoot.addChild(v.gv);
+        }
+        v.gv.visible = true;
+        const lit = (b.meta.winAlpha ?? 0.5) > 0 && !b.bay;
+        const variant = (b.tx * 7 + b.ty * 13) & 3;
+        const lf = litFraction(worldClock.tod());
+        const level = lf > 0.7 ? 2 : lf > 0.35 ? 1 : 0;
+        for (let i = 0; i < 4; i++) {
+            const m = v.gwalls[i];
+            const src = v.walls[i];
+            m.visible = src.visible;
+            m.autoUpdate = src.visible;
+            if (!src.visible) continue;
+            m.texture = lit ? glowTexture((variant + i) & 3, level) : glowTexture(-1, 0);
+            m.vertices.set(src.vertices);
+        }
+        v.groof.position.copyFrom(v.roof.position);
+        v.groof.width = v.roof.width;
+        v.groof.height = v.roof.height;
+    }
     canopy(v, f, hMul, vpSx, vpSy, shakeX, shakeY, t, S) {
         const z = camera.zoom;
         v.root.visible = true;
@@ -266,6 +426,19 @@ export class Scene {
         v.crown.texture = canvasTexture(f.img);
         v.crown.position.set(Math.round(cx), Math.round(cy));
         v.crown.width = v.crown.height = size;
+        if (this.night) {
+            if (!v.occ) {
+                v.occ = new Sprite(Texture.EMPTY);
+                v.occ.anchor.set(0.5);
+                v.occ.tint = 0x000000;
+                this.glowRoot.addChild(v.occ);
+            }
+            v.occ.visible = true;
+            v.occ.texture = v.crown.texture;
+            v.occ.position.copyFrom(v.crown.position);
+            v.occ.width = v.occ.height = size;
+            v.occ.alpha = f.alpha;
+        } else if (v.occ) v.occ.visible = false;
         v.trunk.visible = v.trunkInk.visible = !!f.trunkR;
         if (f.trunkR) {
             const dx = cx - s0.x;

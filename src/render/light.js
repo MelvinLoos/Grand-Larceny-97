@@ -5,6 +5,7 @@ import { worldClock } from '../sim/worldclock.js';
 import { cars, view } from '../state.js';
 import { skinOf } from '../vehicles.js';
 import { canvasTexture, drawRegion, makeCanvas } from './bake.js';
+import { getLamps } from './lamps.js';
 import { KIND, LIGHT_CAP, LightTable } from './lighttable.js';
 
 // Dynamic lighting (spec §6.5). A quarter-resolution lightmap is cleared to the ambient colour, every light is an
@@ -19,11 +20,16 @@ export const cssTint = (css) => {
 };
 
 const HEADLIGHT = 0xfff0b0;
+const LAMP = 0xffd9a0;
+const TAIL = 0xff2a1a;
+
+// One canvas: a radial falloff and a cone pointing along +x from its left edge
 const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: coarse)').matches;
 const DIV = COARSE ? 6 : 4; // lightmap pixel = DIV screen px
 
-// One canvas: a radial falloff and a cone pointing along +x from its left edge
-function lightFrames() {
+let frameCache = null;
+export function lightFrames() {
+    if (frameCache) return frameCache;
     const c = makeCanvas(200, 68);
     drawRegion(c, 0, 0, 1, (g) => {
         const r = g.createRadialGradient(34, 34, 0, 34, 34, 32);
@@ -46,7 +52,7 @@ function lightFrames() {
     });
     const source = canvasTexture(c, true).source;
     const f = (x, y, w, h) => new Texture({ source, frame: new Rectangle(x, y, w, h) });
-    return { radial: f(2, 2, 64, 64), cone: f(70, 2, 128, 64) };
+    return (frameCache = { radial: f(2, 2, 64, 64), cone: f(70, 2, 128, 64) });
 }
 
 export class Lighting {
@@ -76,9 +82,31 @@ export class Lighting {
         this.map = layer.addChild(new Sprite(this.rt));
         this.map.blendMode = 'multiply';
         this.map.visible = false;
+        // emissive things drawn after the multiply, so they stay bright: cores in world space (mirrors the camera), and
+        // screen-space lit windows and lamp heads, which are first rendered in painter's order into their own target
+        // (the Scene fills glowRoot) so nearer buildings hide them, then added over the lit scene
+        this.glowWorld = layer.addChild(new Container());
+        this.glowWorld.visible = false;
+        this.glowRoot = new Container();
+        this.glowRoot.sortableChildren = true;
+        this.glowRT = RenderTexture.create({ width: view.w, height: view.h, resolution: view.dpr });
+        this.glowMap = layer.addChild(new Sprite(this.glowRT));
+        this.glowMap.blendMode = 'add';
+        this.glowMap.visible = false;
+        this.glows = [];
+        for (let i = 0; i < LIGHT_CAP; i++) {
+            const sp = new Sprite(f.radial);
+            sp.anchor.set(0.5);
+            sp.blendMode = 'add';
+            sp.alpha = 0;
+            this.glowWorld.addChild(sp);
+            this.glows.push(sp);
+        }
+        this.glowShown = 0;
     }
     resize(w, h) {
         this.rt.resize(Math.ceil(w / DIV), Math.ceil(h / DIV));
+        this.glowRT.resize(w, h, view.dpr);
     }
     begin() {
         lights.clear();
@@ -87,6 +115,11 @@ export class Lighting {
     gather(nowSec) {
         if (!worldClock.dark) return;
         const flash = Math.floor(nowSec * 10) % 2 === 0;
+        const g = worldClock.glow01;
+        const lamps = getLamps();
+        for (let i = 0; i < lamps.count; i++)
+            if (isOnScreen(lamps.x[i], lamps.y[i], 260))
+                lights.add(KIND.RADIAL, lamps.x[i], lamps.y[i], 0, 200, LAMP, 0.8 * g);
         for (const c of cars) {
             if (!isOnScreen(c.x, c.y, 320)) continue;
             const skin = skinOf(c);
@@ -101,12 +134,27 @@ export class Lighting {
                 const len = skin.dh;
                 const ca = Math.cos(c.angle);
                 const sa = Math.sin(c.angle);
-                lights.add(KIND.CONE, c.x + ca * len * 0.48, c.y + sa * len * 0.48, c.angle, 230, HEADLIGHT, 0.95);
-                lights.add(KIND.RADIAL, c.x + ca * len * 0.55, c.y + sa * len * 0.55, 0, 52, HEADLIGHT, 0.5);
+                // two headlamps side by side
+                const fx = c.x + ca * len * 0.5;
+                const fy = c.y + sa * len * 0.5;
+                const hs = skin.dw * 0.3;
+                for (const sgn of [-1, 1]) {
+                    const lx = fx - sa * hs * sgn;
+                    const ly = fy + ca * hs * sgn;
+                    lights.add(KIND.CONE, lx, ly, c.angle, 230, HEADLIGHT, 0.8, 0, 0.36);
+                    lights.add(KIND.RADIAL, lx, ly, 0, 34, HEADLIGHT, 0.5, 3.2);
+                }
+                // tail lights, brighter on the brake
+                const bx = c.x - ca * len * 0.5;
+                const by = c.y - sa * len * 0.5;
+                const side = skin.dw * 0.32;
+                const k = c.handbrake || c.throttle < 0 ? 1 : 0.55;
+                lights.add(KIND.RADIAL, bx - sa * side, by + ca * side, 0, 30, TAIL, 0.6 * k, 2.2);
+                lights.add(KIND.RADIAL, bx + sa * side, by - ca * side, 0, 30, TAIL, 0.6 * k, 2.2);
             }
             if (skin?.lights && (c.sirenOn || c.lightsOnly)) {
                 const cols = skin.lights[0].c;
-                lights.add(KIND.RADIAL, c.x, c.y, 0, 170, cssTint(flash ? cols[0] : cols[1]), 0.85);
+                lights.add(KIND.RADIAL, c.x, c.y, 0, 170, cssTint(flash ? cols[0] : cols[1]), 0.85, 9);
             }
         }
         for (const b of bullets) {
@@ -117,8 +165,11 @@ export class Lighting {
     }
     // Draws the lightmap into its texture and shows it; hides it (and skips the pass) in daylight
     render() {
-        this.map.visible = worldClock.dark;
-        if (!worldClock.dark) return;
+        const dark = worldClock.dark;
+        this.map.visible = this.glowWorld.visible = dark;
+        const night = worldClock.glow01 > 0.02;
+        this.glowMap.visible = night;
+        if (!dark) return;
         const w = this.world;
         this.cam.position.set(w.x / DIV, w.y / DIV);
         this.cam.scale.set(w.scale.x / DIV);
@@ -134,15 +185,42 @@ export class Lighting {
             sp.rotation = lights.angle[i];
             // a radial frame is 64 px across, a cone frame 128 long: both reach `radius` world px
             const r = lights.radius[i];
-            if (cone) sp.scale.set(r / 128, (r * 0.7) / 64);
+            if (cone) sp.scale.set(r / 128, (r * lights.spread[i]) / 64);
             else sp.scale.set((r * 2) / 64);
             sp.tint = lights.tint[i];
             sp.alpha = lights.intensity[i];
         }
         for (let i = n; i < this.shown; i++) this.sprites[i].alpha = 0;
         this.shown = n;
+        // emissive cores
+        const gw = this.glowWorld;
+        gw.position.copyFrom(w.position);
+        gw.scale.copyFrom(w.scale);
+        gw.pivot.copyFrom(w.pivot);
+        let m = 0;
+        for (let i = 0; i < n; i++) {
+            const core = lights.core[i];
+            if (core <= 0) continue;
+            const sp = this.glows[m++];
+            sp.position.set(lights.x[i], lights.y[i]);
+            sp.scale.set((core * 2.6) / 64);
+            sp.tint = lights.tint[i];
+            sp.alpha = Math.min(1, lights.intensity[i] + 0.25);
+        }
+        for (let i = m; i < this.glowShown; i++) this.glows[i].alpha = 0;
+        this.glowShown = m;
         const a = worldClock.ambient;
         this.renderer.render({ container: this.root, target: this.rt, clear: true, clearColor: [a.r, a.g, a.b, 1] });
         this.map.setSize(view.w, view.h);
+        if (night) {
+            this.renderer.render({
+                container: this.glowRoot,
+                target: this.glowRT,
+                clear: true,
+                clearColor: [0, 0, 0, 1]
+            });
+            this.glowMap.alpha = worldClock.glow01;
+            this.glowMap.setSize(view.w, view.h);
+        }
     }
 }
