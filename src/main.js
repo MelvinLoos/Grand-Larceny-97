@@ -25,6 +25,7 @@ import { drainToShell } from './shell.js';
 import { applyInterp, restoreInterp, snapshotPrev } from './sim/interp.js';
 import { createStepper } from './sim/loop.js';
 import { seedRandom } from './sim/rng.js';
+import { worldClock } from './sim/worldclock.js';
 import { life } from './sim/citizens.js';
 import { update } from './update.js';
 
@@ -117,6 +118,8 @@ function gameLoop(timestamp) {
 // --- BOOTSTRAP (module scripts run after the document is parsed) ---
 let pixi = null; // the Pixi renderer (its own chunk, loaded at boot)
 async function init() {
+    const tod = parseFloat(new URLSearchParams(location.search).get('tod'));
+    if (Number.isFinite(tod)) worldClock.override = tod; // ?tod=22 pins the hour (screenshots, art checks)
     seedRandom();
     life.enabled = true; // the living city: ambient pedestrians come from the citizen table
     handleResize();

@@ -36,11 +36,13 @@ import { CHUNKS_X, CHUNK_PX, chunks } from '../world/chunks.js';
 import { colorStr } from '../world/colors.js';
 import { ANGLE_STEP, DT, RING, ring, ringStart } from '../world/decals.js';
 import { PF, particles } from '../world/pools.js';
+import { worldClock } from '../sim/worldclock.js';
 import { MiniPool, canvasTexture, drawRegion, makeCanvas } from './bake.js';
 import { CarLayer } from './cars.js';
 import { PAGE_PX, PageCache } from './decalpages.js';
 import { LAYERS, createLayers } from './layers.js';
 import { Hud } from './hud.js';
+import { Lighting } from './light.js';
 import { ParticlePool, SHAPE, particleFrames } from './particlepool.js';
 import { Scene } from './scene.js';
 
@@ -80,6 +82,7 @@ let missionRing;
 let paper;
 const overlay = { law: null };
 let hud;
+let lighting;
 const textPool = [];
 const pedSprites = [];
 // phones get a smaller cache: 40 pages cover a portrait view at the lowest zoom with room to spare
@@ -156,6 +159,7 @@ export async function initPixi(wrapper, gameCanvas) {
     missionRing = layers.groundProps.addChild(new Graphics());
     scene = new Scene(layers.screen);
     hud = new Hud(layers.uiWorld);
+    lighting = new Lighting(app.renderer, layers.light, world);
 
     paper = new TilingSprite({ texture: canvasTexture(GRIME.paper), width: view.w, height: view.h });
     paper.alpha = 0.9;
@@ -495,8 +499,11 @@ export function renderPixi() {
         app.renderer.resize(w, h, view.dpr);
         paper.width = w;
         paper.height = h;
+        lighting.resize(w, h);
     }
     const nowSec = performance.now() * 0.001;
+    worldClock.update();
+    lighting.begin();
     const shakeX = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
     const shakeY = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
     world.position.set(Math.round(w * 0.5 + shakeX), Math.round(h * 0.5 + shakeY));
@@ -556,6 +563,8 @@ export function renderPixi() {
     updateTexts(shakeX, shakeY);
     updateHud(shakeX, shakeY, nowSec);
     paper.tilePosition.set(-(camera.x * camera.zoom) % 256, -(camera.y * camera.zoom) % 256);
+    lighting.gather(nowSec);
+    lighting.render();
     const t2 = performance.now();
     calls = 0;
     app.renderer.render(app.stage);
