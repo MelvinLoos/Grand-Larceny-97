@@ -235,8 +235,15 @@ export class Scene {
             }
             const mx = (s00.x + s11.x) / 2;
             const my = (s00.y + s11.y) / 2;
-            drawRegion(v.bayCanvas, mx - 180, my - 180, 1, () => drawBayFront(b, s00, s10, s11, s01, vpSx, vpSy, h));
-            v.bay.texture.source.update();
+            // the front animates (reject blink, pulse): redraw at 20 Hz at most, and only when it moved or changed
+            const key = `${Math.round(mx * 2)}|${Math.round(my * 2)}|${Math.round(h * 1000)}|${b.bay.shutter.toFixed(3)}|${b.bay.state}|${Math.floor(performance.now() / 50)}`;
+            if (key !== v.bayKey) {
+                v.bayKey = key;
+                drawRegion(v.bayCanvas, mx - 180, my - 180, 1, () =>
+                    drawBayFront(b, s00, s10, s11, s01, vpSx, vpSy, h)
+                );
+                v.bay.texture.source.update();
+            }
             v.bay.position.set(mx, my);
             v.bay.visible = true;
         } else if (v.bay) v.bay.visible = false;
