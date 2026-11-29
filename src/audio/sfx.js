@@ -64,6 +64,20 @@ export const sfx = {
         this.noise(v, { freq: 420, dur: 0.09, gain: 0.12 });
     },
 
+    // Dashboard click for a switch (headlights): dry, tiny, no tail off into the world
+    click() {
+        const v = this.voice();
+        this.tone(v, { type: 'square', f0: 2200, f1: 1300, dur: 0.035, gain: 0.045 });
+    },
+
+    // Storm thunder: a sub sweep under a long lowpassed noise roll, far enough away to feel wide
+    thunder(x, y) {
+        const v = this.voice(x, y, 2400);
+        this.tone(v, { type: 'sine', f0: 72, f1: 26, dur: 1.05, gain: 0.18 });
+        this.noise(v, { ftype: 'lowpass', freq: 220, dur: 1.25, gain: 0.16, attack: 0.02 });
+        this.noise(v, { ftype: 'lowpass', freq: 900, dur: 0.5, at: 0.06, gain: 0.07 });
+    },
+
     rustle(x, y) {
         const v = this.voice(x, y, 650);
         this.noise(v, { ftype: 'highpass', freq: 3000, dur: 0.18, gain: 0.06, attack: 0.02 });

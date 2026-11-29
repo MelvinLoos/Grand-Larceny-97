@@ -14,6 +14,8 @@ import { getState as simRandState, setState as setSimRandState } from './sim/rng
 import { clearTimers } from './sim/timers.js';
 import { clearTiers } from './sim/tiers.js';
 import { initCitizens } from './sim/citizens.js';
+import { weather } from './sim/weather.js';
+import { worldClock } from './sim/worldclock.js';
 
 export function addDecal(type, x, y, angle = 0, size = 10, color = 'rgba(0,0,0,0.45)') {
     addDecalMark(type, x, y, angle, size, color);
@@ -77,6 +79,7 @@ export function initCar(c, typeKey, x, y, angle = 0, aiMode = 'traffic') {
     c.aiMode = aiMode; // 'traffic', 'parked', 'police', 'player', 'target', 'rescue'
     c.sirenOn = (!!spec.isPolice && aiMode === 'police') || aiMode === 'rescue';
     c.driver = aiMode !== 'parked';
+    c.headlightsOff = false; // an AI driver (or a fresh parked car) always has its headlamps on
     c.burnTimer = 0;
     c.turnCooldown = 0;
     c.roadDir = initDir;
@@ -121,6 +124,8 @@ export function populateWorld() {
     floatingTexts.clear();
     clearTimers();
     clearTiers();
+    weather.reset(); // fresh fronts, seeded from the run's RNG state without drawing from it
+    worldClock.reset(); // back to 16:30, no leftover time skip from the last run
     initCitizens();
 
     // Spawn Player on Central Park's north plaza

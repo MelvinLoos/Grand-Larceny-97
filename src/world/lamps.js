@@ -20,12 +20,16 @@ export function getLamps() {
     const xs = [];
     const ys = [];
     const byTile = new Map(); // tile index -> lamp index
+    // Dense O(1) tile lookup for the illumination sweep: -1 = no lamp, otherwise the lamp index
+    const byTileArr = new Int32Array(MAP_SIZE * MAP_SIZE).fill(-1);
     for (let ty = 1; ty < MAP_SIZE - 1; ty++)
         for (let tx = 1; tx < MAP_SIZE - 1; tx++) {
             if (mapGrid[ty][tx] !== T_PAVEMENT || (tx + ty) % 3 !== 0) continue;
             for (const [dx, dy] of DIRS)
                 if (isRoad(mapGrid[ty + dy][tx + dx])) {
-                    byTile.set(ty * MAP_SIZE + tx, xs.length);
+                    const key = ty * MAP_SIZE + tx;
+                    byTile.set(key, xs.length);
+                    byTileArr[key] = xs.length;
                     xs.push((tx + 0.5 + dx * 0.38) * TILE);
                     ys.push((ty + 0.5 + dy * 0.38) * TILE);
                     break;
@@ -36,6 +40,7 @@ export function getLamps() {
         y: Float32Array.from(ys),
         count: xs.length,
         byTile,
+        byTileArr,
         broken: new Uint8Array(xs.length)
     };
     return lamps;

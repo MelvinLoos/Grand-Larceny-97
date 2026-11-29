@@ -10,6 +10,7 @@ import { newPed } from './ecs/peds.js';
 import { removeCorpse } from './world/decals.js';
 import { PF } from './world/pools.js';
 import { simRand } from './sim/rng.js';
+import { weather } from './sim/weather.js';
 
 // A leased flow field is reclaimed once its car is gone from the world or no longer runs that job
 setFieldReaper((car, field) => cars.includes(car) && car.rescue?.flow === field);
@@ -114,11 +115,13 @@ function dispatchFireTruck() {
     audio.airHorn(c.x, c.y);
 }
 
-// Burning wrecks: flames + smoke near the camera, and they eventually burn out
+// Burning wrecks: flames + smoke near the camera, and they eventually burn out. A downpour drowns the flames:
+// above rain01 0.3 the fire burns down up to 1.6x faster (dt * (1 + 0.6 * rain01)).
 function updateWrecks(dt) {
+    const douse = 1 + (weather.rain01 > 0.3 ? 0.6 * weather.rain01 : 0);
     for (const w of cars) {
         if (w.hp > 0 || w.burnT <= 0 || w.sunk) continue;
-        w.burnT -= dt;
+        w.burnT -= dt * douse;
         if (Math.abs(w.x - camera.x) > 900 || Math.abs(w.y - camera.y) > 700) continue;
         if (simRand() < 0.6) puff(w.x, w.y, simRand() < 0.5 ? '#ff8a2a' : '#ffd400', 1, 50);
         if (simRand() < 0.3) puff(w.x, w.y - 6, '#52525b', 1, 30);

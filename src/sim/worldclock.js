@@ -1,10 +1,13 @@
 import { simClock } from './clock.js';
 import { weather } from './weather.js';
 
-// Time of day (spec §6.5, PR 13). A pure function of the sim clock, so it is deterministic, freezes with the pause and
-// needs no saved state of its own. One in-game day is DAY_SEC real seconds; the game starts at START_TOD.
-export const DAY_SEC = 1440;
-export const START_TOD = 10;
+// Time of day (spec §6.5, PR 13/14). A pure function of the sim clock plus a saved offset, so it is deterministic,
+// freezes with the pause and needs no per-tick state. One in-game day is DAY_SEC real seconds; the game starts at
+// START_TOD. Gameplay events (hospital, precinct, spray shop) jump the clock with advanceHours(), which moves the
+// offset instead of touching simClock.now, so the weather schedule and every RNG stream stay put.
+export const DAY_SEC = 480; // an 8-minute 24h cycle: one in-game hour every 20 real seconds
+export const START_TOD = 16.5; // 16:30: crisp late afternoon, sunset after ~30 s, neon night by ~90 s
+export const HOUR_SEC = DAY_SEC / 24;
 
 // Ambient light colour by hour, as 0..1 RGB the lightmap is cleared to (multiplied over the world)
 const KEYS = [
@@ -41,28 +44,50 @@ export function litFraction(tod) {
     return 0.5; // early morning
 }
 
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+// A storm's lightning flash washes the ambient toward a blue-white over LIGHTNING_DECAY_SEC (weather owns the timer)
+const FLASH = { r: 0.92, g: 0.96, b: 1 };
+
 export const worldClock = {
     override: null, // an hour (0..24) pins the time of day, for the ?tod= URL parameter and screenshots
+    offsetHours: 0, // gameplay time skips (hospital / precinct / spray shop); never mutates simClock.now
+    daySec: DAY_SEC, // the day length, ready for a future speed setting
     ambient: { r: 1, g: 1, b: 1 },
     day01: 1, // 1 = full daylight, 0 = deepest night
-    dim: 0, // 0..1 overcast from rain: darkens the ambient and keeps the lightmap on in daytime
+    dim: 0, // 0..1 overcast from rain and cloud: darkens the ambient and keeps the lightmap on in daytime
     glow01: 0, // 0 in daylight .. 1 at night: how much lamps and lit windows shine (they fade in through dusk)
     tod() {
         if (this.override !== null) return this.override;
-        return (START_TOD + (simClock.now / DAY_SEC) * 24) % 24;
+        return (((START_TOD + (simClock.now / this.daySec) * 24 + this.offsetHours) % 24) + 24) % 24;
     },
     // True while the lightmap has any effect; at full day the renderer skips it completely
     get dark() {
         return this.day01 < 0.98 || this.dim > 0.02;
     },
+    // Gameplay time skip: moves the clock of day only (weather fronts keep running in real seconds)
+    advanceHours(h) {
+        this.offsetHours = (((this.offsetHours + h) % 24) + 24) % 24;
+    },
+    reset() {
+        this.offsetHours = 0;
+        this.daySec = DAY_SEC;
+    },
     update() {
         const a = ambientAt(this.tod(), this.ambient);
-        this.day01 = Math.min(1, Math.max(0, (Math.min(a.r, a.g, a.b) - 0.2) / 0.8));
-        this.glow01 = Math.min(1, Math.max(0, (0.75 - this.day01) / 0.5));
-        // rain: a cool grey overcast on top of the time-of-day ambient
-        const r = (this.dim = weather.rain01);
+        this.day01 = clamp01((Math.min(a.r, a.g, a.b) - 0.2) / 0.8);
+        this.glow01 = clamp01((0.75 - this.day01) / 0.5);
+        // rain and a heavy overcast: a cool grey wash on top of the time-of-day ambient
+        const r = (this.dim = Math.max(weather.rain01, 0.3 * weather.overcast01));
         a.r *= 1 - 0.24 * r;
         a.g *= 1 - 0.2 * r;
         a.b *= 1 - 0.12 * r;
+        // lightning: a brief blue-white flash over everything
+        const L = weather.lightning01;
+        if (L > 0) {
+            a.r += (FLASH.r - a.r) * 0.9 * L;
+            a.g += (FLASH.g - a.g) * 0.9 * L;
+            a.b += (FLASH.b - a.b) * 0.9 * L;
+        }
     }
 };

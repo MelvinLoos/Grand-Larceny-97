@@ -7,6 +7,7 @@ import { bays, cars, exportBoard, particles, player } from './state.js';
 import { simRand } from './sim/rng.js';
 import { freeCar } from './ecs/cars.js';
 import { PF } from './world/pools.js';
+import { worldClock } from './sim/worldclock.js';
 
 // --- DRIVE-IN GARAGE BAYS ---
 // One prefab (a T_BAY tile recessed into a building, shutter on the open side) serves three shops.
@@ -78,6 +79,7 @@ function serve(b, car, chk) {
             player.wanted = 0;
         }
         audio.chime();
+        worldClock.advanceHours(1); // in the booth for an hour: the paint dries and the sky moves on
         showBigBanner(
             'RESPRAYED!',
             chk.free

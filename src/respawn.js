@@ -6,6 +6,7 @@ import { camera, cars, mission, player, view } from './state.js';
 import { showPager, updateHUD } from './feedback.js';
 import { PrevPosition } from './ecs/world.js';
 import { freeCar } from './ecs/cars.js';
+import { worldClock } from './sim/worldclock.js';
 
 // --- WASTED / BUSTED RESPAWN (PR 13a) ---
 // WASTED! / SLEEPING WITH THE FISHES go to the nearest HOSPITAL, BUSTED! to the nearest PRECINCT, chosen from the
@@ -107,6 +108,9 @@ function impoundAt(spot) {
 // big banner: the WASTED! / BUSTED! one is still fresh from triggerWastedOrBusted, so this is a pager line only.
 export function applyRespawn(busted) {
     const spot = respawnAnchor(busted);
+    // A hospital stay or a night in the cells costs real time: +4 h WASTED, +6 h BUSTED
+    const skipH = busted ? 6 : 4;
+    worldClock.advanceHours(skipH);
     player.hp = 100;
     player.armor = 25;
     player.x = spot.x;
@@ -141,10 +145,12 @@ export function applyRespawn(busted) {
     else player.lastVehicle = null;
 
     const money = fee > 0 ? ` (-$${fee.toLocaleString('en-US')})` : '';
+    const later = ` - ${skipH} HOURS LATER`;
     let msg;
-    if (!busted) msg = fee > 0 ? `PATCHED UP AT ${spot.name}${money}` : `PATCHED UP AT ${spot.name} - ON THE HOUSE`;
-    else if (bailUsed) msg = `RELEASED FROM ${spot.name}${money} - BAIL CARD USED`;
-    else msg = `RELEASED FROM ${spot.name}${money} - WEAPONS CONFISCATED`;
+    if (!busted)
+        msg = (fee > 0 ? `PATCHED UP AT ${spot.name}${money}` : `PATCHED UP AT ${spot.name} - ON THE HOUSE`) + later;
+    else if (bailUsed) msg = `RELEASED FROM ${spot.name}${money} - BAIL CARD USED${later}`;
+    else msg = `RELEASED FROM ${spot.name}${money} - WEAPONS CONFISCATED${later}`;
 
     if (busted) audio.buzzer(spot.x, spot.y);
     else audio.defib(spot.x, spot.y);

@@ -1,6 +1,8 @@
 import { audio } from './audio.js';
 import { STATIONS, WEAPONS, flatCount } from './config.js';
 import { DISTRICTS } from './districts.js';
+import { weather } from './sim/weather.js';
+import { worldClock } from './sim/worldclock.js';
 import { game, mission, player } from './state.js';
 
 export function showPager(msg) {
@@ -71,6 +73,49 @@ function retrigger(el, cls) {
     el.classList.remove(cls);
     void el.offsetWidth;
     el.classList.add(cls);
+}
+
+// --- CLOCK & WEATHER READOUT (PR 14) ---
+// A tiny retro LCD in the status strip: 24h time, the incoming front, and a LIGHTS OFF badge while driving dark.
+// Called once per frame from the shell; the DOM is only touched when the minute, the sky or the badge changes.
+const WX_LABEL = ['CLEAR', 'OVERCAST', 'RAIN', 'STORM', 'CLEARING'];
+const WX_GLYPH = ['*', '~', '/', '!', '~'];
+let clockEls = null;
+let lastClock = '';
+let lastWx = '';
+let lastLights = null;
+export function updateClock() {
+    clockEls ||= {
+        root: document.getElementById('hud-clock'),
+        time: document.getElementById('hud-clock-time'),
+        wx: document.getElementById('hud-clock-wx'),
+        glyph: document.getElementById('hud-clock-glyph'),
+        lights: document.getElementById('hud-lights')
+    };
+    const { root, time, wx, glyph, lights } = clockEls;
+    if (!root || !time) return;
+    const h = worldClock.tod();
+    const hh = Math.floor(h);
+    const mm = Math.floor((h - hh) * 60);
+    const label = `${hh < 10 ? '0' : ''}${hh}:${mm < 10 ? '0' : ''}${mm}`;
+    const k = weather.kind >= 0 && weather.kind <= 4 ? weather.kind : 0;
+    const dark = !!(player.inCar && player.inCar.headlightsOff && worldClock.glow01 > 0.1);
+    if (label !== lastClock) {
+        lastClock = label;
+        time.textContent = label;
+    }
+    if (k !== lastWx) {
+        lastWx = k;
+        if (wx) wx.textContent = WX_LABEL[k];
+        if (glyph) glyph.textContent = WX_GLYPH[k];
+        root.title = `${label} - ${WX_LABEL[k]}`;
+        root.dataset.wx = WX_LABEL[k].toLowerCase();
+    }
+    if (dark !== lastLights) {
+        lastLights = dark;
+        if (lights) lights.hidden = !dark;
+        root.classList.toggle('lights-off', dark);
+    }
 }
 
 // Shell side of feedback.trackHpLoss: flash the screen edge, bump the health meter and play the hurt sound

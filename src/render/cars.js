@@ -131,7 +131,7 @@ class CarView {
         this.body.height = l;
 
         // headlights
-        const beams = c.driver && c.hp > 0 && !c.spec.isTank && !(sink > 0);
+        const beams = c.driver && !c.headlightsOff && c.hp > 0 && !c.spec.isTank && !(sink > 0);
         this.beam.visible = beams && worldClock.day01 > 0.02;
         this.beam.alpha = worldClock.day01; // at night the lightmap cone takes over
         if (beams) {

@@ -46,6 +46,8 @@ export const heat = {
     cooling: false, // out-of-sight cooldown active (HUD slow pulse)
     losTimer: 0,
     seen: false,
+    illum: 1, // last measured illumination at the player (0..1, night stealth)
+    vis: 1, // last visibility multiplier applied to police sight / witness range
     roadblockCd: 0
 };
 

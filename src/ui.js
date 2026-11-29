@@ -2,7 +2,8 @@ import { audio } from './audio.js';
 import { toggleEnterExitVehicle } from './combat.js';
 import { CIVIL_STATIONS, FOOT_ZOOM, MIN_SPAN_FOOT, WEAPONS } from './config.js';
 import { populateWorld } from './entities.js';
-import { hideRadio, showBigBanner, showPager, showRadio, updateHUD } from './hud.js';
+import { hideRadio, showBigBanner, showPager, showRadio, updateClock, updateHUD } from './hud.js';
+import { spawnFloatingText } from './feedback.js';
 import { HAZARD } from './palette.js';
 import { canvas } from './canvas.js';
 import { simClock } from './sim/clock.js';
@@ -71,6 +72,22 @@ export function cycleRadio() {
     car.radioStation = list[(list.indexOf(car.radioStation) + 1) % list.length];
     audio.tuneTo(car.radioStation);
     showRadio(car.radioStation);
+}
+
+// L / hold HORN: kill the headlamps at night. Crisp click + floating text; the light table and heat both read the flag.
+export function toggleHeadlights() {
+    const car = player.inCar;
+    if (!car) return false;
+    car.headlightsOff = !car.headlightsOff;
+    audio.click();
+    spawnFloatingText(
+        car.headlightsOff ? 'LIGHTS OFF' : 'LIGHTS ON',
+        car.x,
+        car.y - 34,
+        car.headlightsOff ? '#8fa3b8' : '#ffe9a0'
+    );
+    updateClock();
+    return true;
 }
 
 export function clearInputs() {
@@ -229,7 +246,7 @@ export function setupEvents() {
                     player.inCar.sirenOn = !player.inCar.sirenOn;
                 }
                 audio.horn(player.inCar);
-            }
+            } else if (e.code === 'KeyL' && player.inCar) toggleHeadlights();
         }
     });
 

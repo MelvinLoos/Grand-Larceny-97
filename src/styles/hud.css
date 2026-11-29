@@ -224,6 +224,51 @@
     font-size: 17px;
     padding: 0 4px;
 }
+/* Retro LCD clock + incoming weather + LIGHTS OFF badge, tucked into the cash plaque */
+#hud-clock {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: 2px;
+    padding: 0 5px 0 6px;
+    border-radius: 5px;
+    background: #12140f;
+    color: #b9f4c8;
+    border: 2px solid var(--ink);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+#hud-clock-time {
+    color: #e8ffe9;
+}
+#hud-clock-wx {
+    color: #6fd6a0;
+}
+#hud-clock-glyph {
+    display: none;
+    color: #6fd6a0;
+}
+#hud-lights {
+    color: var(--ink);
+    background: var(--hazard);
+    border-radius: 3px;
+    padding: 0 4px;
+    font-size: 10px;
+    letter-spacing: 0.04em;
+}
+#hud-lights[hidden] {
+    display: none;
+}
+#hud-clock.lights-off {
+    box-shadow:
+        inset 0 2px 4px rgba(0, 0, 0, 0.5),
+        inset 0 0 0 2px var(--hazard);
+}
 #hud-mission-timer {
     background: var(--paper);
     color: var(--ink);

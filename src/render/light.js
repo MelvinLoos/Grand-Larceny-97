@@ -3,7 +3,7 @@ import { isOnScreen } from '../city.js';
 import { bullets } from '../ecs/world.js';
 import { BLAST_CAP, blasts } from '../sim/blasts.js';
 import { worldClock } from '../sim/worldclock.js';
-import { cars, view } from '../state.js';
+import { cars, player, view } from '../state.js';
 import { skinOf } from '../vehicles.js';
 import { canvasTexture, drawRegion, makeCanvas } from './bake.js';
 import { getLamps } from '../world/lamps.js';
@@ -149,21 +149,25 @@ export class Lighting {
                 const len = skin.dh;
                 const ca = Math.cos(c.angle);
                 const sa = Math.sin(c.angle);
-                // two headlamps side by side
-                const fx = c.x + ca * len * 0.5;
-                const fy = c.y + sa * len * 0.5;
-                const hs = skin.dw * 0.3;
-                for (const sgn of [-1, 1]) {
-                    const lx = fx - sa * hs * sgn;
-                    const ly = fy + ca * hs * sgn;
-                    lights.add(KIND.CONE, lx, ly, c.angle, 230, HEADLIGHT, 0.8, 0, 0.36);
-                    lights.add(KIND.RADIAL, lx, ly, 0, 34, HEADLIGHT, 0.5, 3.2);
+                // the player can kill the headlamps (L / hold HORN): no cones, no front glow
+                const cut = c === player.inCar && c.headlightsOff;
+                if (!cut) {
+                    // two headlamps side by side
+                    const fx = c.x + ca * len * 0.5;
+                    const fy = c.y + sa * len * 0.5;
+                    const hs = skin.dw * 0.3;
+                    for (const sgn of [-1, 1]) {
+                        const lx = fx - sa * hs * sgn;
+                        const ly = fy + ca * hs * sgn;
+                        lights.add(KIND.CONE, lx, ly, c.angle, 230, HEADLIGHT, 0.8, 0, 0.36);
+                        lights.add(KIND.RADIAL, lx, ly, 0, 34, HEADLIGHT, 0.5, 3.2);
+                    }
                 }
-                // tail lights, brighter on the brake
+                // tail lights, brighter on the brake (dim to a red smoulder when the lights are cut)
                 const bx = c.x - ca * len * 0.5;
                 const by = c.y - sa * len * 0.5;
                 const side = skin.dw * 0.32;
-                const k = c.handbrake || c.throttle < 0 ? 1 : 0.55;
+                const k = c.handbrake || c.throttle < 0 ? 1 : cut ? 0.18 : 0.55;
                 lights.add(KIND.RADIAL, bx - sa * side, by + ca * side, 0, 30, TAIL, 0.6 * k, 2.2);
                 lights.add(KIND.RADIAL, bx + sa * side, by - ca * side, 0, 30, TAIL, 0.6 * k, 2.2);
             }
