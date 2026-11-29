@@ -604,14 +604,13 @@ export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
         ctx.strokeRect(x0 + rw * 0.25, y0 + rh * 0.25, rw * 0.5, rh * 0.5);
     }
 
-    // Compound emblems (hospitals / precincts / firehouses): one bold mark per roof plate, plus the apron-edge kerb band
-    if (b.meta.emblem === 'cross') drawCrossEmblem(x0, y0, rw, rh);
-    else if (b.meta.emblem === 'helipad') drawHelipad(x0, y0, rw, rh);
     if (b.meta.canopy) drawCanopyBand(b.meta.canopy, x0, y0, rw, rh);
     if (b.meta.roofDetail) drawRoofDetail(b.meta.roofDetail, x0, y0, rw, rh);
     if (b.meta.curb) drawRoofCurb(b.meta.curb, x0, y0, rw, rh);
-    // Firehouse shield last, on top of the rollup doors, so the station logo is never obscured by a bay header
-    if (b.meta.emblem === 'firehouse') drawFireShield(x0, y0, rw, rh);
+    // Emblems LAST, on top of the rooftop plant / vents / bay headers, so the station mark is never obscured
+    if (b.meta.emblem === 'cross') drawCrossEmblem(x0, y0, rw, rh);
+    else if (b.meta.emblem === 'helipad') drawHelipad(x0, y0, rw, rh);
+    else if (b.meta.emblem === 'firehouse') drawFireShield(x0, y0, rw, rh);
 }
 
 // Warm ambulance-bay canopy: a solid band along the apron-facing (south + east) roof edges, chevroned in white so it
@@ -642,10 +641,11 @@ function drawRoofDetail(kind, x0, y0, rw, rh) {
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = INK;
     if (kind === 'penthouse') {
+        // parked in the top-left corner so the central roof stays clear for the hospital red cross
         const w = rw * 0.34;
-        const h = rh * 0.2;
-        const px = x0 + rw * 0.33;
-        const py = y0 + rh * 0.24;
+        const h = rh * 0.18;
+        const px = x0 + rw * 0.12;
+        const py = y0 + rh * 0.1;
         ctx.fillStyle = 'rgba(20, 19, 15, 0.18)';
         ctx.fillRect(px + 3, py + 3, w, h); // drop shadow: the hut stands up
         ctx.fillStyle = shade('#eef2f5', 0.86);
@@ -730,9 +730,9 @@ function drawHelipad(x0, y0, rw, rh) {
 // Hospital: a bold Red Cross on the clinical-white plate, ink-stroked so it reads at every zoom
 function drawCrossEmblem(x0, y0, rw, rh) {
     const arm = Math.min(rw, rh) * 0.2;
-    const long = Math.min(rw, rh) * 0.68;
+    const long = Math.min(rw, rh) * 0.62;
     const cx = x0 + rw * 0.5;
-    const cy = y0 + rh * 0.5;
+    const cy = y0 + rh * 0.68; // seated on the lower/street-facing half of the tall slab, clear of the penthouse
     ctx.fillStyle = ROUTE;
     ctx.strokeStyle = INK;
     ctx.lineWidth = Math.max(2, arm * 0.16);
