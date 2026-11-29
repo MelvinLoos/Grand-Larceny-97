@@ -1,4 +1,4 @@
-import { Application, Color, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
+import { Application, BitmapText, Color, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import { MAP_SIZE, TILE } from '../config.js';
 import { LANDMARKS, isOnScreen } from '../city.js';
 import { bullets } from '../ecs/world.js';
@@ -95,8 +95,20 @@ const tintOf = (css) => {
     return t;
 };
 
-export const pixiStats = { build: 0, scene: 0, draw: 0 };
+export const pixiStats = { build: 0, scene: 0, draw: 0, calls: 0 };
 if (typeof window !== 'undefined') window.__pixiStats = pixiStats;
+
+// Dev only: draw calls issued by the last frame (window.__pixiStats.calls), to measure batching changes
+let calls = 0;
+function countDrawCalls(gl) {
+    for (const fn of ['drawElements', 'drawElementsInstanced', 'drawArrays']) {
+        const orig = gl[fn].bind(gl);
+        gl[fn] = (...a) => {
+            calls++;
+            return orig(...a);
+        };
+    }
+}
 
 export async function initPixi(wrapper, gameCanvas) {
     app = new Application();
@@ -112,6 +124,9 @@ export async function initPixi(wrapper, gameCanvas) {
         autoStart: false, // we render once per game frame ourselves; the ticker would draw the stage a second time
         sharedTicker: false
     });
+    // dynamic bitmap fonts rasterise glyphs once: the web font has to be ready or they would keep the fallback face
+    await document.fonts?.load('700 24px "Barlow Condensed"').catch(() => {});
+    if (import.meta.env.DEV) countDrawCalls(app.renderer.gl);
     app.canvas.style.pointerEvents = 'none';
     app.canvas.style.position = 'absolute';
     app.canvas.style.inset = '0';
@@ -438,7 +453,7 @@ function updateHud(shakeX, shakeY, nowSec) {
 function updateTexts(shakeX, shakeY) {
     const n = floatingTexts.count;
     while (textPool.length < n) {
-        const t = new Text({
+        const t = new BitmapText({
             text: '',
             style: {
                 fontFamily: 'Barlow Condensed',
@@ -542,7 +557,9 @@ export function renderPixi() {
     updateHud(shakeX, shakeY, nowSec);
     paper.tilePosition.set(-(camera.x * camera.zoom) % 256, -(camera.y * camera.zoom) % 256);
     const t2 = performance.now();
+    calls = 0;
     app.renderer.render(app.stage);
+    pixiStats.calls = calls;
     const t3 = performance.now();
     pixiStats.build += (t1 - t0 - pixiStats.build) * 0.1;
     pixiStats.scene += (t2 - t1 - pixiStats.scene) * 0.1;
