@@ -271,6 +271,7 @@ export const loops = {
         this.updateSirens();
         this.updateHums();
         this.updateHose();
+        this.updateRain();
     },
 
     // Called every frame a fire cannon fires; the loop dies on its own a few frames later
