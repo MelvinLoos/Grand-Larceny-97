@@ -18,6 +18,7 @@ import {
 } from './config.js';
 import { D_MIDTOWN, DISTRICTS, buildingMeta, containerMeta, districtAtTile, pickWeighted } from './districts.js';
 import { carveRiver, lowBarrierAt, sealBarriers, surfaceAt } from './river.js';
+import { bridgeTileCost } from './sim/barge.js';
 import { bays, bldgMeta, camera, cars, mapGrid, payphones, player, view } from './state.js';
 import { MinHeap, policeFlowDist } from './world/flow.js';
 import { resetLamps } from './world/lamps.js';
@@ -964,8 +965,9 @@ export function buildFlowField(dist, wx, wy) {
             const nty = cy + dv.dy;
             if (ntx < 1 || nty < 1 || ntx >= MAP_SIZE - 1 || nty >= MAP_SIZE - 1) continue;
             // Roads cost 1, alleys/bays 2.5-3, pavement/grass 4.5 so cruisers stick to avenues until the final approach
-            const stepCost = TILE_PROPS[mapGrid[nty][ntx]].flowCost;
+            let stepCost = TILE_PROPS[mapGrid[nty][ntx]].flowCost;
             if (stepCost === Infinity || (mapGrid[nty][ntx] === T_BAY && isBayShut(ntx, nty))) continue;
+            stepCost += bridgeTileCost(ntx, nty); // an opening bascule: distant units prefer the other two bridges
             const nextCost = cost + stepCost;
             if (nextCost < dist[nty][ntx]) {
                 dist[nty][ntx] = nextCost;

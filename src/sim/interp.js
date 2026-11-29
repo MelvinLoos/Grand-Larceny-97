@@ -1,5 +1,6 @@
 import { stampBulletsPrev } from '../ecs/world.js';
 import { bullets, camera, cars, peds, player } from '../state.js';
+import { barge } from './barge.js';
 
 // Render interpolation for the fixed-step sim. Before each sim step the previous pose is stamped onto every moving
 // thing (px0 / py0 / pa0); just before drawing, positions are swapped for the lerp between that pose and the current
@@ -22,10 +23,12 @@ export function snapshotPrev() {
     stampBulletsPrev(); // bullets are ECS entities: their previous pose lives in PrevPosition
     stamp(player, true);
     stamp(camera, false);
+    stamp(barge, false); // the deck lerps with the cars riding it, so riders never slide under the hull
 }
 
 const PLAYER = [player];
 const CAMERA = [camera];
+const BARGE = [barge];
 let saved = new Float64Array(768);
 let used = 0;
 
@@ -62,6 +65,7 @@ export function applyInterp(alpha, useCamera = true) {
     swapIn(peds, alpha, true);
     swapIn(bullets, alpha, false);
     swapIn(PLAYER, alpha, true);
+    swapIn(BARGE, alpha, false);
     if (useCamera) swapIn(CAMERA, alpha, false);
     else {
         saved[used++] = camera.x;
@@ -76,5 +80,6 @@ export function restoreInterp() {
     swapOut(peds, true);
     swapOut(bullets, false);
     swapOut(PLAYER, true);
+    swapOut(BARGE, false);
     swapOut(CAMERA, false);
 }

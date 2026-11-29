@@ -1,5 +1,14 @@
-import { DECK_Z, MAP_SIZE, RAMP_Z, TILE, T_RAMP, T_ROAD_H, T_WATER } from './config.js';
+import { APPROACH_LEN, BASCULE_LIP_Z, DECK_Z, MAP_SIZE, RAMP_Z, TILE, T_RAMP, T_ROAD_H, T_WATER } from './config.js';
 import { bldgMeta, mapGrid, player } from './state.js';
+import {
+    bargeSurfaceAt,
+    bridgeLiftAt,
+    carveBridgeGates,
+    carveQuays,
+    initBarge,
+    isQuayMouth,
+    resetBarge
+} from './sim/barge.js';
 import { addBarrier, allBarriers, barriersAt, finalizeBarriers, resetBarriers } from './world/barriers.js';
 import { setMeta } from './world/grid.js';
 
@@ -20,6 +29,13 @@ const BANK_W = 16; // seawall parapet thickness (inside the water tile)
 const WALL_TOP = 14;
 const RAIL_TOP = 38;
 const LIP = TILE / 2; // ramp stub length inside its tile
+// Bascule hinge lines: the outer APPROACH_LEN px of each outer bridge tile is a fixed approach deck, so the leaves
+// hinge at x = 3960 (West) and x = 4248 (East). Each leaf is a full TILE long, so they meet at the centreline 4104
+// when CLOSED and foreshorten to TILE*(1-0.62u) when open.
+const HINGE_W = RIVER.x0 * TILE + APPROACH_LEN; // 3960
+const HINGE_E = (RIVER.x1 + 1) * TILE - APPROACH_LEN; // 4248
+const CENTER = (RIVER.x0 + 1.5) * TILE; // 4104
+const LEAF_FOLD = 0.62; // horizontal foreshortening of a leaf at full lift
 
 // Low barriers (seawalls, bollards, ladders, bridge rails, sawhorses) live in world/barriers.js
 let breakables = [];
@@ -31,6 +47,7 @@ export const isBridgeTile = (tx, ty) => bldgMeta[ty]?.[tx]?.kind === 'bridge';
 export function carveRiver() {
     resetBarriers();
     const T = TILE;
+    initBarge(RIVER); // bridge rows + span for the quays, the bascule gates and the live surfaceAt tables
 
     // 1. Terrain
     for (let y = 1; y < MAP_SIZE - 1; y++) {
@@ -75,6 +92,7 @@ export function carveRiver() {
                 const nt = mapGrid[ny][nx];
                 if (nt === T_WATER || nt === T_RAMP || isBridgeTile(nx, ny)) continue;
                 if (d === 3 && ty === MAP_SIZE - 1 && RIVER.slips.includes(tx)) continue; // open slipway
+                if (isQuayMouth(tx, ty, d)) continue; // Ro-Ro berth mouth: a crossing arm guards it instead
                 const horiz = d === 0 || d === 2; // east / west edge of a river tile
                 let r;
                 if (d === 0) r = [x + T - BANK_W, y, x + T, y + T];
@@ -114,6 +132,12 @@ export function carveRiver() {
         const ox = west ? tx * T : (tx + 1) * T - 10;
         addBarrier(tx, br, ox, br * T + 10, ox + 10, (br + 1) * T - 10, 'sawhorse', WALL_TOP, { breakable: true });
     }
+
+    // 4. The four Ro-Ro berth arms and the six bascule crossing arms. All are dynamic barriers: `open` toggles them
+    // without ever touching the tile data, so the road / walk graphs and the seeded city hash keep their exact shape.
+    carveQuays();
+    carveBridgeGates();
+    resetBarge();
 }
 
 // Called once the compounds have added their fences / gates / bollards: builds the per-tile CSR and the heal list.
@@ -124,23 +148,69 @@ export function sealBarriers() {
 }
 
 // Reused result: copy fields out immediately
-const S = { z: 0, water: false, deck: false, ramp: false, gap: false };
+const S = {
+    z: 0,
+    water: false,
+    deck: false,
+    ramp: false,
+    gap: false,
+    barge: false,
+    bascule: false,
+    gang: false,
+    container: false
+};
+const smoothK = (k) => k * k * (3 - 2 * k);
+// Priority (PR 17): bounds -> the fixed bank approach deck -> closed intact deck -> a lifted bascule leaf (exactly the
+// visible foreshortened leaf) -> the barge under an open span -> barge deck / container roof / permanent pier over
+// water -> the broken drawbridge ramp -> plain water. The barge never wins over a CLOSED bridge or a leaf.
 export function surfaceAt(wx, wy) {
     S.z = 0;
-    S.water = false;
-    S.deck = false;
-    S.ramp = false;
-    S.gap = false;
+    S.water = S.deck = S.ramp = S.gap = S.barge = S.bascule = S.gang = S.container = false;
     const tx = Math.floor(wx / TILE);
     const ty = Math.floor(wy / TILE);
     if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) {
         S.water = true;
         return S;
     }
+    const meta = bldgMeta[ty][tx];
+    if (meta?.kind === 'bridge') {
+        const u = bridgeLiftAt(ty);
+        // 1. the fixed approach deck: the outer APPROACH_LEN px of each outer tile ramps from the avenue to DECK_Z
+        if (wx < HINGE_W || wx > HINGE_E) {
+            const dBank = Math.min(wx - RIVER.x0 * TILE, (RIVER.x1 + 1) * TILE - wx);
+            S.deck = true;
+            S.z = DECK_Z * smoothK(Math.max(0, Math.min(1, dBank / APPROACH_LEN)));
+            return S;
+        }
+        // 2. closed (or warning): the two 144 px leaves lie flat and meet at the centreline
+        if (u <= 0) {
+            S.deck = true;
+            S.z = DECK_Z;
+            return S;
+        }
+        // 3. lifting: each leaf tilts up from its hinge and foreshortens to TILE*(1-0.62u); beyond its lip is water
+        const span = TILE * (1 - LEAF_FOLD * u);
+        const hinge = wx < CENTER ? HINGE_W : HINGE_E;
+        const dLeaf = Math.abs(wx - hinge);
+        if (dLeaf <= span) {
+            const t = Math.max(0, Math.min(1, dLeaf / span)); // 0 at the hinge, 1 at the lip
+            S.ramp = true;
+            S.bascule = true;
+            S.z = DECK_Z + (BASCULE_LIP_Z - DECK_Z) * u * t;
+            return S;
+        }
+        // 4. the open channel: the barge wins when its hull is right underneath, else it is open water
+        if (bargeSurfaceAt(wx, wy, S)) return S;
+        S.water = true;
+        S.bascule = true; // NOT `gap`: police must not think this is the jumpable broken drawbridge
+        return S;
+    }
+    // the moving deck / container roof / pier over open water
+    if (bargeSurfaceAt(wx, wy, S)) return S;
     const t = mapGrid[ty][tx];
     if (t === T_WATER) {
         S.water = true;
-        S.gap = bldgMeta[ty][tx]?.kind === 'gap';
+        S.gap = meta?.kind === 'gap';
     } else if (t === T_RAMP) {
         const lx = wx - tx * TILE;
         const west = tx === RIVER.x0;
@@ -151,11 +221,6 @@ export function surfaceAt(wx, wy) {
             S.water = true;
             S.gap = true;
         }
-    } else if (bldgMeta[ty][tx]?.kind === 'bridge') {
-        const d = Math.min(wx - RIVER.x0 * TILE, (RIVER.x1 + 1) * TILE - wx);
-        const k = Math.max(0, Math.min(1, d / LIP));
-        S.deck = true;
-        S.z = DECK_Z * k * k * (3 - 2 * k);
     }
     return S;
 }
@@ -176,7 +241,7 @@ export function lowBarrierAt(px, py, z, walk = false) {
         // A smashed barrier is gone. `walk` = on foot: a climbable segment is an opening (seawall ladder, the impound
         // pedestrian wicket), while a chain-link fence, a gate arm, a bollard or a sawhorse stops walkers exactly like
         // cars do - so nobody phases through the yard fence, only through the wicket or a broken gate.
-        if (b.broken || z >= b.top || (walk && b.climb)) continue;
+        if (b.broken || b.open || z >= b.top || (walk && b.climb)) continue;
         if (px >= b.x0 && px < b.x1 && py >= b.y0 && py < b.y1) return b;
     }
     return null;

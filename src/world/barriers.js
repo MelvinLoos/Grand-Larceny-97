@@ -7,6 +7,7 @@ export const BKIND = ['wall', 'ladder', 'bollard', 'rail', 'sawhorse', 'fence', 
 export const F_BREAKABLE = 1;
 export const F_CLIMB = 2;
 export const F_BROKEN = 4;
+export const F_OPEN = 8; // a dynamic gate retracted out of the way (NOT smashed: heals nowhere, never re-baked by updateRiver)
 const NO_DIR = 255;
 const MAX = 4096;
 
@@ -76,6 +77,22 @@ class Barrier {
     }
     get broken() {
         return (T.flags[this.id] & F_BROKEN) !== 0;
+    }
+    // A gate that is merely retracted (bascule crossing arm, Ro-Ro berth arm). Passable exactly like a smashed
+    // barrier, but it is not `broken`: updateRiver never heals it and audio.crash/score never treat it as a smash.
+    get open() {
+        return (T.flags[this.id] & F_OPEN) !== 0;
+    }
+    set open(v) {
+        const id = this.id;
+        if (v) {
+            if (T.flags[id] & F_OPEN) return;
+            T.flags[id] |= F_OPEN;
+        } else {
+            if (!(T.flags[id] & F_OPEN)) return;
+            T.flags[id] &= ~F_OPEN;
+        }
+        markDirty(T.tile[id]);
     }
     // Linked halves (a two-tile gate) always share their state, so smashing either end opens the whole mouth and the
     // distance heal cannot resurrect half a gate. Both tiles go to the dirty list for the ground-page re-bake.

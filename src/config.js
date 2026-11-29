@@ -52,6 +52,23 @@ export const PICKUP_RESPAWN = 60; // seconds before a collected pickup returns
 export const METERS_PER_PX = 1 / 12; // HUD distance readout: a 56px car is roughly 4.7m
 export const CAR_H = 16; // cars further apart than this vertically don't touch
 
+// --- RIVER CARGO BARGE & BASCULE DRAWBRIDGES (PR 16, resized PR 17) ---
+export const BARGE_Z = 10; // flat cargo deck height above the water plane (clearance under DECK_Z = 18)
+export const BARGE_W = 132; // deck footprint width (world px): two cars side by side (was 84; ~1.6x)
+export const BARGE_L = 380; // deck footprint length (was 240; ~1.6x): a hauler rolls on and turns with room to spare
+export const CONTAINER_Z = 26; // solid shipping-container roof height above the water plane (rideable)
+export const CONTAINER_W = 44; // container plan footprint width (world px)
+export const CONTAINER_L = 84; // container plan footprint length
+export const CONTAINER_DY = 124; // fore/aft centre offset from the barge centre (keeps the central Ro-Ro bay open)
+export const BASCULE_LIP_Z = RAMP_Z + 6; // raised bascule leaf tip: a live stunt ramp
+export const BASCULE_MIN = 105; // px/s at the leaf lip: below this a car just rolls off (no launch)
+export const BASCULE_K = 1.0; // bascule launch: vz = BASCULE_K * forward speed at the lip (proportional, no cliff)
+export const APPROACH_LEN = 72; // fixed bridge approach ramp length at each bank (bridges now hinge at x = 3960 / 4248)
+export const BASCULE_WARN_SEC = 6; // gates drop, beacons flash, bell rings
+export const BASCULE_LIFT_SEC = 4; // leaves rise 0.15 -> 0.85
+export const BASCULE_OPEN_SEC = 10; // the barge sails through
+export const BASCULE_LOWER_SEC = 4; // leaves settle back onto the piers
+
 // Per-tile behaviour table. flowCost feeds the police flow-field (Infinity = impassable).
 const SOLID = {
     solid: true,

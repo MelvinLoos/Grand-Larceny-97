@@ -49,6 +49,7 @@ import { Shockwave } from './shock.js';
 import { cctvView, inCctv, seen } from './views.js';
 import { Weather } from './weather.js';
 import { ParticlePool, SHAPE, particleFrames } from './particlepool.js';
+import { RiverFx } from './riverfx.js';
 import { Scene } from './scene.js';
 
 // Pixi v8 backend, selected with ?renderer=pixi. It draws the same simulation state as the Canvas renderer and reuses
@@ -90,6 +91,7 @@ const overlay = { law: null };
 let hud;
 let lighting;
 let rainfx;
+let riverfx;
 let shock;
 let cctv;
 // world rects the cameras can see this frame, [main] or [main, cctv]
@@ -168,6 +170,8 @@ export async function initPixi(wrapper, gameCanvas) {
     squarePool = new ParticlePool(layers.particles, fr.square, mapPx);
     ringPool = new ParticlePool(layers.particles, fr.ring, mapPx);
 
+    // the river barge and the bascule leaves are created BEFORE the walkers, so riders draw on top of the deck
+    riverfx = new RiverFx(layers);
     walkers = layers.street.addChild(new Container());
     const shadows = layers.street.addChild(new Container());
     const carBodies = layers.street.addChild(new Container());
@@ -573,6 +577,7 @@ export function renderPixi() {
     updateItems(nowSec, halfW, halfH);
     updateWalkers(halfW, halfH);
     carLayer.update(nowSec);
+    riverfx.update(nowSec);
 
     bulletPool.begin();
     for (const b of bullets) {

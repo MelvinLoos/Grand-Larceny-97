@@ -118,21 +118,25 @@ describe('impound yard, fences and the pedestrian wicket', () => {
     it('smashes and heals both gate halves together, marking both tiles for a re-bake', async () => {
         const sim = await open();
         const { allBarriers, barrierDirty } = await import('../src/world/barriers.js');
-        const gates = allBarriers.filter((b) => b.kind === 'gate');
-        expect(gates.length).toBe(4); // two precincts, two halves each
-        for (let i = 0; i < gates.length; i += 2) {
-            const [a, b] = [gates[i], gates[i + 1]];
-            expect(a.tx === b.tx && a.ty === b.ty).toBe(false); // one half per tile
-            const version = barrierDirty.version;
-            a.broken = true;
-            expect(a.broken).toBe(true);
-            expect(b.broken).toBe(true);
-            expect(barrierDirty.version).toBe(version + 2);
-            expect(sim.river.lowBarrierAt((a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2, 0, false)).toBeNull();
-            b.broken = false;
-            expect(a.broken).toBe(false);
-            expect(b.broken).toBe(false);
-        }
+        // one precinct's drive-out mouth: two halves filed under two tiles (PR 16 adds berth + bascule arms too)
+        const precinct = sim.city.LANDMARKS.precincts[0];
+        const x0 = precinct.rect.x0 * T;
+        const y0 = precinct.rect.y0 * T;
+        const gates = allBarriers.filter(
+            (b) => b.kind === 'gate' && b.x0 >= x0 && b.x1 <= x0 + 3 * T && b.y0 >= y0 && b.y1 <= y0 + 3 * T
+        );
+        expect(gates.length).toBe(2); // one mouth, two halves
+        const [a, b] = gates;
+        expect(a.tx === b.tx && a.ty === b.ty).toBe(false); // one half per tile
+        const version = barrierDirty.version;
+        a.broken = true;
+        expect(a.broken).toBe(true);
+        expect(b.broken).toBe(true);
+        expect(barrierDirty.version).toBe(version + 2);
+        expect(sim.river.lowBarrierAt((a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2, 0, false)).toBeNull();
+        b.broken = false;
+        expect(a.broken).toBe(false);
+        expect(b.broken).toBe(false);
     });
 
     it('fences walkers out of the yard, but the wicket lets them in on foot', async () => {

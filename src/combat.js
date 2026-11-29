@@ -3,6 +3,7 @@ import { blasts } from './sim/blasts.js';
 import { blastLamps } from './world/lamps.js';
 import { hasLineOfSight, isSolidAt, normalizeAngle, walkBlockedAt } from './city.js';
 import { surfaceAt } from './river.js';
+import { bargeContainerSolid } from './sim/barge.js';
 import { resetSwim } from './stunts.js';
 import { TILE, WEAPONS, isLaw } from './config.js';
 import { addDecal } from './entities.js';
@@ -154,17 +155,19 @@ export function toggleEnterExitVehicle() {
 // step is blocked and a walker can only turn on the spot (see the pedestrian fallback in update.js).
 function ejectSeatPoint(car, sideAng) {
     const reach = car.spec.w / 2 + 17;
+    // A car parked on a container roof ejects onto the open deck beside it: never drop the driver inside the box.
+    const ok = (x, y) => !isSolidAt(x, y, 8) && !surfaceAt(x, y).water && !bargeContainerSolid(x, y, 12);
     for (const ang of [sideAng, sideAng + Math.PI, car.angle + Math.PI]) {
         const x = car.x + Math.cos(ang) * reach;
         const y = car.y + Math.sin(ang) * reach;
-        if (!isSolidAt(x, y, 8) && !surfaceAt(x, y).water) return { x, y, angle: ang };
+        if (ok(x, y)) return { x, y, angle: ang };
     }
     for (const r of [reach + 16, reach + 34, reach + 60]) {
         for (let k = 0; k < 12; k++) {
             const ang = (k / 12) * Math.PI * 2;
             const x = car.x + Math.cos(ang) * r;
             const y = car.y + Math.sin(ang) * r;
-            if (!isSolidAt(x, y, 8) && !surfaceAt(x, y).water) return { x, y, angle: ang };
+            if (ok(x, y)) return { x, y, angle: ang };
         }
     }
     return { x: car.x, y: car.y, angle: sideAng }; // the hull's own spot is open by definition

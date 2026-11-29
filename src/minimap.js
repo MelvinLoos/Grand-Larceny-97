@@ -16,6 +16,7 @@ import { safeInsets } from './safe.js';
 import { DISTRICTS, districtAtTile } from './districts.js';
 import { HAZARD, INK, PAPER, ROUTE, WATER } from './palette.js';
 import { RIVER } from './river.js';
+import { QUAYS, barge } from './sim/barge.js';
 import { bays, bldgMeta, game, mapGrid, mission, payphones, player } from './state.js';
 import { APRON, apron } from './world/grid.js';
 import { BAY_INFO } from './shops.js';
@@ -60,6 +61,19 @@ function bakeCity() {
             }
         }
     }
+    // Permanent Ro-Ro piers are ground art, not mapGrid tiles: paint their concrete slabs so they show on the radar
+    // and the fold-out map too (PR 17).
+    for (const q of QUAYS) {
+        const p = q.pier;
+        const x = (p.x0 / TILE) * PX;
+        const y = (p.y0 / TILE) * PX;
+        const w = ((p.x1 - p.x0) / TILE) * PX;
+        const h = ((p.y1 - p.y0) / TILE) * PX;
+        g.fillStyle = '#c9c3b2';
+        g.fillRect(x, y, w, h);
+        g.fillStyle = INK; // head capstone so the two staggered pier heads read clearly
+        g.fillRect((q.headX / TILE) * PX - 1, y, 2, h);
+    }
     return c;
 }
 
@@ -69,6 +83,7 @@ const ICONS = () => [
     ...LANDMARKS.hospitals.map((h) => ({ x: h.x, y: h.y, kind: 'hospital' })),
     ...LANDMARKS.precincts.map((p) => ({ x: p.x, y: p.y, kind: 'precinct' })),
     { x: RIVER.star.x, y: RIVER.star.y, kind: 'stunt' },
+    { x: barge.x, y: barge.y, kind: 'barge' },
     ...(mission.active ? [{ x: mission.targetX, y: mission.targetY, kind: 'target' }] : [])
 ];
 
@@ -94,6 +109,24 @@ function drawIcon(g, kind, x, y, r, t) {
         g.strokeStyle = INK;
         g.lineWidth = 1.5;
         g.stroke();
+        return;
+    }
+    if (kind === 'barge') {
+        // the shuttle barge: a tiny hull chevron, so you can watch it work the river from the radar
+        g.save();
+        g.translate(x, y);
+        g.fillStyle = HAZARD;
+        g.strokeStyle = INK;
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(0, -r * 1.4);
+        g.lineTo(r * 0.8, r * 0.9);
+        g.lineTo(0, r * 0.45);
+        g.lineTo(-r * 0.8, r * 0.9);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.restore();
         return;
     }
     if (kind === 'target') {

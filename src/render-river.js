@@ -3,6 +3,7 @@ import { cv } from './foliage.js';
 import { GRIME } from './grime.js';
 import { HAZARD, INK, WATER } from './palette.js';
 import { RIVER } from './river.js';
+import { QUAYS } from './sim/barge.js';
 import { barriersAt } from './world/barriers.js';
 import { bldgMeta, mapGrid } from './state.js';
 
@@ -42,17 +43,72 @@ export function drawWaterDecor(g, tx, ty, x, y, nowMs) {
         g.fillRect(Math.round(x + (h % 118)), Math.round(y + ((h >> 8) % 136)), s > 0.9 ? 12 : 8, 2);
     }
 
-    // The bridge above casts its shadow south onto the water; piers poke out on both sides
+    // The bridge above casts its shadow south onto the water. Piers belong only to the outer bank columns: the centre
+    // channel (tx 28) stays 100% open water so the barge never sails through a concrete pillar (PR 17).
     if (isBridge(tx, ty - 1)) {
         g.fillStyle = 'rgba(8, 28, 48, 0.30)';
         g.fillRect(x, y, T + 1, 34);
         g.fillStyle = 'rgba(8, 28, 48, 0.16)';
         g.fillRect(x, y + 34, T + 1, 14);
-        drawPier(g, x + 56, y, false);
+        if (tx !== 28) drawPier(g, x + 56, y, false);
     }
-    if (isBridge(tx, ty + 1)) drawPier(g, x + 56, y + T - 30, true);
+    if (isBridge(tx, ty + 1) && tx !== 28) drawPier(g, x + 56, y + T - 30, true);
 
     if (ty === MAP_SIZE - 1 && RIVER.slips.includes(tx)) drawSlipway(g, x, y);
+    drawPermanentPiers(g, tx, y);
+}
+
+// A permanent concrete/timber Ro-Ro pier: deck slab, plank joints, hazard kerbs, a head capstone and a berth plate.
+// Drawn from the QUAYS rects so the same art shows on every tile the pier crosses (PR 17).
+function drawPermanentPiers(g, tx, y) {
+    const x = tx * T;
+    for (const q of QUAYS) {
+        const p = q.pier;
+        const ix0 = Math.max(x, p.x0);
+        const ix1 = Math.min(x + T, p.x1);
+        const iy0 = Math.max(y, p.y0);
+        const iy1 = Math.min(y + T, p.y1);
+        if (ix1 <= ix0 || iy1 <= iy0) continue;
+        g.fillStyle = '#a8a291';
+        g.fillRect(ix0, iy0, ix1 - ix0, iy1 - iy0);
+        g.fillStyle = 'rgba(20, 19, 15, 0.14)';
+        for (let k = p.x0 + 8; k < p.x1; k += 11) {
+            const a = Math.max(ix0, k);
+            const b = Math.min(ix1, k + 1);
+            if (b > a) g.fillRect(a, iy0 + 3, b - a, iy1 - iy0 - 6);
+        }
+        // shadow on the water side, then the hazard kerbs along both long edges
+        g.fillStyle = 'rgba(8, 28, 48, 0.28)';
+        if (p.y0 >= y && p.y0 < y + T) g.fillRect(ix0, p.y0 - 4, ix1 - ix0, 4);
+        if (p.y1 > y && p.y1 <= y + T) g.fillRect(ix0, p.y1, ix1 - ix0, 4);
+        for (let k = ix0, i = Math.round(ix0 / 12); k < ix1; k += 12, i++) {
+            const w = Math.min(12, ix1 - k);
+            if (p.y0 >= y && p.y0 < y + T) {
+                g.fillStyle = i & 1 ? INK : HAZARD;
+                g.fillRect(k, p.y0, w, 6);
+            }
+            if (p.y1 > y && p.y1 <= y + T) {
+                g.fillStyle = i & 1 ? INK : HAZARD;
+                g.fillRect(k, p.y1 - 6, w, 6);
+            }
+        }
+        // head capstone at the river end
+        if (q.headX >= ix0 && q.headX < ix1) {
+            g.fillStyle = '#9a9588';
+            g.fillRect(q.headX - 4, iy0, 8, iy1 - iy0);
+            g.fillStyle = 'rgba(236, 230, 210, 0.5)';
+            g.fillRect(q.headX - 1, iy0, 2, iy1 - iy0);
+        }
+        // berth plate on the row containing the pier centre
+        const cy = (p.y0 + p.y1) / 2;
+        if (y <= cy && cy < y + T) {
+            g.fillStyle = 'rgba(236, 230, 210, 0.6)';
+            g.font = 'italic 900 22px "Archivo", sans-serif';
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillText(q.id === 'north' ? 'N1' : 'S1', (p.x0 + p.x1) / 2, cy);
+        }
+    }
 }
 
 function drawPier(g, x, y, nearBridgeAbove) {
@@ -84,7 +140,7 @@ export function drawTileBarriers(g, tx, ty) {
     const list = barriersAt(tx, ty);
     if (!list) return;
     for (const b of list) {
-        if (b.broken || b.kind === 'rail') continue;
+        if (b.broken || b.open || b.kind === 'rail') continue; // retracted arms (bascule / berth) are passable
         const w = b.x1 - b.x0;
         const h = b.y1 - b.y0;
         if (b.kind === 'wall' || b.kind === 'ladder') {
@@ -256,17 +312,14 @@ function drawRail(g, x, y, w, top) {
 }
 
 export function drawBridgeRails(g, tx, ty) {
+    // PR 16: the three intact spans draw their guardrails dynamically (render/riverfx.js), so an open bascule can
+    // hide them without invalidating a 4x4 ground page. Only the broken drawbridge's stubs stay baked here.
+    if (isBridge(tx, ty)) return;
     const x = tx * T;
     const y = ty * T;
-    if (isBridge(tx, ty)) {
-        drawRail(g, x, y, T + 1, true);
-        drawRail(g, x, y + T - 8, T + 1, false);
-    } else {
-        const west = tx === RIVER.x0;
-        const sx = west ? x : x + LIP;
-        drawRail(g, sx, y, LIP, true);
-        drawRail(g, sx, y + T - 8, LIP, false);
-    }
+    const sx = tx === RIVER.x0 ? x : x + LIP;
+    drawRail(g, sx, y, LIP, true);
+    drawRail(g, sx, y + T - 8, LIP, false);
 }
 
 // Broken drawbridge half: hazard-chevron ramp stub, jagged lip, flashing amber beacons, open water beyond

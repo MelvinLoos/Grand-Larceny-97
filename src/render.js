@@ -487,6 +487,8 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
                 if (!rE) ctx.fillRect(x + TILE - 11.5, y, 2.5, TILE + 1);
             }
         }
+        // a bascule crossing arm stands on the road itself (PR 16): it must be baked like any other barrier
+        drawTileBarriers(ctx, tx, ty);
     }
 }
 

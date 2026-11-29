@@ -16,6 +16,8 @@ import { clearTiers } from './sim/tiers.js';
 import { initCitizens } from './sim/citizens.js';
 import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
+import { resetBarge } from './sim/barge.js';
+import { resetSpray } from './sim/spray.js';
 
 export function addDecal(type, x, y, angle = 0, size = 10, color = 'rgba(0,0,0,0.45)') {
     addDecalMark(type, x, y, angle, size, color);
@@ -64,8 +66,10 @@ export function initCar(c, typeKey, x, y, angle = 0, aiMode = 'traffic') {
     c.vz = 0;
     c.spin = 0; // airborne yaw rate
     c.airborne = false;
-    c.onBridge = surf.deck;
+    c.onBridge = surf.deck && !surf.barge;
     c.onRamp = surf.ramp;
+    c.onBarge = surf.barge;
+    c.rampBascule = false;
     c.sink = 0; // 0 -> 1 while going down in the river
     c.sunk = false;
     c.jump = null;
@@ -126,6 +130,8 @@ export function populateWorld() {
     clearTiers();
     weather.reset(); // fresh fronts, seeded from the run's RNG state without drawing from it
     worldClock.reset(); // back to 16:30, no leftover time skip from the last run
+    resetBarge(); // the barge back at the north quay, every bridge down, every arm home
+    resetSpray();
     // Fresh dispatch bookkeeping: no ambulance cooldown (or claimed body) may survive a restart
     emergency.casualties.length = 0;
     emergency.ambulanceCd = 0;
