@@ -4,7 +4,10 @@ import { bayByTile } from '../city.js';
 import { drawBayFront, drawRoofTop } from '../render.js';
 import { bldgMeta, camera, foliageGrid, game, mapGrid, view } from '../state.js';
 import { INK } from '../palette.js';
+import { worldClock } from '../sim/worldclock.js';
 import { PageCache } from './decalpages.js';
+import { cssTint, lights } from './light.js';
+import { KIND } from './lighttable.js';
 import { canvasTexture, drawRegion, makeCanvas } from './bake.js';
 
 // The screen-space layer: building shadows, then buildings and tree canopies in one far-to-near painter's order,
@@ -191,6 +194,8 @@ export class Scene {
         v.root.visible = true;
         v.root.alpha = b.bay ? b.bay.roofAlpha : 1; // a bay's walls and roof fade so you can watch the car pull in
         const { fp, meta } = b;
+        if (meta.neon && worldClock.dark)
+            lights.add(KIND.RADIAL, (fp.x0 + fp.x1) / 2, (fp.y0 + fp.y1) / 2, 0, 300, cssTint(meta.neon), 0.7);
         const s00 = S(fp.x0, fp.y0);
         const s10 = S(fp.x1, fp.y0);
         const s11 = S(fp.x1, fp.y1);

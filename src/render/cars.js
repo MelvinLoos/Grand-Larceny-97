@@ -5,6 +5,7 @@ import { bodyOf, doorFor, skinOf } from '../vehicles.js';
 import { carGrime, drawCarBomb } from '../render.js';
 import { tealOf } from '../render-river.js';
 import { INK } from '../palette.js';
+import { worldClock } from '../sim/worldclock.js';
 import { canvasTexture, drawRegion, makeCanvas } from './bake.js';
 
 // Vehicles as small scene graphs: shadow, headlight beam, body, siren bars, grime and dents, bomb, door flap, turret.
@@ -131,7 +132,8 @@ class CarView {
 
         // headlights
         const beams = c.driver && c.hp > 0 && !c.spec.isTank && !(sink > 0);
-        this.beam.visible = beams;
+        this.beam.visible = beams && worldClock.day01 > 0.02;
+        this.beam.alpha = worldClock.day01; // at night the lightmap cone takes over
         if (beams) {
             this.beam.texture = beamTexture(l, w);
             this.beam.position.set(l * 0.48 - 1, 0);
