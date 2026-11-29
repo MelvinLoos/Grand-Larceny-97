@@ -36,6 +36,7 @@ import {
     PED_KNOCKDOWN_T,
     PICKUP_RESPAWN,
     T_ROAD_X,
+    TILE,
     WEAPONS,
     flatCount,
     flatSpeedMul,
@@ -67,6 +68,7 @@ import { breakBarrier, drownPeds, reapSunk, resetSwim, sameLevel, updateCarVerti
 import { tankGeom } from './vehicles.js';
 import {
     camera,
+    bldgMeta,
     cars,
     floatingTexts,
     game,
@@ -342,6 +344,28 @@ function deckClamp(o) {
     else if (dx < -DECK_HW) o.x = barge.x - DECK_HW;
     if (dy > DECK_HL) o.y = barge.y + DECK_HL;
     else if (dy < -DECK_HL) o.y = barge.y - DECK_HL;
+}
+// A grounded car that lands or is nudged inside an intact-bridge guardrail must not wedge: the square half-extent
+// collision would reject both x and y moves and glue it to the edge. Shove y back toward the row centreline and kill
+// ONLY the inward vy, so the car keeps scraping/sliding along the span (vx untouched) instead of pinning.
+const RAIL_INNER = 8; // guardrail band thickness at each row edge (river.js addBarrier 'rail')
+function unstickBridgeRail(c, rad) {
+    const ty = Math.floor(c.y / TILE);
+    const tx = Math.floor(c.x / TILE);
+    if (bldgMeta[ty]?.[tx]?.kind !== 'bridge') return;
+    // A car riding the barge through the span, or anyone in the river, sits BELOW the bridge: the rails are up on the
+    // deck above them, so never clamp an under-bridge rider onto the deck's guardrail band.
+    const s = surfaceAt(c.x, c.y);
+    if (s.barge || s.water) return;
+    const top = ty * TILE + RAIL_INNER; // inner face of the north rail
+    const bot = (ty + 1) * TILE - RAIL_INNER; // inner face of the south rail
+    if (c.y - rad < top) {
+        c.y = top + rad;
+        if (c.vy < 0) c.vy = 0;
+    } else if (c.y + rad > bot) {
+        c.y = bot - rad;
+        if (c.vy > 0) c.vy = 0;
+    }
 }
 // Touch has no cursor: the turret tracks the best target near where it already points, else the hull heading
 function touchTurretAngle(c) {
@@ -705,6 +729,7 @@ export function update(dt) {
 
         // Integrate position & wall bounce, in sub-steps so a fast car can't skip a thin parapet
         const rad = c.spec.w * 0.52;
+        if (!c.airborne && c.sink === 0) unstickBridgeRail(c, rad); // slide off a bridge guardrail before it rejects x moves
         const safeX = c.x;
         const safeY = c.y;
         const steps = Math.min(6, Math.max(1, Math.ceil((Math.hypot(c.vx, c.vy) * dt) / 10)));

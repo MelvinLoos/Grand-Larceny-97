@@ -263,16 +263,18 @@ export class RiverFx {
                 this.deck.addChild(sp);
                 return sp;
             });
+            // The leaves live on `layers.street` (below walkers / car shadows / car bodies, above the void water),
+            // NOT on `layers.deck`: a deck leaf would draw over any grounded car sitting on it (invisible until close).
             const west = new Sprite(leafW);
             west.anchor.set(0, 0);
             west.position.set(HINGE_W, b.row * TILE);
             west.visible = false;
-            this.deck.addChild(west);
+            this.base.addChild(west);
             const east = new Sprite(leafE);
             east.anchor.set(1, 0);
             east.position.set(HINGE_E, b.row * TILE);
             east.visible = false;
-            this.deck.addChild(east);
+            this.base.addChild(east);
             const beacons = [];
             for (const [bx, by] of [
                 [HINGE_W + 8, b.row * TILE + 9],

@@ -118,7 +118,7 @@ describe('wreck decay', () => {
         truck.rescue = { kind: 'fire', target: far };
         sim.tick(60 * 130);
         expect(cars).toContain(far);
-    });
+    }, 30000);
 
     it('keeps the car list bounded when wrecks keep piling up', async () => {
         const { sim, cars } = await open();

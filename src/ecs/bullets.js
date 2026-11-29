@@ -1,6 +1,7 @@
 import { isWallAt } from '../city.js';
 import { damagePed, damagePlayer, destroyCar, triggerExplosion } from '../combat.js';
 import { maybePopByBullet } from '../lawforce.js';
+import { bargeContainerSolid } from '../sim/barge.js';
 import { shootLamp } from '../world/lamps.js';
 import { audio } from '../sim/audio.js';
 import { cars, particles, peds, player } from '../state.js';
@@ -31,12 +32,33 @@ export function updateBullets(dt) {
         const flags = Projectile.flags[e];
         const explosive = (flags & PJ.EXPLOSIVE) !== 0;
         const fromPlayer = (flags & PJ.FROM_PLAYER) !== 0;
+        const elevated = (flags & PJ.ELEVATED) !== 0; // fired from a container roof: rides above the steel
 
         let hit = false;
         shootLamp(x, y); // a streetlight shot out; the bullet flies on
         if (isWallAt(x, y, 3)) {
             hit = true;
             audio.impact(x, y, 'wall');
+        }
+        // Solid steel containers on the barge deck stop a bullet/rocket dead on any approach (E->W, W->E, N->S...).
+        // A round fired from a container ROOF is flagged ELEVATED: it rides above the steel and passes over. Fixed spark
+        // ring (zero simRand) so a container hit never perturbs the deterministic RNG stream.
+        if (!hit && !elevated && bargeContainerSolid(x, y)) {
+            hit = true;
+            audio.impact(x, y, 'metal');
+            for (let k = 0; k < 6; k++) {
+                const a = k * 1.047;
+                particles.spawn(
+                    x,
+                    y,
+                    Math.cos(a) * (70 + (k % 3) * 30),
+                    Math.sin(a) * (70 + (k % 3) * 30),
+                    2,
+                    '#ffd86b',
+                    0.25,
+                    0.25
+                );
+            }
         }
 
         // Check Ped hits

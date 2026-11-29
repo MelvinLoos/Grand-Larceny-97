@@ -166,6 +166,38 @@ describe('riding the deck', () => {
         expect(Math.abs(car.x - bg.barge.x)).toBeLessThan(60); // inside the coaming
         expect(car.sink).toBe(0);
     }, 90000);
+
+    it('stays glued to the deck while the barge sails under an open bridge', async () => {
+        const { sim, bg } = await riverSim();
+        expect(bg.requestBridge(14)).toBe(true);
+        for (let i = 0; i < 11 * 60 && bg.BRIDGES[0].phase !== bg.BRIDGE_PHASE.OPEN; i++) sim.tick(1);
+        expect(bg.BRIDGES[0].phase).toBe(bg.BRIDGE_PHASE.OPEN);
+        // hull just north of the span, sailing south through it
+        bg.barge.moored = null;
+        bg.barge.state = 'SAIL';
+        bg.barge.dir = 1;
+        bg.barge.x = 4104;
+        bg.barge.y = 14 * T - 260;
+        bg.barge.speed = 130;
+        const car = sim.entities.createCar('hellcrab', bg.barge.x, bg.barge.y, 0, 'player');
+        sim.entities.addCar(car);
+        const { player } = sim.state;
+        player.inCar = car;
+        player.x = car.x;
+        player.y = car.y;
+        let worstDy = 0;
+        let badZ = 0;
+        for (let i = 0; i < 200; i++) {
+            sim.tick(1);
+            worstDy = Math.max(worstDy, Math.abs(car.y - bg.barge.y)); // relative to the moving hull
+            if (car.z > 12) badZ++; // climbed onto a leaf or container roof (should stay at deck z = 10)
+        }
+        expect(bg.barge.y).toBeGreaterThan(14 * T); // it did sail into the span
+        expect(worstDy).toBeLessThan(8); // never slid relative to the hull (no rail clamp under the bridge)
+        expect(badZ).toBe(0); // never shoved up onto a leaf or container roof
+        expect(car.onBarge).toBe(true);
+        expect(car.sink).toBe(0);
+    }, 90000);
 });
 
 describe('bascule stunts', () => {
@@ -314,4 +346,63 @@ describe('render contract', () => {
         expect(RIVER.bridges).toEqual([14, 30, 50]);
         expect(bg.BRIDGES.map((b) => b.row)).toEqual(RIVER.bridges);
     });
+});
+
+describe('swimmers pass under bridges; cars stay on the deck', () => {
+    const P = { x: 4104, y: 14 * T + 4 }; // a point inside the row-14 north guardrail band
+
+    it('a dry walker and a car still hit the rail on a closed bridge', async () => {
+        const { sim } = await riverSim();
+        sim.state.player.swimming = false;
+        expect(sim.river.lowBarrierAt(P.x, P.y, 18, true)).not.toBe(null); // walker on the deck
+        expect(sim.river.lowBarrierAt(P.x, P.y, 18, false)).not.toBe(null); // car at deck height
+    }, 30000);
+
+    it('a swimmer swims out under a closed bridge', async () => {
+        const { sim } = await riverSim();
+        sim.state.player.swimming = true;
+        expect(sim.river.lowBarrierAt(P.x, P.y, 0, true)).toBe(null); // z=0 swimmer slips under the raised rail
+    }, 30000);
+
+    it('a swimmer swims out under an open bridge', async () => {
+        const { sim, bg } = await riverSim();
+        expect(bg.requestBridge(14)).toBe(true);
+        for (let i = 0; i < 11 * 60 && bg.BRIDGES[0].phase !== bg.BRIDGE_PHASE.OPEN; i++) sim.tick(1);
+        expect(bg.BRIDGES[0].phase).toBe(bg.BRIDGE_PHASE.OPEN);
+        sim.state.player.swimming = true;
+        expect(sim.river.lowBarrierAt(P.x, P.y, 0, true)).toBe(null);
+    }, 90000);
+});
+
+describe('bridge deck height is continuous across both hinges', () => {
+    it('no vertical cliff at x = 3960 or 4248 while a leaf is up', async () => {
+        const { sim, bg } = await riverSim();
+        expect(bg.requestBridge(14)).toBe(true);
+        for (let i = 0; i < 11 * 60 && bg.BRIDGES[0].phase !== bg.BRIDGE_PHASE.OPEN; i++) sim.tick(1);
+        expect(bg.BRIDGES[0].phase).toBe(bg.BRIDGE_PHASE.OPEN);
+        const y = 14.5 * T;
+        for (const x of [3959, 3960, 3961, 4247, 4248, 4249]) {
+            const z = sim.river.surfaceAt(x, y).z;
+            expect(Math.abs(z - 18)).toBeLessThan(1); // DECK_Z stays flat through the hinge at every lift
+        }
+    }, 90000);
+});
+
+describe('cars slide off bridge guardrails', () => {
+    it('a car wedged 3px inside the north rail slides east instead of pinning', async () => {
+        const { sim } = await riverSim();
+        const car = sim.entities.createCar('hellcrab', 4050, 14 * T + 5, 0, 'player'); // 3 px inside the north rail
+        sim.entities.addCar(car);
+        const { player, keys } = sim.state;
+        player.inCar = car;
+        player.x = car.x;
+        player.y = car.y;
+        const x0 = car.x;
+        keys.KeyW = true;
+        sim.tick(45);
+        keys.KeyW = false;
+        expect(car.y).toBeGreaterThanOrEqual(14 * T + 8); // pushed cleanly out of the rail band
+        expect(car.x).toBeGreaterThan(x0 + 40); // rolled east along the span, not pinned
+        expect(car.speed).toBeGreaterThan(60);
+    }, 30000);
 });

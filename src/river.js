@@ -242,6 +242,13 @@ export function lowBarrierAt(px, py, z, walk = false) {
         // pedestrian wicket), while a chain-link fence, a gate arm, a bollard or a sawhorse stops walkers exactly like
         // cars do - so nobody phases through the yard fence, only through the wicket or a broken gate.
         if (b.broken || b.open || z >= b.top || (walk && b.climb)) continue;
+        // Bridge guardrails stand on the elevated deck, not down in the river or on the barge hull passing beneath: a
+        // swimmer (open or just-closed span) and a car riding the hull under the bridge both slip underneath at z < deck.
+        // Cars and dry walkers ON the deck still hit the rail.
+        if (b.kind === 'rail') {
+            const s = surfaceAt(px, py);
+            if ((walk && player.swimming) || s.water || s.barge) continue;
+        }
         if (px >= b.x0 && px < b.x1 && py >= b.y0 && py < b.y1) return b;
     }
     return null;

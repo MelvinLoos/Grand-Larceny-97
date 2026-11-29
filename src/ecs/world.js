@@ -28,7 +28,7 @@ export const Projectile = {
     ownerRef: new Uint32Array(MAX_EID), // Ref of the shooter (reserved, 0 = unknown)
     flags: new Uint8Array(MAX_EID)
 };
-export const PJ = { EXPLOSIVE: 1, FROM_PLAYER: 2 }; // Projectile.flags
+export const PJ = { EXPLOSIVE: 1, FROM_PLAYER: 2, ELEVATED: 4 }; // Projectile.flags
 
 let spawnSeq = 0;
 export const nextSeq = () => ++spawnSeq;
@@ -42,7 +42,7 @@ let liveBullets = 0;
 export const bullets = [];
 const viewPool = [];
 
-export function spawnBullet(x, y, vx, vy, damage, explosive, fromPlayer, life, weapon = 0) {
+export function spawnBullet(x, y, vx, vy, damage, explosive, fromPlayer, life, weapon = 0, elevated = false) {
     if (liveBullets >= BULLET_CAP) return 0;
     const e = addEntity(world);
     if (e >= MAX_EID) {
@@ -69,7 +69,8 @@ export function spawnBullet(x, y, vx, vy, damage, explosive, fromPlayer, life, w
     Projectile.weapon[e] = weapon;
     Projectile.damage[e] = damage;
     Projectile.ownerRef[e] = 0;
-    Projectile.flags[e] = (explosive ? PJ.EXPLOSIVE : 0) | (fromPlayer ? PJ.FROM_PLAYER : 0);
+    Projectile.flags[e] =
+        (explosive ? PJ.EXPLOSIVE : 0) | (fromPlayer ? PJ.FROM_PLAYER : 0) | (elevated ? PJ.ELEVATED : 0);
     liveBullets++;
 
     const v = viewPool.pop() ?? {};

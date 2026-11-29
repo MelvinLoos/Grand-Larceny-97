@@ -415,7 +415,7 @@ body.touch-ui #btn-weapon {
     place-items: center;
     background: rgba(13, 13, 12, 0.82);
     padding: calc(8px + var(--safe-t)) calc(8px + var(--safe-r)) calc(8px + var(--safe-b)) calc(8px + var(--safe-l));
-    overflow: auto;
+    overflow: hidden;
     overscroll-behavior: contain;
 }
 .map-x {
@@ -449,6 +449,11 @@ body.touch-ui #btn-weapon {
     border-radius: 6px;
     box-shadow: 0 0 0 4px var(--paper);
     image-rendering: pixelated;
+    /* base.css sets canvas { width:100%; height:100% } for the game view: the fold-out map must use its intrinsic
+       (JS-sized) square instead, or it stretches to the column and overflows the window. */
+    width: auto;
+    height: auto;
+    max-width: 100%;
 }
 .map-key {
     display: flex;

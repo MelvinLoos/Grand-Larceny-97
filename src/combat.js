@@ -223,6 +223,8 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
 
     const spread = weaponIdx === 2 ? (simRand() - 0.5) * 0.14 : 0.02 * (simRand() - 0.5);
     const finalAng = angle + spread;
+    // A shot from on top of a barge container roof rides above the steel and must not self-block at the muzzle.
+    const elevated = !!surfaceAt(x, y).container;
     spawnBullet(
         x + Math.cos(finalAng) * 20,
         y + Math.sin(finalAng) * 20,
@@ -232,7 +234,8 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
         !!w.explosive,
         fromPlayer,
         w.range / w.speed,
-        weaponIdx
+        weaponIdx,
+        elevated
     );
 
     // Muzzle flash particle

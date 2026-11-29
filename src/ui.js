@@ -8,7 +8,7 @@ import { HAZARD } from './palette.js';
 import { canvas } from './canvas.js';
 import { simClock } from './sim/clock.js';
 import { game, keys, mission, mouse, player, view } from './state.js';
-import { closeCityMap, openCityMap } from './minimap.js';
+import { closeCityMap, fitCityMap, openCityMap } from './minimap.js';
 import { clearStick, setupTouch } from './touch.js';
 
 const manualEl = document.getElementById('manual');
@@ -25,6 +25,7 @@ export function handleResize() {
     view.short = Math.min(view.w, view.h);
     view.scale = Math.min(1, view.short / (MIN_SPAN_FOOT * FOOT_ZOOM));
     measureHud();
+    if (game.mapOpen) fitCityMap(); // keep the fold-out map inside the new window with zero scroll
 }
 
 // Frames the player in the strip the top HUD leaves clear (touch layouts only) and publishes the status box height to CSS
