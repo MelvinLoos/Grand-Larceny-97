@@ -1,6 +1,6 @@
 import { Application, BitmapText, Color, Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import { MAP_SIZE, TILE } from '../config.js';
-import { LANDMARKS, isOnScreen } from '../city.js';
+import { LANDMARKS } from '../city.js';
 import { bullets } from '../ecs/world.js';
 import { drawFoliageGround } from '../foliage.js';
 import { GRIME } from '../grime.js';
@@ -42,9 +42,11 @@ import { MiniPool, canvasTexture, drawRegion, makeCanvas } from './bake.js';
 import { CarLayer } from './cars.js';
 import { PAGE_PX, PageCache } from './decalpages.js';
 import { LAYERS, createLayers } from './layers.js';
+import { Cctv } from './cctv.js';
 import { Hud } from './hud.js';
 import { Lighting } from './light.js';
 import { Shockwave } from './shock.js';
+import { cctvView, inCctv, seen } from './views.js';
 import { Weather } from './weather.js';
 import { ParticlePool, SHAPE, particleFrames } from './particlepool.js';
 import { Scene } from './scene.js';
@@ -89,6 +91,12 @@ let hud;
 let lighting;
 let rainfx;
 let shock;
+let cctv;
+// world rects the cameras can see this frame, [main] or [main, cctv]
+const mainRect = { x0: 0, x1: 0, y0: 0, y1: 0 };
+const cctvRect = { x0: 0, x1: 0, y0: 0, y1: 0 };
+const oneView = [mainRect];
+const twoViews = [mainRect, cctvRect];
 const textPool = [];
 const pedSprites = [];
 // phones get a smaller cache: 40 pages cover a portrait view at the lowest zoom with room to spare
@@ -172,6 +180,7 @@ export async function initPixi(wrapper, gameCanvas) {
     rainfx = new Weather(layers);
     scene = new Scene(layers.screen, lighting.glowRoot);
     hud = new Hud(layers.uiWorld);
+    cctv = new Cctv(layers.uiWorld, app.renderer, world);
 
     paper = new TilingSprite({ texture: canvasTexture(GRIME.paper), width: view.w, height: view.h });
     paper.alpha = 0.9;
@@ -226,17 +235,18 @@ function bakeGround(px, py) {
 
 // Pages outside the view are hidden (visible flips only when a page crosses the edge, so the render group is not
 // rebuilt every frame) and an idle page's GPU copy can be reclaimed; canvas sources re-upload when shown again.
-function cullPages(cache, size, originOf, x0, x1, y0, y1) {
+function cullPages(cache, size, originOf, rects) {
     for (const [key, page] of cache.map) {
         const [ox, oy] = originOf(key);
-        const show = ox < x1 && ox + size > x0 && oy < y1 && oy + size > y0;
+        let show = false;
+        for (const r of rects) if (ox < r.x1 && ox + size > r.x0 && oy < r.y1 && oy + size > r.y0) show = true;
         if (show === (page.shown !== false)) continue;
         page.shown = show;
         for (const sp of page.sprites || [page.sprite]) sp.visible = show;
     }
 }
 
-function updateGround(minTX, maxTX, minTY, maxTY) {
+function updateGround(rects) {
     // A barrier broke (or healed): drop the ground page that bakes its tile so the fence / gate arm is re-drawn.
     // This is the only dynamic thing about the lot art - no per-frame draw is added anywhere.
     if (seenBarrierDirty !== barrierDirty.version) {
@@ -250,23 +260,21 @@ function updateGround(minTX, maxTX, minTY, maxTY) {
         }
         barrierDirty.n = 0;
     }
-    // Pages outside the view are hidden rather than re-baked (render-group friendly)
-    cullPages(
-        groundPages,
-        GROUND_PX,
-        (key) => [(key % 64) * GROUND_PX, Math.floor(key / 64) * GROUND_PX],
-        minTX * TILE,
-        maxTX * TILE + TILE,
-        minTY * TILE,
-        maxTY * TILE + TILE
-    );
+    // Pages outside every view are hidden rather than re-baked (render-group friendly)
+    cullPages(groundPages, GROUND_PX, (key) => [(key % 64) * GROUND_PX, Math.floor(key / 64) * GROUND_PX], rects);
     let budget = 8;
-    for (let py = Math.floor(minTY / GROUND_TILES); py <= Math.floor(maxTY / GROUND_TILES); py++)
-        for (let px = Math.floor(minTX / GROUND_TILES); px <= Math.floor(maxTX / GROUND_TILES); px++) {
-            const key = py * 64 + px;
-            if (!groundPages.has(key) && budget-- <= 0) continue; // spread first-sight bakes over a few frames
-            groundPages.touch(key, () => bakeGround(px, py));
-        }
+    for (const r of rects) {
+        const minTY = Math.max(0, Math.floor(r.y0 / TILE));
+        const maxTY = Math.min(MAP_SIZE - 1, Math.floor(r.y1 / TILE));
+        const minTX = Math.max(0, Math.floor(r.x0 / TILE));
+        const maxTX = Math.min(MAP_SIZE - 1, Math.floor(r.x1 / TILE));
+        for (let py = Math.floor(minTY / GROUND_TILES); py <= Math.floor(maxTY / GROUND_TILES); py++)
+            for (let px = Math.floor(minTX / GROUND_TILES); px <= Math.floor(maxTX / GROUND_TILES); px++) {
+                const key = py * 64 + px;
+                if (!groundPages.has(key) && budget-- <= 0) continue; // spread first-sight bakes over a few frames
+                groundPages.touch(key, () => bakeGround(px, py));
+            }
+    }
 }
 
 // --- DECALS: 512 px world pages on small canvases, drawn with the same code as the Canvas renderer ---
@@ -322,16 +330,8 @@ function bakeDecals(page, px, py) {
     page.sprite.texture.source.update();
 }
 
-function updateDecals(minX, maxX, minY, maxY) {
-    cullPages(
-        decalPages,
-        PAGE_PX,
-        (key) => [(key % 4096) * PAGE_PX, Math.floor(key / 4096) * PAGE_PX],
-        minX,
-        maxX,
-        minY,
-        maxY
-    );
+function updateDecals(rects) {
+    cullPages(decalPages, PAGE_PX, (key) => [(key % 4096) * PAGE_PX, Math.floor(key / 4096) * PAGE_PX], rects);
     for (let ci = 0; ci < seenWrites.length; ci++) {
         if (seenWrites[ci] === ring.writes[ci]) continue;
         seenWrites[ci] = ring.writes[ci];
@@ -343,24 +343,25 @@ function updateDecals(minX, maxX, minY, maxY) {
     }
     if (!dirtyDecal.size && decalPages.size === 0 && !anyDecals()) return;
     let budget = 3;
-    for (let py = Math.floor(Math.max(0, minY) / PAGE_PX); py <= Math.floor(maxY / PAGE_PX); py++)
-        for (let px = Math.floor(Math.max(0, minX) / PAGE_PX); px <= Math.floor(maxX / PAGE_PX); px++) {
-            const key = decalKey(px, py);
-            const fresh = !decalPages.has(key);
-            if ((fresh || dirtyDecal.has(key)) && budget-- <= 0) continue;
-            const page = decalPages.touch(key, () => {
-                const canvas = makeCanvas(PAGE_PX * DECAL_RES, PAGE_PX * DECAL_RES);
-                const sprite = new Sprite(canvasTexture(canvas, true));
-                sprite.position.set(px * PAGE_PX, py * PAGE_PX);
-                sprite.scale.set(1 / DECAL_RES);
-                layers.decals.addChild(sprite);
-                return { canvas, sprite, destroy: () => sprite.destroy({ texture: true, textureSource: true }) };
-            });
-            if (fresh || dirtyDecal.has(key)) {
-                bakeDecals(page, px, py);
-                dirtyDecal.delete(key);
+    for (const r of rects)
+        for (let py = Math.floor(Math.max(0, r.y0) / PAGE_PX); py <= Math.floor(r.y1 / PAGE_PX); py++)
+            for (let px = Math.floor(Math.max(0, r.x0) / PAGE_PX); px <= Math.floor(r.x1 / PAGE_PX); px++) {
+                const key = decalKey(px, py);
+                const fresh = !decalPages.has(key);
+                if ((fresh || dirtyDecal.has(key)) && budget-- <= 0) continue;
+                const page = decalPages.touch(key, () => {
+                    const canvas = makeCanvas(PAGE_PX * DECAL_RES, PAGE_PX * DECAL_RES);
+                    const sprite = new Sprite(canvasTexture(canvas, true));
+                    sprite.position.set(px * PAGE_PX, py * PAGE_PX);
+                    sprite.scale.set(1 / DECAL_RES);
+                    layers.decals.addChild(sprite);
+                    return { canvas, sprite, destroy: () => sprite.destroy({ texture: true, textureSource: true }) };
+                });
+                if (fresh || dirtyDecal.has(key)) {
+                    bakeDecals(page, px, py);
+                    dirtyDecal.delete(key);
+                }
             }
-        }
 }
 let anyFlag = false;
 function anyDecals() {
@@ -400,7 +401,7 @@ const bucket = (cycle) => Math.floor(((((cycle / 6.28318) % 1) + 1) % 1) * FRAME
 function updateWalkers(halfW, halfH) {
     pedUsed = 0;
     for (const p of peds) {
-        if (Math.abs(p.x - camera.x) > halfW || Math.abs(p.y - camera.y) > halfH) continue;
+        if ((Math.abs(p.x - camera.x) > halfW || Math.abs(p.y - camera.y) > halfH) && !inCctv(p.x, p.y, 48)) continue;
         const mv = Math.hypot(p.x - (p._px ?? p.x), p.y - (p._py ?? p.y));
         p._px = p.x;
         p._py = p.y;
@@ -433,7 +434,7 @@ function updateWalkers(halfW, halfH) {
 function updateItems(nowSec, halfW, halfH) {
     itemMini.begin();
     bigMini.begin();
-    const near = (o) => Math.abs(o.x - camera.x) < halfW && Math.abs(o.y - camera.y) < halfH;
+    const near = (o) => (Math.abs(o.x - camera.x) < halfW && Math.abs(o.y - camera.y) < halfH) || inCctv(o.x, o.y, 48);
     for (const ph of payphones) if (near(ph)) itemMini.draw(ph.x, ph.y, () => drawPayphone(ph, nowSec));
     for (const pk of pickups) if (near(pk)) itemMini.draw(pk.x, pk.y, () => drawPickup(pk, nowSec), 96);
     const eb = LANDMARKS.exportBoard;
@@ -544,8 +545,22 @@ export function renderPixi() {
     const minTY = Math.max(0, Math.floor((camera.y - halfH) / TILE));
     const maxTY = Math.min(MAP_SIZE - 1, Math.floor((camera.y + halfH) / TILE));
 
-    updateGround(minTX, maxTX, minTY, maxTY);
-    updateDecals(camera.x - halfW, camera.x + halfW, camera.y - halfH, camera.y + halfH);
+    mainRect.x0 = camera.x - halfW;
+    mainRect.x1 = camera.x + halfW;
+    mainRect.y0 = camera.y - halfH;
+    mainRect.y1 = camera.y + halfH;
+    const cctvOn = cctv.pick(nowSec);
+    if (cctvOn) {
+        const hw = cctvView.w / 2 / cctvView.zoom + TILE;
+        const hh = cctvView.h / 2 / cctvView.zoom + TILE;
+        cctvRect.x0 = cctvView.x - hw;
+        cctvRect.x1 = cctvView.x + hw;
+        cctvRect.y0 = cctvView.y - hh;
+        cctvRect.y1 = cctvView.y + hh;
+    }
+    const views = cctvOn ? twoViews : oneView;
+    updateGround(views);
+    updateDecals(views);
     updateItems(nowSec, halfW, halfH);
     updateWalkers(halfW, halfH);
     carLayer.update(nowSec);
@@ -565,7 +580,7 @@ export function renderPixi() {
         const frac = particles.life[i] / particles.maxLife[i];
         const px = particles.x[i];
         const py = particles.y[i];
-        if (!isOnScreen(px, py, 20)) continue;
+        if (!seen(px, py, 20)) continue;
         const size = particles.size[i];
         const flags = particles.flags[i];
         const alpha = Math.max(0, frac);
@@ -594,6 +609,7 @@ export function renderPixi() {
     shock.update(world);
     rainfx.update(nowSec, worldClock.ambient);
     lighting.render();
+    cctv.render(nowSec, { px: world.x, py: world.y, scale: world.scale.x, pvx: world.pivot.x, pvy: world.pivot.y });
     const t2 = performance.now();
     calls = 0;
     app.renderer.render(app.stage);
