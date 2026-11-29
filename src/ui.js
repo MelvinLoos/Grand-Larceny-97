@@ -157,6 +157,15 @@ export function setupEvents() {
     // 3x phones gain nothing from a 3x canvas of chunky pixels: start at 1.5x (adaptQuality can still step down to 1x)
     if (window.matchMedia('(any-pointer: coarse)').matches) game.dprCap = 1.5;
     window.addEventListener('resize', handleResize);
+    // Switching between desktop and phone (devtools device mode, docking a tablet) changes the pointer type, which the DPR
+    // cap, touch layout, lightmap and page-cache sizes are all chosen from at load. Reload once
+    // the change settles instead of flickering through half-applied settings.
+    let reloadTimer = 0;
+    const reloadSoon = () => {
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => location.reload(), 250);
+    };
+    window.matchMedia('(any-pointer: coarse)').addEventListener('change', reloadSoon);
     const ro = new ResizeObserver(measureHud);
     ro.observe(document.querySelector('.st-status'));
     ro.observe(document.querySelector('#touch-controls .actions'));
