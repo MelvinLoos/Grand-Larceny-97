@@ -128,6 +128,33 @@ describe('BarrierTable', () => {
         expect(sim.river.lowBarrierAt(cx, cy, 0, false)).toBe(ladder);
         expect(sim.river.lowBarrierAt(cx, cy, 0, true)).toBeNull();
     });
+
+    it('files every compound fence and gate under its own tile', async () => {
+        const sim = await boot(1997, { populate: false });
+        const b = await import('../src/world/barriers.js');
+        const lots = sim.city.LANDMARKS.compoundLots.map((r) => ({
+            x0: r.x0 * 144,
+            y0: r.y0 * 144,
+            x1: (r.x1 + 1) * 144,
+            y1: (r.y1 + 1) * 144
+        }));
+        const inLot = (h) => lots.some((r) => h.x0 >= r.x0 && h.x1 <= r.x1 && h.y0 >= r.y0 && h.y1 <= r.y1);
+        const fences = b.allBarriers.filter((h) => h.kind === 'fence' && inLot(h));
+        const gates = b.allBarriers.filter((h) => h.kind === 'gate' && inLot(h));
+        expect(fences.length).toBe(2 * 6); // six segments per precinct
+        expect(gates.length).toBe(2 * 2); // two halves per precinct gate
+        for (const h of [...fences, ...gates]) {
+            const list = b.barriersAt(h.tx, h.ty);
+            expect(list).toContain(h);
+            expect(144 * h.tx).toBeLessThanOrEqual(h.x0);
+            expect(h.x1).toBeLessThanOrEqual(144 * (h.tx + 1));
+            expect(144 * h.ty).toBeLessThanOrEqual(h.y0);
+            expect(h.y1).toBeLessThanOrEqual(144 * (h.ty + 1));
+        }
+        expect(fences.filter((h) => h.climb)).toHaveLength(2); // exactly one pedestrian wicket per yard
+        expect(fences.filter((h) => h.breakable)).toHaveLength(0);
+        expect(gates.every((h) => h.breakable)).toBe(true);
+    });
 });
 
 describe('flow field', () => {

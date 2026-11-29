@@ -373,6 +373,9 @@ export function plantFoliage() {
 
     const tryAdd = (f) => {
         if (roadGap(f.x, f.y) < (f.trunkR ? 46 : 28)) return false;
+        // never plant on a hospital forecourt or inside a fenced impound yard
+        for (const r of LANDMARKS.compoundLots)
+            if (inRect(r, Math.floor(f.x / TILE), Math.floor(f.y / TILE))) return false;
         const pad = f.trunkR ? 70 : 40;
         for (const p of keepClear) if (Math.hypot(p.x - f.x, p.y - f.y) < pad) return false;
         if (f.trunkR && loopDist(f.x, f.y) < 30) return false;
