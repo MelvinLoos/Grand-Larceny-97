@@ -2,10 +2,10 @@ import { Color, Container, Rectangle, RenderTexture, Sprite, Texture } from 'pix
 import { isOnScreen } from '../city.js';
 import { bullets } from '../ecs/world.js';
 import { worldClock } from '../sim/worldclock.js';
-import { TILE, MAP_SIZE, T_PAVEMENT, T_ROAD_H, T_ROAD_V, T_ROAD_X } from '../config.js';
-import { cars, mapGrid, view } from '../state.js';
+import { cars, view } from '../state.js';
 import { skinOf } from '../vehicles.js';
 import { canvasTexture, drawRegion, makeCanvas } from './bake.js';
+import { getLamps } from './lamps.js';
 import { KIND, LIGHT_CAP, LightTable } from './lighttable.js';
 
 // Dynamic lighting (spec §6.5). A quarter-resolution lightmap is cleared to the ambient colour, every light is an
@@ -23,38 +23,13 @@ const HEADLIGHT = 0xfff0b0;
 const LAMP = 0xffd9a0;
 const TAIL = 0xff2a1a;
 
-// Streetlights: every third pavement tile that touches a road gets a lamp on the kerb side. Derived from the map
-// (which is seeded and static), so nothing is stored; built on first use.
-let lampX = null;
-let lampY = null;
-const isRoad = (t) => t === T_ROAD_H || t === T_ROAD_V || t === T_ROAD_X;
-function buildLamps() {
-    const xs = [];
-    const ys = [];
-    const dirs = [
-        [1, 0],
-        [-1, 0],
-        [0, 1],
-        [0, -1]
-    ];
-    for (let ty = 1; ty < MAP_SIZE - 1; ty++)
-        for (let tx = 1; tx < MAP_SIZE - 1; tx++) {
-            if (mapGrid[ty][tx] !== T_PAVEMENT || (tx + ty) % 3 !== 0) continue;
-            for (const [dx, dy] of dirs)
-                if (isRoad(mapGrid[ty + dy][tx + dx])) {
-                    xs.push((tx + 0.5 + dx * 0.38) * TILE);
-                    ys.push((ty + 0.5 + dy * 0.38) * TILE);
-                    break;
-                }
-        }
-    lampX = Float32Array.from(xs);
-    lampY = Float32Array.from(ys);
-}
+// One canvas: a radial falloff and a cone pointing along +x from its left edge
 const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: coarse)').matches;
 const DIV = COARSE ? 6 : 4; // lightmap pixel = DIV screen px
 
-// One canvas: a radial falloff and a cone pointing along +x from its left edge
-function lightFrames() {
+let frameCache = null;
+export function lightFrames() {
+    if (frameCache) return frameCache;
     const c = makeCanvas(200, 68);
     drawRegion(c, 0, 0, 1, (g) => {
         const r = g.createRadialGradient(34, 34, 0, 34, 34, 32);
@@ -77,7 +52,7 @@ function lightFrames() {
     });
     const source = canvasTexture(c, true).source;
     const f = (x, y, w, h) => new Texture({ source, frame: new Rectangle(x, y, w, h) });
-    return { radial: f(2, 2, 64, 64), cone: f(70, 2, 128, 64) };
+    return (frameCache = { radial: f(2, 2, 64, 64), cone: f(70, 2, 128, 64) });
 }
 
 export class Lighting {
@@ -107,11 +82,17 @@ export class Lighting {
         this.map = layer.addChild(new Sprite(this.rt));
         this.map.blendMode = 'multiply';
         this.map.visible = false;
-        // emissive things drawn after the multiply, so they stay bright: cores in world space (mirrors the camera) and
-        // lit windows in screen space (handed to the Scene)
+        // emissive things drawn after the multiply, so they stay bright: cores in world space (mirrors the camera), and
+        // screen-space lit windows and lamp heads, which are first rendered in painter's order into their own target
+        // (the Scene fills glowRoot) so nearer buildings hide them, then added over the lit scene
         this.glowWorld = layer.addChild(new Container());
-        this.glowScreen = layer.addChild(new Container());
-        this.glowWorld.visible = this.glowScreen.visible = false;
+        this.glowWorld.visible = false;
+        this.glowRoot = new Container();
+        this.glowRoot.sortableChildren = true;
+        this.glowRT = RenderTexture.create({ width: view.w, height: view.h, resolution: view.dpr });
+        this.glowMap = layer.addChild(new Sprite(this.glowRT));
+        this.glowMap.blendMode = 'add';
+        this.glowMap.visible = false;
         this.glows = [];
         for (let i = 0; i < LIGHT_CAP; i++) {
             const sp = new Sprite(f.radial);
@@ -125,6 +106,7 @@ export class Lighting {
     }
     resize(w, h) {
         this.rt.resize(Math.ceil(w / DIV), Math.ceil(h / DIV));
+        this.glowRT.resize(w, h, view.dpr);
     }
     begin() {
         lights.clear();
@@ -134,10 +116,10 @@ export class Lighting {
         if (!worldClock.dark) return;
         const flash = Math.floor(nowSec * 10) % 2 === 0;
         const g = worldClock.glow01;
-        if (!lampX) buildLamps();
-        for (let i = 0; i < lampX.length; i++)
-            if (isOnScreen(lampX[i], lampY[i], 260))
-                lights.add(KIND.RADIAL, lampX[i], lampY[i], 0, 200, LAMP, 0.8 * g, 6);
+        const lamps = getLamps();
+        for (let i = 0; i < lamps.count; i++)
+            if (isOnScreen(lamps.x[i], lamps.y[i], 260))
+                lights.add(KIND.RADIAL, lamps.x[i], lamps.y[i], 0, 200, LAMP, 0.8 * g);
         for (const c of cars) {
             if (!isOnScreen(c.x, c.y, 320)) continue;
             const skin = skinOf(c);
@@ -152,8 +134,16 @@ export class Lighting {
                 const len = skin.dh;
                 const ca = Math.cos(c.angle);
                 const sa = Math.sin(c.angle);
-                lights.add(KIND.CONE, c.x + ca * len * 0.48, c.y + sa * len * 0.48, c.angle, 230, HEADLIGHT, 0.95);
-                lights.add(KIND.RADIAL, c.x + ca * len * 0.55, c.y + sa * len * 0.55, 0, 52, HEADLIGHT, 0.5, 4);
+                // two headlamps side by side
+                const fx = c.x + ca * len * 0.5;
+                const fy = c.y + sa * len * 0.5;
+                const hs = skin.dw * 0.3;
+                for (const sgn of [-1, 1]) {
+                    const lx = fx - sa * hs * sgn;
+                    const ly = fy + ca * hs * sgn;
+                    lights.add(KIND.CONE, lx, ly, c.angle, 230, HEADLIGHT, 0.8, 0, 0.36);
+                    lights.add(KIND.RADIAL, lx, ly, 0, 34, HEADLIGHT, 0.5, 3.2);
+                }
                 // tail lights, brighter on the brake
                 const bx = c.x - ca * len * 0.5;
                 const by = c.y - sa * len * 0.5;
@@ -176,7 +166,9 @@ export class Lighting {
     // Draws the lightmap into its texture and shows it; hides it (and skips the pass) in daylight
     render() {
         const dark = worldClock.dark;
-        this.map.visible = this.glowWorld.visible = this.glowScreen.visible = dark;
+        this.map.visible = this.glowWorld.visible = dark;
+        const night = worldClock.glow01 > 0.02;
+        this.glowMap.visible = night;
         if (!dark) return;
         const w = this.world;
         this.cam.position.set(w.x / DIV, w.y / DIV);
@@ -193,7 +185,7 @@ export class Lighting {
             sp.rotation = lights.angle[i];
             // a radial frame is 64 px across, a cone frame 128 long: both reach `radius` world px
             const r = lights.radius[i];
-            if (cone) sp.scale.set(r / 128, (r * 0.7) / 64);
+            if (cone) sp.scale.set(r / 128, (r * lights.spread[i]) / 64);
             else sp.scale.set((r * 2) / 64);
             sp.tint = lights.tint[i];
             sp.alpha = lights.intensity[i];
@@ -220,5 +212,15 @@ export class Lighting {
         const a = worldClock.ambient;
         this.renderer.render({ container: this.root, target: this.rt, clear: true, clearColor: [a.r, a.g, a.b, 1] });
         this.map.setSize(view.w, view.h);
+        if (night) {
+            this.renderer.render({
+                container: this.glowRoot,
+                target: this.glowRT,
+                clear: true,
+                clearColor: [0, 0, 0, 1]
+            });
+            this.glowMap.alpha = worldClock.glow01;
+            this.glowMap.setSize(view.w, view.h);
+        }
     }
 }

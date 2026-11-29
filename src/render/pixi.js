@@ -158,7 +158,7 @@ export async function initPixi(wrapper, gameCanvas) {
     bigMini = new MiniPool(layers.groundProps, 260);
     missionRing = layers.groundProps.addChild(new Graphics());
     lighting = new Lighting(app.renderer, layers.light, world);
-    scene = new Scene(layers.screen, lighting.glowScreen);
+    scene = new Scene(layers.screen, lighting.glowRoot);
     hud = new Hud(layers.uiWorld);
 
     paper = new TilingSprite({ texture: canvasTexture(GRIME.paper), width: view.w, height: view.h });

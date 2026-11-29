@@ -14,13 +14,14 @@ export class LightTable {
         this.radius = new Float32Array(cap);
         this.tint = new Uint32Array(cap);
         this.intensity = new Float32Array(cap);
+        this.spread = new Float32Array(cap); // cone half-width as a fraction of its length
         this.core = new Float32Array(cap); // world px radius of the bright emissive dot drawn after the multiply (0 = none)
     }
     clear() {
         this.count = 0;
     }
     // returns false when the table is full (the light is dropped)
-    add(kind, x, y, angle, radius, tint, intensity, core = 0) {
+    add(kind, x, y, angle, radius, tint, intensity, core = 0, spread = 0.7) {
         const i = this.count;
         if (i >= this.cap) return false;
         this.kind[i] = kind;
@@ -31,6 +32,7 @@ export class LightTable {
         this.tint[i] = tint;
         this.intensity[i] = intensity;
         this.core[i] = core;
+        this.spread[i] = spread;
         this.count++;
         return true;
     }
