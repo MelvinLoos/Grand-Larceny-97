@@ -53,11 +53,16 @@ export const heat = {
 
 // Ambulance / fire-truck dispatch bookkeeping (see emergency.js)
 export const emergency = {
-    casualties: [], // recent ped deaths { x, y, t, decal }
+    casualties: [], // recent ped deaths { x, y, age, decal, claimed }
     ambulanceCd: 0,
     fireCd: 0,
+    singleCd: 0, // longer throttle for answering one lone street casualty (PR 15)
     medics: []
 };
+
+// Ambient-safety telemetry (PR 15): how the street treats its pedestrians. Counted, never drawn from.
+// nearMisses = a walker had to dive out of a car's path (the organic "that was close" event).
+export const impact = { nudges: 0, knockdowns: 0, plows: 0, nearMisses: 0 };
 
 // Harbor Export orders: which models are still wanted (reset after the $25,000 bonus)
 export const exportBoard = { hellcrab: false, blitz: false, cabbie: false, bumbler: false };

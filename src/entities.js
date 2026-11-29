@@ -4,7 +4,7 @@ import { DISTRICTS, getDistrictAt, pickWeighted } from './districts.js';
 import { surfaceAt } from './river.js';
 import { PUNK_HAIR, ROLE_COLORS, pedLook, SHIRT_COLORS, VEHICLE_PALETTE } from './palette.js';
 import { showPager, updateHUD } from './feedback.js';
-import { camera, cars, floatingTexts, particles, peds, pickups, player } from './state.js';
+import { camera, cars, emergency, floatingTexts, impact, particles, peds, pickups, player } from './state.js';
 import { clearBullets } from './ecs/world.js';
 import { allocCar, freeCar } from './ecs/cars.js';
 import { freePed, newPed } from './ecs/peds.js';
@@ -126,6 +126,14 @@ export function populateWorld() {
     clearTiers();
     weather.reset(); // fresh fronts, seeded from the run's RNG state without drawing from it
     worldClock.reset(); // back to 16:30, no leftover time skip from the last run
+    // Fresh dispatch bookkeeping: no ambulance cooldown (or claimed body) may survive a restart
+    emergency.casualties.length = 0;
+    emergency.ambulanceCd = 0;
+    emergency.fireCd = 0;
+    emergency.singleCd = 0;
+    emergency.medics.length = 0;
+    emergency.scanT = 0;
+    impact.nudges = impact.knockdowns = impact.plows = impact.nearMisses = 0;
     initCitizens();
 
     // Spawn Player on Central Park's north plaza

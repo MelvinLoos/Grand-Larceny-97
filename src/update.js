@@ -23,11 +23,16 @@ import { collideCarFoliage, steerAroundTrunks, trunkBlocks, updateFoliage } from
 import {
     CAR_H,
     CAR_HIT_SPEED,
+    CAR_LETHAL_SPEED,
+    CAR_MAX_IMPACT,
+    CAR_NUDGE_SPEED,
     DRIVE_LOOKAHEAD_PAD,
     DRIVE_LOOKAHEAD_S,
     FOOT_ZOOM,
     MIN_DRIVE_ZOOM,
     MIN_SPAN_FOOT,
+    PED_HURT_CD,
+    PED_KNOCKDOWN_T,
     PICKUP_RESPAWN,
     T_ROAD_X,
     WEAPONS,
@@ -62,6 +67,7 @@ import {
     cars,
     floatingTexts,
     game,
+    impact,
     keys,
     mission,
     mouse,
@@ -74,6 +80,7 @@ import {
 import { updateBullets } from './ecs/bullets.js';
 import { freePed, newPed } from './ecs/peds.js';
 import { simClock } from './sim/clock.js';
+import { TEMPER, isDistracted } from './sim/human.js';
 import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
 import { slideGrip, tractionAt } from './sim/traction.js';
@@ -201,6 +208,44 @@ function carStrikes(c, spd, ct) {
     return spd >= CAR_HIT_SPEED && c.vx * ct.nx + c.vy * ct.ny > 0.35 * spd;
 }
 
+// --- CAR-ON-PED IMPACT TIERS (PR 15) ---
+// 1) < CAR_NUDGE_SPEED: a bumper tap shoves you clear, no bloodshed.
+// 2) CAR_NUDGE_SPEED .. CAR_LETHAL_SPEED: a survivable fender-bender knockdown (6..16 HP, never lethal to a
+//    healthy 25 HP citizen), plus a crisp lateral kick so the braking car does not roll over you again.
+// 3) >= CAR_LETHAL_SPEED: classic GTA plow (28..150 HP, blood, corpse) — a floored sports car still splatters.
+export function impactDamage(spd) {
+    if (spd < CAR_NUDGE_SPEED) return 0;
+    if (spd < CAR_LETHAL_SPEED) return 6 + (10 * (spd - CAR_NUDGE_SPEED)) / (CAR_LETHAL_SPEED - CAR_NUDGE_SPEED);
+    return Math.min(CAR_MAX_IMPACT, 28 + 122 * Math.min(1, (spd - CAR_LETHAL_SPEED) / 235));
+}
+
+// Knockback impulse in px/s for each tier (the existing 1-4*dt decay turns this into ~40-125 px of travel)
+export function impactKick(spd) {
+    if (spd < CAR_NUDGE_SPEED) return 60 + 0.6 * spd;
+    if (spd < CAR_LETHAL_SPEED) return 90 + 0.9 * spd;
+    return Math.min(560, 150 + 1.1 * spd);
+}
+
+// Shove a walker out of the hull: mostly sideways out of the car's lane (so a braking car cannot run them over
+// again) plus a little along the push-out normal. Deterministic: the tie-break on a dead-centre hit is +1.
+function shovePed(p, c, ct, spd) {
+    const kick = impactKick(spd);
+    const ux = c.vx / spd;
+    const uy = c.vy / spd;
+    const side = Math.sign((p.x - c.x) * -uy + (p.y - c.y) * ux) || 1;
+    const ex = ct.nx * 0.45 + -uy * side * 0.9;
+    const ey = ct.ny * 0.45 + ux * side * 0.9;
+    const el = Math.hypot(ex, ey) || 1;
+    p.kbx = (ex / el) * kick;
+    p.kby = (ey / el) * kick;
+    const px = p.x + ct.nx * (ct.depth + 1);
+    const py = p.y + ct.ny * (ct.depth + 1);
+    if (!isSolidAt(px, py, 8)) {
+        p.x = px;
+        p.y = py;
+    }
+}
+
 // --- PEDESTRIAN NAVIGATION ---
 // Headings a blocked walker tries before giving up: the way it wanted, then a fan either side, square, and back.
 // Turned-blind pedestrians (one 90/180 degree snap per frame) could spin on the spot forever once boxed in.
@@ -223,6 +268,52 @@ function nearestOpenFootPoint(x, y) {
         }
     }
     return null;
+}
+
+// --- STREET-SMART WALKING (PR 15) ---
+// Time-To-Collision check for a point the walker is about to step onto: true when no car is on a course to reach
+// it inside `ttcSec` (2.5 s cautious / 1.9 s average / 1.25 s reckless). The search radius is capped so the
+// query stays a handful of spatial cells; the fwd/lat corridor does the real filtering.
+function curbClear(x, y, ttcSec, distracted) {
+    const R = Math.min(420, ttcSec * 320);
+    const near = carHash.query(x, y, R);
+    for (let k = 0; k < near; k++) {
+        const c = cars[carHash.out[k]];
+        if (c.hp <= 0 || c.airborne) continue;
+        const spd = Math.hypot(c.vx, c.vy);
+        if (spd < 40) continue;
+        const dx = x - c.x;
+        const dy = y - c.y;
+        const fx = c.vx / spd;
+        const fy = c.vy / spd;
+        const fwd = dx * fx + dy * fy; // car -> the point, along the car's heading
+        const lat = Math.abs(-dx * fy + dy * fx);
+        if (fwd <= -15 || lat >= 38) continue; // behind it, or not in the crossing corridor
+        if (distracted && fwd > 70) continue; // checking the pager: far traffic goes unnoticed
+        if (fwd / spd < ttcSec) return false;
+    }
+    return true;
+}
+
+// Nearest curb a walker can step back onto, as a heading — or null when no sidewalk is within reach (in which
+// case a ped caught mid-junction keeps crossing, just faster).
+const CURB_RINGS = [14, 22, 30];
+function nearestCurbAngle(x, y, maxR) {
+    let bestD = maxR;
+    let best = null;
+    for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        for (const r of CURB_RINGS) {
+            if (r >= bestD) continue;
+            const px = x + Math.cos(a) * r;
+            const py = y + Math.sin(a) * r;
+            if (!isSidewalkAt(px, py) || isSolidAt(px, py, 8)) continue;
+            bestD = r;
+            best = a;
+            break;
+        }
+    }
+    return best;
 }
 
 // --- MAIN SIMULATION LOOP ---
@@ -713,12 +804,44 @@ export function update(dt) {
                 if (Math.abs(p.x - c.x) > reach || Math.abs(p.y - c.y) > reach) continue;
                 const ct = carHullContact(c, p.x, p.y, 7);
                 if (!ct) continue;
-                if (carStrikes(c, carSpd, ct)) {
-                    damagePed(p, Math.min(150, carSpd * 2), c === player.inCar);
+                if (!carStrikes(c, carSpd, ct)) {
+                    // Parked, stopped or creeping, or driving away: just a solid hull that shoves them clear
+                    if (!isSolidAt(p.x + ct.nx * ct.depth, p.y + ct.ny * ct.depth, 8)) {
+                        p.x += ct.nx * ct.depth;
+                        p.y += ct.ny * ct.depth;
+                    }
+                    continue;
+                }
+                if (carSpd < CAR_NUDGE_SPEED) {
+                    // TIER 1: a low-speed bumper nudge. Zero damage, an annoyed step-back, no bloodshed.
+                    shovePed(p, c, ct, carSpd);
+                    p.panicTimer = Math.max(p.panicTimer, 1.2);
+                    impact.nudges++;
+                    if (c === player.inCar && carSpd > 50) audio.thump(p.x, p.y);
+                    continue;
+                }
+                if (p.hurtCd > 0) {
+                    // Already hit inside the immunity window (same hull on the next frame, or a second car): no
+                    // further damage, just keep them sliding off the nose.
+                    shovePed(p, c, ct, carSpd * 0.5);
+                    continue;
+                }
+                if (carSpd < CAR_LETHAL_SPEED) {
+                    // TIER 2: survivable fender-bender knockdown — 6..16 HP, stunned for 1.1 s, then they scurry
+                    p.hurtCd = PED_HURT_CD;
+                    p.knockdownT = PED_KNOCKDOWN_T;
+                    shovePed(p, c, ct, carSpd);
+                    impact.knockdowns++;
+                    damagePed(p, impactDamage(carSpd), c === player.inCar);
                     if (c === player.inCar) audio.thump(p.x, p.y);
-                } else if (!isSolidAt(p.x + ct.nx * ct.depth, p.y + ct.ny * ct.depth, 8)) {
-                    p.x += ct.nx * ct.depth;
-                    p.y += ct.ny * ct.depth;
+                } else {
+                    // TIER 3: classic GTA plow (28..150): blood and a corpse, as it always was
+                    p.hurtCd = PED_HURT_CD;
+                    p.knockdownT = PED_KNOCKDOWN_T;
+                    shovePed(p, c, ct, carSpd);
+                    impact.plows++;
+                    damagePed(p, impactDamage(carSpd), c === player.inCar);
+                    if (c === player.inCar) audio.thump(p.x, p.y);
                 }
             }
             if (!player.inCar && player.deadTimer <= 0 && Math.abs(player.x - c.x) < reach + 6) {
@@ -802,6 +925,12 @@ export function update(dt) {
             if (Math.abs(p.kbx) + Math.abs(p.kby) < 12) p.kbx = p.kby = 0;
         }
 
+        // Impact immunity + knockdown clock, and this ped's own temperament/attention state for the frame (PR 15)
+        if (p.hurtCd > 0) p.hurtCd = Math.max(0, p.hurtCd - dt);
+        if (p.knockdownT > 0) p.knockdownT = Math.max(0, p.knockdownT - dt);
+        const temper = TEMPER[p.temper];
+        const distracted = p.role === 'civilian' && isDistracted(p.traitSeed, simClock.now);
+
         // Reflexively dodge fast oncoming cars!
         if (p.role === 'civilian' || p.role === 'hallelujah') {
             const nearCars = carHash.query(p.x, p.y, 168);
@@ -809,13 +938,19 @@ export function update(dt) {
                 const c = cars[carHash.out[k]];
                 if (c.hp <= 0) continue;
                 const cSpd = Math.hypot(c.vx, c.vy);
-                if (cSpd < 135) continue;
                 const dx = p.x - c.x;
                 const dy = p.y - c.y;
                 const d = Math.hypot(dx, dy);
-                if (d < 120) {
+                // A horn within earshot snaps a distracted walker awake immediately, mid-stride
+                if (c.hornAt > 0 && simClock.now - c.hornAt < 0.35 && d < 180) {
+                    p.panicTimer = Math.max(p.panicTimer, 2.6);
+                }
+                const asleep = distracted && p.panicTimer <= 0; // pager-walkers react late to a car...
+                if (cSpd < (asleep ? 175 : 135)) continue;
+                if (d < (asleep ? 70 : 120)) {
                     const approachDot = (dx * c.vx + dy * c.vy) / (d * cSpd);
                     if (approachDot > 0.78) {
+                        if (p.panicTimer <= 0) impact.nearMisses++; // a genuine "that was close" dive
                         p.panicTimer = 2.8;
                         // Dive perpendicular to oncoming vehicle toward nearest sidewalk. Keep the dive the walker is
                         // already running: re-aiming every frame flips a pinned ped 180 degrees on the spot.
@@ -930,36 +1065,38 @@ export function update(dt) {
             p.y += Math.sin(p.angle) * p.speed * dt;
         } else {
             // Normal sidewalk stroll, safe zebra-crosswalk crossing, or panic sprint
+            if (p.knockdownT > 0) continue; // knocked down: lie still while the shove and the stun play out
             if (p.panicTimer > 0) p.panicTimer -= dt;
             const panic = p.panicTimer > 0;
-            const spd = panic ? 118 : p.speed * (p.role === 'civilian' && weather.rain01 > 0.35 ? 1.3 : 1);
-            const heading = steerAroundTrunks(p.x, p.y, p.angle);
+            const rainHurry = p.role === 'civilian' && weather.rain01 > 0.35 ? 1.3 : 1;
+            // Mid-crosswalk awareness: a car bearing down inside 1.3 s makes them HUSTLE (1.55x) toward the curb
+            // they came from; caught mid-junction with no curb within a stride, they sprint straight across.
+            let hustle = 1;
+            let curbAim = null;
+            if (tileAtWorld(p.x, p.y) === T_ROAD_X && !curbClear(p.x, p.y, 1.3, false)) {
+                hustle = 1.55;
+                curbAim = nearestCurbAngle(p.x, p.y, 28);
+            }
+            const spd = (panic ? 118 : p.speed * (p.role === 'civilian' ? temper.walk : 1) * rainHurry) * hustle;
+            const heading = curbAim ?? steerAroundTrunks(p.x, p.y, p.angle);
             const onPavement = isSidewalkAt(p.x, p.y);
             let crossRoll; // at most one crossing roll per ped per frame, however many headings get tried
 
             // Pedestrians stay on sidewalks/parks, only entering roads at T_ROAD_X crosswalks when clear of cars!
-            const tryStep = (ang) => {
+            // `allowRoad` is the panicked last resort: only after every sidewalk escape angle has been tried.
+            const tryStep = (ang, allowRoad) => {
                 const nx = p.x + Math.cos(ang) * spd * dt;
                 const ny = p.y + Math.sin(ang) * spd * dt;
                 if (isSolidAt(nx, ny, 8) || trunkBlocks(p.x, p.y, nx, ny, 8)) return false;
                 const curT = tileAtWorld(p.x, p.y);
                 const nt = tileAtWorld(nx, ny);
-                let ok = isSidewalkAt(nx, ny) || (panic && !isSolidTile(nt));
+                let ok = isSidewalkAt(nx, ny) || (allowRoad && panic && !isSolidTile(nt));
                 if (!ok && nt === T_ROAD_X) {
-                    // If already crossing, finish crossing; if stepping off curb, check oncoming traffic first
+                    // If already crossing, finish crossing; if stepping off curb, wait for a real TTC gap
                     if (curT === T_ROAD_X) ok = true;
                     else {
-                        let roadClear = true;
-                        const nearRoad = carHash.query(nx, ny, 183);
-                        for (let k = 0; k < nearRoad; k++) {
-                            const c = cars[carHash.out[k]];
-                            if (c.hp > 0 && c.speed > 40 && Math.hypot(c.x - nx, c.y - ny) < 135) {
-                                roadClear = false;
-                                break;
-                            }
-                        }
-                        crossRoll ??= simRand() < 0.35;
-                        ok = roadClear && crossRoll;
+                        crossRoll ??= simRand() < 0.35; // the 35% "can be bothered to cross" roll, unchanged
+                        ok = crossRoll && curbClear(nx, ny, temper.ttc, distracted);
                     }
                 }
                 // If somehow mid-road, walk shortest way off road
@@ -983,12 +1120,22 @@ export function update(dt) {
 
             // The wanted heading first, then the escape fan: a blocked walker must find a way round in this same
             // frame, or it just stands there snapping 90-180 degrees a frame (a wedged one spins forever).
+            // Panic prefers sidewalks across the whole fan first; only a walker with every sidewalk angle blocked
+            // falls back to running over asphalt (the old code let panic jump straight into live traffic lanes).
             let stepped = false;
             for (const off of PED_ESCAPE_FAN) {
-                if (!tryStep(heading + off)) continue;
+                if (!tryStep(heading + off, false)) continue;
                 p.angle = normalizeAngle(heading + off);
                 stepped = true;
                 break;
+            }
+            if (!stepped && panic) {
+                for (const off of PED_ESCAPE_FAN) {
+                    if (!tryStep(heading + off, true)) continue;
+                    p.angle = normalizeAngle(heading + off);
+                    stepped = true;
+                    break;
+                }
             }
             if (!stepped) {
                 // Boxed in: step out to open ground rather than turning on the spot

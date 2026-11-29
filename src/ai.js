@@ -15,10 +15,28 @@ import { deployCrew } from './lawforce.js';
 import { cars, heat, mapGrid, peds, player } from './state.js';
 import { carHash, pedHash } from './world/spatial.js';
 import { simRand } from './sim/rng.js';
+import { simClock } from './sim/clock.js';
+import { TEMPER, carSeed, isDistracted, temperOf } from './sim/human.js';
 import { slideGrip, tractionAt } from './sim/traction.js';
 
 // --- SMART TRAFFIC & POLICE DRIVING AI ---
-export function driveAICarToward(c, targetX, targetY, desiredSpeed, dt) {
+export const BRAKE_ACCEL = 250; // px/s² the stopping-distance lookahead assumes
+export const SOFT_BRAKE_RATE = 6.5; // gentle cornering / following (the pre-PR-15 rate)
+export const HARD_BRAKE_RATE = 13.5; // an emergency stop, dry asphalt; scaled by traction
+
+// How much road a car needs to pull up from `speed` on the current surface, plus a reaction cushion. Dry at 245 px/s
+// is ~168 px; a soaked road is ~266 px; a soaked bridge deck ~333 px. Never shorter than 95 px.
+export function stoppingDist(speed, trac) {
+    return Math.max(95, (speed * speed) / (2 * BRAKE_ACCEL * trac) + 48);
+}
+
+// The fastest a car may still be travelling with `dist` px left to the hazard: the speed that BRAKE_ACCEL can scrub
+// in the room beyond a 26 px comfort margin. Used for the gentle approach band outside the emergency-stop radius.
+export function brakeProfile(dist, trac) {
+    return Math.sqrt(Math.max(0, 2 * BRAKE_ACCEL * trac * (dist - 26)));
+}
+
+export function driveAICarToward(c, targetX, targetY, desiredSpeed, dt, brakeRate = SOFT_BRAKE_RATE) {
     // Unstick reversing maneuver if wedged against an obstacle
     if (c.reverseTimer > 0) {
         c.reverseTimer -= dt;
@@ -54,7 +72,7 @@ export function driveAICarToward(c, targetX, targetY, desiredSpeed, dt) {
     let fwd = c.vx * fx + c.vy * fy;
     let lat = c.vx * rx + c.vy * ry;
 
-    const accelRate = finalTargetSpd < fwd ? 6.5 * trac : 3.8;
+    const accelRate = finalTargetSpd < fwd ? brakeRate * trac : 3.8;
     fwd += (finalTargetSpd - fwd) * accelRate * dt;
     lat *= flats ? 0.94 : slideGrip(0.78, trac); // High lateral tire grip keeps AI cleanly inside lanes (blown tires slide)!
 
@@ -79,9 +97,14 @@ export function updateTrafficCarAI(c, dt) {
     const tx = Math.floor(c.x / TILE);
     const ty = Math.floor(c.y / TILE);
     const curTile = tileAtWorld(c.x, c.y);
+    // Innate temperament and this moment's attention, both from the car's own identity (PR 15: no RNG)
+    const seed = carSeed(c);
+    const tem = TEMPER[temperOf(seed)];
+    const dazed = isDistracted(seed, simClock.now); // tuning the radio: sees 45% less road
+    const trac = tractionAt(c.x, c.y);
 
     let targetX, targetY;
-    let desiredSpeed = c.cruiseSpeed;
+    let desiredSpeed = c.cruiseSpeed * tem.cruise;
 
     if (!isRoadTileType(curTile)) {
         // Knocked off-road onto sidewalk/grass -> smoothly recover to closest road tile!
@@ -185,6 +208,16 @@ export function updateTrafficCarAI(c, dt) {
                             }
                         }
                     }
+                    // Pedestrians already inside the junction tile: pre-ease so a turning car can pull up for them
+                    const nearPX = pedHash.query(interX, interY, TILE * 0.5);
+                    for (let k = 0; k < nearPX; k++) {
+                        const p = peds[pedHash.out[k]];
+                        if (p.hp <= 0) continue;
+                        if (Math.abs(p.x - interX) < TILE * 0.5 && Math.abs(p.y - interY) < TILE * 0.5) {
+                            desiredSpeed *= 0.65;
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -206,24 +239,44 @@ export function updateTrafficCarAI(c, dt) {
         }
     }
 
-    // Forward Traffic & Pedestrian Spacing Sensor
+    // Forward Traffic & Pedestrian Spacing Sensor — speed-, traction- and attention-aware (PR 15)
     const fx = Math.cos(c.angle);
     const fy = Math.sin(c.angle);
+    const rx = -fy;
+    const ry = fx;
+    const stop = stoppingDist(c.speed, trac); // pads the last ~48 px of reaction room
+    // A distracted driver looks at the road 45% less: they brake late enough that a pedestrian they do catch
+    // becomes a survivable fender-bender rather than a clean stop.
+    const look = stop * tem.look * (dazed ? 0.55 : 1);
+    let hard = false; // a genuine emergency stop this frame: brake hard, maybe honk
 
-    const nearC = carHash.query(c.x, c.y, 182);
+    // Widen the corridor near a junction so approaching/turning cars spot the walkers stepping off the curb
+    let nearX = curTile === T_ROAD_X;
+    if (!nearX) {
+        const ntx = tx + DIR_VECS[c.roadDir].dx;
+        const nty = ty + DIR_VECS[c.roadDir].dy;
+        if (isRoadCell(ntx, nty) && mapGrid[nty][ntx] === T_ROAD_X)
+            nearX = Math.hypot((ntx + 0.5) * TILE - c.x, (nty + 0.5) * TILE - c.y) < 130;
+    }
+    const lat = nearX ? 30 : 22;
+
+    const nearC = carHash.query(c.x, c.y, look + 60);
     for (let k = 0; k < nearC; k++) {
         const other = cars[carHash.out[k]];
         if (other === c) continue;
         const dx = other.x - c.x;
         const dy = other.y - c.y;
         const fwdDist = dx * fx + dy * fy;
-        const latDist = Math.abs(-dx * fy + dy * fx);
+        const latDist = Math.abs(dx * rx + dy * ry);
 
-        if (fwdDist > 0 && fwdDist < 130 && latDist < 26) {
-            if (fwdDist < 62) {
+        const gap = stop * tem.follow; // reckless drivers tailgate; cautious ones hang back
+        if (fwdDist > 0 && fwdDist < gap + 40 && latDist < 26) {
+            if (fwdDist < gap * 0.5) {
                 desiredSpeed = 0;
+                hard = true;
                 if (other === player.inCar && c.honkCooldown <= 0 && Math.hypot(c.x - player.x, c.y - player.y) < 420) {
                     c.honkCooldown = 4 + simRand() * 3;
+                    c.hornAt = simClock.now;
                     audio.horn(c);
                 }
             } else {
@@ -238,30 +291,51 @@ export function updateTrafficCarAI(c, dt) {
         const dx = player.x - c.x;
         const dy = player.y - c.y;
         const fwdDist = dx * fx + dy * fy;
-        const latDist = Math.abs(-dx * fy + dy * fx);
-        if (fwdDist > 0 && fwdDist < 85 && latDist < 24) {
-            desiredSpeed = 0;
-            if (c.honkCooldown <= 0) {
+        const latDist = Math.abs(dx * rx + dy * ry);
+        if (fwdDist > 0 && fwdDist < Math.min(look, 110) && latDist < 24) {
+            desiredSpeed = fwdDist < stop ? 0 : Math.min(desiredSpeed, brakeProfile(fwdDist, trac));
+            hard = fwdDist < stop;
+            if (hard && c.honkCooldown <= 0) {
                 c.honkCooldown = 3.5;
+                c.hornAt = simClock.now;
                 audio.horn(c);
             }
         }
     }
 
-    const nearP = pedHash.query(c.x, c.y, 130);
+    const nearP = pedHash.query(c.x, c.y, look + 20);
     for (let k = 0; k < nearP; k++) {
         const p = peds[pedHash.out[k]];
+        if (p.hp <= 0) continue;
         const dx = p.x - c.x;
         const dy = p.y - c.y;
         const fwdDist = dx * fx + dy * fy;
-        const latDist = Math.abs(-dx * fy + dy * fx);
-        if (fwdDist > 0 && fwdDist < 78 && latDist < 22) {
-            desiredSpeed = 0;
-            break;
+        const latSigned = dx * rx + dy * ry;
+        const latDist = Math.abs(latSigned);
+        if (fwdDist <= 0 || fwdDist >= look || latDist >= lat) continue;
+        // Don't stop for someone already walking away from the lane (a ped on the far curb stepping back up)
+        const pedLat = Math.cos(p.angle) * rx + Math.sin(p.angle) * ry;
+        const walkingAway = Math.abs(latSigned) > 10 && pedLat * Math.sign(latSigned) > 0.55 && p.speed > 20;
+        if (walkingAway && fwdDist > 40) continue;
+        if (fwdDist < stop) {
+            desiredSpeed = 0; // inside the stopping distance: a real emergency stop
+            hard = true;
+        } else {
+            desiredSpeed = Math.min(desiredSpeed, brakeProfile(fwdDist, trac));
         }
     }
 
-    driveAICarToward(c, targetX, targetY, desiredSpeed, dt);
+    // A hard stop from speed: a little tyre slip and a horn (which wakes distracted walkers within earshot)
+    if (hard && c.speed > 160) {
+        c.slip = Math.max(c.slip || 0, 90); // read by the existing screech loop (audio/vehicles.js)
+        if (c.honkCooldown <= 0) {
+            c.honkCooldown = (3.5 + simRand() * 2) / tem.horn;
+            c.hornAt = simClock.now;
+            audio.horn(c);
+        }
+    }
+
+    driveAICarToward(c, targetX, targetY, desiredSpeed, dt, hard ? HARD_BRAKE_RATE : SOFT_BRAKE_RATE);
 }
 
 // Next waypoint along the road-weighted flow field `field` (police pursuit, ambulances, fire trucks)

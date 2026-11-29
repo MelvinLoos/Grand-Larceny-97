@@ -90,6 +90,33 @@ function dispatchAmbulance() {
             return;
         }
     }
+
+    // A peaceful street: on a rare lone accident (and no heat) paramedics still roll, on a longer cooldown, so
+    // corpses do not pile up over a long session and the victim gets back on their feet.
+    if (player.wanted >= 1 || emergency.singleCd > 0) return;
+    for (const a of emergency.casualties) {
+        if (a.claimed || Math.hypot(a.x - player.x, a.y - player.y) > 1800) continue;
+        const spot = pickRoadSpawnNear(a.x, a.y, 700, 1100);
+        if (!spot) return;
+        const c = createCar('ambulance', spot.x, spot.y, spot.angle, 'rescue');
+        const flow = acquireField(c);
+        if (!flow) return freeCar(c);
+        c.rescue = {
+            kind: 'ambulance',
+            state: 'drive',
+            targets: [a],
+            flow,
+            flowT: 0,
+            age: 0,
+            t: 0,
+            medics: []
+        };
+        addCar(c);
+        a.claimed = true;
+        emergency.ambulanceCd = 35;
+        emergency.singleCd = 45;
+        return;
+    }
 }
 
 function dispatchFireTruck() {
@@ -131,10 +158,14 @@ function updateWrecks(dt) {
 export function updateEmergency(dt) {
     emergency.ambulanceCd -= dt;
     emergency.fireCd -= dt;
+    emergency.singleCd = Math.max(0, emergency.singleCd - dt);
+    // A peaceful street keeps the record around long enough for a single ambulance to answer it (the pair
+    // dispatch window stays the old 30 s); a claimed body is dropped the moment a crew is on its way.
+    const casLife = player.wanted >= 1 ? 30 : 120;
     for (let i = emergency.casualties.length - 1; i >= 0; i--) {
         const q = emergency.casualties[i];
         q.age += dt;
-        if (q.age > 30 || q.claimed) emergency.casualties.splice(i, 1);
+        if (q.age > casLife || q.claimed) emergency.casualties.splice(i, 1);
     }
     updateWrecks(dt);
 

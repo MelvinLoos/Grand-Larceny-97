@@ -332,7 +332,9 @@ export function damagePed(ped, amount, byPlayer = true) {
             emergency.casualties.push({ x: ped.x, y: ped.y, age: 0, decal: corpse, claimed: false });
         }
     }
-    addDecal('blood', ped.x, ped.y, 0, 7 + simRand() * 5, 'rgba(185, 28, 28, 0.75)');
+    // Only a killing blow, or a real wound, paints the ground: a 6..16 HP low-speed fender-bender must not leave
+    // crime-scene blood pools on every crosswalk (the ped still panics and limps off).
+    if (ped.hp <= 0 || amount >= 18) addDecal('blood', ped.x, ped.y, 0, 7 + simRand() * 5, 'rgba(185, 28, 28, 0.75)');
     if (ped.hp <= 0) {
         if (byPlayer) {
             const pts = ped.role === 'cop' ? 500 : isLaw(ped) ? 900 : ped.role === 'boss' ? 2500 : 100;

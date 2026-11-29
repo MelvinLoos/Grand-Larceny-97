@@ -3,6 +3,7 @@ import { toggleEnterExitVehicle } from './combat.js';
 import { buzz } from './haptics.js';
 import { safeInsets } from './safe.js';
 import { game, keys, player, stick } from './state.js';
+import { simClock } from './sim/clock.js';
 import { cycleRadio, cycleWeapon, measureHud, toggleHeadlights } from './ui.js';
 
 const RADIUS = 56;
@@ -190,12 +191,18 @@ function setupButtons() {
                 clearTimeout(lightTimer);
                 const c = lightCar;
                 lightCar = null;
-                if (c.hp > 0) audio.horn(c); // a short tap still honks, just on release
+                if (c.hp > 0) {
+                    c.hornAt = simClock.now; // a horn snaps nearby distracted walkers awake (PR 15)
+                    audio.horn(c); // a short tap still honks, just on release
+                }
                 return;
             }
             clearTimeout(hornTimer);
             if (hornCar && performance.now() - hornT0 >= SIREN_HOLD_MS) latchSiren();
-            else if (hornCar && !hornHeld) audio.horn(hornCar); // a tap honks and leaves a wailing siren alone
+            else if (hornCar && !hornHeld) {
+                if (hornCar.hp > 0) hornCar.hornAt = simClock.now;
+                audio.horn(hornCar); // a tap honks and leaves a wailing siren alone
+            }
             hornCar = null;
         }
     );

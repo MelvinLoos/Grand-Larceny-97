@@ -29,7 +29,15 @@ export const VehicleDamage = {
     tires: u8(), // bits 0..3 = FL FR RL RR popped
     flags: new Uint16Array(MAX_EID)
 };
-export const Gadgets = { flags: u8(), station: u8(), hornCd: f64(), bombState: u8(), bombT: f64(), beepT: f64() };
+export const Gadgets = {
+    flags: u8(),
+    station: u8(),
+    hornCd: f64(),
+    hornAt: f64(), // sim-clock time of the last horn (0 = never): nearby distracted peds snap awake (PR 15)
+    bombState: u8(),
+    bombT: f64(),
+    beepT: f64()
+};
 export const Turret = { angle: f64(), targetAngle: f64() };
 export const Crew = { flags: u8(), crewCount: u8(), deployT: f64() };
 export const TrafficNav = {
@@ -134,6 +142,7 @@ const FIELDS = {
     headlightsOff: bit(Gadgets.flags, GF.HEADLIGHTS_OFF),
     radioStation: en(Gadgets.station, STATION_KEYS, 'radio station'),
     honkCooldown: num(Gadgets.hornCd),
+    hornAt: num(Gadgets.hornAt),
     bombTimer: num(Gadgets.bombT),
     bombBeep: num(Gadgets.beepT),
     // bombState: NONE -> FITTED (hasBomb) -> ARMED (bombArmed); detonating clears bombArmed then hasBomb
