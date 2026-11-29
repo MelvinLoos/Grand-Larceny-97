@@ -84,7 +84,12 @@ const COMPOUNDS = [
     { id: 'hospital-west', kind: 'hospital', name: 'CITY GENERAL', bx: 0, by: 2 },
     { id: 'precinct-west', kind: 'precinct', name: 'NBPD MIDTOWN PRECINCT', bx: 2, by: 11 },
     { id: 'hospital-east', kind: 'hospital', name: 'NEON BAY GENERAL - PARKSIDE', bx: 11, by: 2 },
-    { id: 'precinct-east', kind: 'precinct', name: 'NBPD HARBOR PRECINCT', bx: 12, by: 10 }
+    { id: 'precinct-east', kind: 'precinct', name: 'NBPD HARBOR PRECINCT', bx: 12, by: 10 },
+    // Firehouses (PR 17): one on each bank, on plain plaza blocks the seeded pedestrian spawner never samples (so the
+    // golden RNG stream is untouched; verified by tests/firehouse.test.js). CENTRAL sits central-west; HARBOR sits on
+    // the dockyard block beside NBPD Harbor, > 4,600 px from Central Park so it never wakes during the golden run.
+    { id: 'firehouse-west', kind: 'firehouse', name: 'NBFD CENTRAL', bx: 5, by: 5 },
+    { id: 'firehouse-east', kind: 'firehouse', name: 'NBFD HARBOR', bx: 13, by: 10 }
 ];
 const COMPOUND_BLOCKS = new Set(COMPOUNDS.map((c) => `${c.bx},${c.by}`));
 // US CROSS HOSPITAL: a 0.42 clinical tower on the west, a 0.16 ER intake wing with a warm red canopy band, and the L
@@ -142,6 +147,35 @@ const COMPOUND_LOOKS = {
             roofDetail: 'skylights',
             roofBand: CURB.POOL
         }
+    },
+    // NBFD FIREHOUSE: a wide, low brick-red apparatus hall (rollup bay header) paired with a tall, narrow hose-drying
+    // drill tower (bell/siren hut). The inverse silhouette of the hospital (tall slab + low nub) and a warm masonry
+    // palette foreign to both, so it never reads as a recoloured hospital cube.
+    firehouse: {
+        groundCurb: CURB.FIRE,
+        main: {
+            h: 0.48,
+            roof: '#7c241d',
+            wall: '#6a1f19',
+            dark: '#4f1713',
+            win: '#f7d9a0',
+            winAlpha: 0.22,
+            emblem: null,
+            roofDetail: 'bell',
+            roofBand: CURB.NONE
+        },
+        wing: {
+            h: 0.24,
+            roof: '#9e2f26',
+            wall: '#8a2a22',
+            dark: '#6b201a',
+            win: '#f3d9c8',
+            winAlpha: 0.28,
+            emblem: 'firehouse',
+            roofDetail: null,
+            bayDoors: true,
+            roofBand: CURB.FIRE
+        }
     }
 };
 const FENCE_TOP = 24; // chain-link stands taller than a car
@@ -171,13 +205,16 @@ export const LANDMARKS = {
     },
     exportBoard: { x: 0, y: 0 },
     keepClear: [],
-    // Compounds (hospitals / precincts) resolved against the finished map: { id, name, tx, ty, rect, wings, lot,
-    // open, x, y, respawn, parking, emblem, curb, row }. `lotCars` are the ambulances and cruisers spawned at their
-    // aprons (spawned last). `compoundLots` are the 3x3 block rects, kept clear of foliage.
+    // Compounds (hospitals / precincts / firehouses) resolved against the finished map: { id, name, kind, tx, ty,
+    // rect, wings, lot, open, x, y, respawn, parking, mouth, emblem, curb, row }. `lotCars` are the ambulances,
+    // cruisers and fire engines spawned at their aprons (spawned last). `compoundLots` are the hospital/precinct 3x3
+    // block rects and `firehouseLots` the firehouse ones, both kept clear of foliage.
     hospitals: [],
     precincts: [],
+    firehouses: [],
     lotCars: [],
-    compoundLots: []
+    compoundLots: [],
+    firehouseLots: []
 };
 
 function rngFor(seed) {
@@ -283,15 +320,38 @@ function paintCurb(def, tx, ty, side) {
     curbSide[ty * MAP_SIZE + tx] = side;
 }
 
-// The two architectural masses of a compound: a tall 1x2 slab down the west column and a low 1x1 wing at its
-// north-east corner. Both are plain tile-aligned rectangles, so each wing gets its own render plate (`rect`) and its
-// own scene dedupe origin - every visible tile still resolves to its wing and is drawn exactly once per frame.
+// The two architectural masses of a compound. Hospitals/precincts use a tall 1x2 slab down the west column plus a low
+// 1x1 wing at the north-east corner; firehouses invert that into a wide low 2x1 apparatus hall on the north row plus a
+// tall 1x1 drill tower tucked under its west end. Both are plain tile-aligned rectangles, so each wing gets its own
+// render plate (`rect`) and its own scene dedupe origin - every visible tile still resolves to its wing and is drawn
+// exactly once per frame.
 function compoundWings(def) {
     const x0 = blockOrigin(def.bx);
     const y0 = blockOrigin(def.by);
     const X0 = x0 * TILE;
     const Y0 = y0 * TILE;
     const look = COMPOUND_LOOKS[def.kind];
+    if (def.kind === 'firehouse')
+        return [
+            {
+                key: 'tower',
+                tx: x0,
+                ty: y0 + 1,
+                tw: 1,
+                th: 1,
+                rect: { x0: X0, y0: Y0 + TILE, x1: X0 + TILE, y1: Y0 + 2 * TILE },
+                look: look.main
+            },
+            {
+                key: 'hall',
+                tx: x0,
+                ty: y0,
+                tw: 2,
+                th: 1,
+                rect: { x0: X0, y0: Y0, x1: X0 + 2 * TILE, y1: Y0 + TILE },
+                look: look.wing
+            }
+        ];
     return [
         {
             key: 'main',
@@ -320,7 +380,7 @@ function compoundWings(def) {
 function wingMeta(def, wing) {
     const look = wing.look;
     return {
-        kind: def.kind, // 'hospital' | 'precinct' -> BK.HOSPITAL | BK.PRECINCT
+        kind: def.kind, // 'hospital' | 'precinct' | 'firehouse' -> BK.HOSPITAL | BK.PRECINCT | BK.FIREHOUSE
         h: look.h,
         roof: look.roof,
         wall: look.wall,
@@ -332,8 +392,10 @@ function wingMeta(def, wing) {
         emblem: look.emblem ?? null,
         roofDetail: look.roofDetail ?? null,
         canopy: look.canopy ?? null,
+        bayDoors: look.bayDoors ?? false,
         curb: look.roofBand ?? CURB.NONE,
-        flags: def.kind === 'hospital' ? BF.RESPAWN_WASTED : BF.RESPAWN_BUSTED | BF.IMPOUND,
+        flags:
+            def.kind === 'hospital' ? BF.RESPAWN_WASTED : def.kind === 'precinct' ? BF.RESPAWN_BUSTED | BF.IMPOUND : 0,
         compound: { tx: wing.tx, ty: wing.ty },
         rect: wing.rect
     };
@@ -352,6 +414,15 @@ function compoundLot(def) {
             [x0, y0 + 2, APRON.ER_DRIVE, 1], // drive-through to the south avenue
             [x0 + 1, y0 + 2, APRON.ER_DRIVE, 1],
             [x0 + 2, y0 + 2, APRON.ER_DRIVE, 1]
+        ];
+    if (def.kind === 'firehouse')
+        return [
+            [x0 + 1, y0 + 2, APRON.FIRE_BAY, 1], // firetruck stall, open to the south avenue
+            [x0 + 2, y0, APRON.FIRE_APRON, 0], // forecourt in front of the engine hall
+            [x0 + 2, y0 + 1, APRON.FIRE_APRON, 0],
+            [x0 + 1, y0 + 1, APRON.FIRE_APRON, 0], // pre-stall forecourt, sealed by the hall/tower wings
+            [x0 + 2, y0 + 2, APRON.FIRE_APRON, 1],
+            [x0, y0 + 2, APRON.FIRE_APRON, 1]
         ];
     return [
         [x0 + 1, y0 + 1, APRON.IMPOUND_BAY, 1], // police cruiser stall
@@ -374,8 +445,10 @@ function stampCompounds() {
             w.meta = wingMeta(def, w);
             for (let j = 0; j < w.th; j++) for (let i = 0; i < w.tw; i++) setTile(w.tx + i, w.ty + j, T_BLDG, w.meta);
         }
-        def.meta = def.wings[0].meta; // the signature mass (tower / command block)
-        def.row = buildingId[y0 * MAP_SIZE + x0]; // the origin tile's registry row owns the compound's anchors
+        def.meta = def.wings[0].meta; // the signature mass (tower / command block / drill tower)
+        // The first wing's origin tile's registry row owns the compound's anchors (identical to the block origin for
+        // hospitals/precincts; for a firehouse the tall drill tower sits one tile south of the block origin).
+        def.row = buildingId[def.wings[0].ty * MAP_SIZE + def.wings[0].tx];
         def.rect = { x0, y0, x1: x0 + COMPOUND_TILES - 1, y1: y0 + COMPOUND_TILES - 1 };
         // The tile the L leaves out is a T_BAY floor: not a sidewalk and not a walk node, so no ambient pedestrian
         // spawns or paths into it, while the player can still drive over it.
@@ -405,7 +478,8 @@ function stampCompounds() {
                 paintCurb(def, a.tx, a.ty, 2); // 2 = W edge faces the compound
             else if (a.ty === y0 + 2) paintCurb(def, a.tx, a.ty, 3); // 3 = N edge
         }
-        LANDMARKS.compoundLots.push({ x0, y0, x1: x0 + 2, y1: y0 + 2 }); // whole block: no trees on the lot
+        const lotRect = { x0, y0, x1: x0 + 2, y1: y0 + 2 }; // whole block: no trees on the lot
+        (def.kind === 'firehouse' ? LANDMARKS.firehouseLots : LANDMARKS.compoundLots).push(lotRect);
     }
 }
 
@@ -428,6 +502,8 @@ function stampCompoundBarriers() {
             }
             continue;
         }
+        // A firehouse forecourt is open to the street: no fences, no gate arms to smash on rollout or return.
+        if (def.kind === 'firehouse') continue;
         const yardX = X0 + TILE; // west edge of the yard (tile x0+1)
         const yardY = Y0 + TILE; // north edge (tile y0+1)
         const yardX1 = X0 + 3 * TILE; // block east edge
@@ -468,27 +544,55 @@ function placeCompoundAnchors() {
     const at = (tx, ty) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE });
     for (const def of COMPOUNDS) {
         const hospital = def.kind === 'hospital';
+        const firehouse = def.kind === 'firehouse';
         const { tx: x0, ty: y0 } = def;
         const X0 = x0 * TILE;
         const Y0 = y0 * TILE;
-        // A hospital respawns on its plaza beside the ER; a precinct respawns at its doorstep, OUTSIDE the fenced
-        // yard (the old spot is now the impound stall). The cars face south, straight at the drive-out mouth.
-        const respawn = hospital ? at(x0 + 2, y0 + 1) : at(x0 + 2, y0);
-        const parking = hospital ? at(x0 + 2, y0) : at(x0 + 1, y0 + 1);
-        const lotSpot = hospital ? at(x0 + 1, y0 + 2) : at(x0 + 2, y0 + 1);
-        const flag = hospital ? BF.RESPAWN_WASTED : BF.RESPAWN_BUSTED;
+        // Stall, drive-out mouth and parked-rig heading per kind. The mouth is a point ON the avenue directly outside
+        // the bay: hospitals open EAST (ahead of the south bollards), precincts & firehouses open SOUTH to the street.
+        let parking,
+            mouth,
+            respawn,
+            lotSpot = null,
+            flag = 0,
+            angle;
+        if (hospital) {
+            parking = at(x0 + 2, y0); // ER bay under the intake wing, faces the east avenue
+            respawn = at(x0 + 2, y0 + 1); // RESPAWN plaza beside the ER
+            lotSpot = at(x0 + 1, y0 + 2); // health pickup round the corner
+            flag = BF.RESPAWN_WASTED;
+            angle = 0; // East: the ambulance rolls straight out before the south bollards
+            mouth = { x: (x0 + 3.5) * TILE, y: (y0 + 0.5) * TILE };
+        } else if (firehouse) {
+            parking = at(x0 + 1, y0 + 2); // firetruck stall, open south
+            respawn = parking; // (a firehouse has no respawn anchor)
+            angle = Math.PI * 0.5; // South, straight at the street
+            mouth = { x: (x0 + 1.5) * TILE, y: (y0 + 3.5) * TILE };
+        } else {
+            parking = at(x0 + 1, y0 + 1); // motor-pool cruiser stall
+            respawn = at(x0 + 2, y0); // precinct doorstep, OUTSIDE the fenced yard
+            lotSpot = at(x0 + 2, y0 + 1); // impound stall
+            flag = BF.RESPAWN_BUSTED;
+            angle = Math.PI * 0.5; // South, straight at the gate mouth
+            mouth = { x: (x0 + 1.5) * TILE, y: (y0 + 3.5) * TILE };
+        }
+
         const first = anchors.count;
-        addAnchor(AK.RESPAWN, respawn.x, respawn.y, flag, def.row);
-        // ER bay = the intake wing's street face; motor pool = the middle of the yard's drive-out mouth
-        addAnchor(
-            hospital ? AK.ER_BAY : AK.MOTOR_POOL,
-            hospital ? def.wings[1].rect.x1 : X0 + 2 * TILE,
-            hospital ? (def.wings[1].rect.y0 + def.wings[1].rect.y1) / 2 : Y0 + 3 * TILE - 3,
-            0,
-            def.row
-        );
+        if (firehouse) {
+            addAnchor(AK.FIRE_BAY, parking.x, parking.y, 0, def.row);
+        } else {
+            addAnchor(AK.RESPAWN, respawn.x, respawn.y, flag, def.row);
+            // ER bay = the intake wing's street face; motor pool = the middle of the yard's drive-out mouth
+            addAnchor(
+                hospital ? AK.ER_BAY : AK.MOTOR_POOL,
+                hospital ? def.wings[1].rect.x1 : X0 + 2 * TILE,
+                hospital ? (def.wings[1].rect.y0 + def.wings[1].rect.y1) / 2 : Y0 + 3 * TILE - 3,
+                0,
+                def.row
+            );
+            addAnchor(AK.KEEP_CLEAR, respawn.x, respawn.y, 0, def.row);
+        }
         addAnchor(AK.PARKED_CAR, parking.x, parking.y, 0, def.row);
-        addAnchor(AK.KEEP_CLEAR, respawn.x, respawn.y, 0, def.row);
         if (hospital) {
             // a health pickup round the corner of the ER: the "patched up" top-up after the respawn fee.
             // Its bob phase is fixed so populateWorld() does not draw from the gameplay RNG for it.
@@ -500,10 +604,10 @@ function placeCompoundAnchors() {
                 seed: (def.bx * 1.7 + def.by * 3.1) % 6.283
             });
             addAnchor(AK.PICKUP_SPAWN, lotSpot.x, lotSpot.y, LANDMARKS.pickups.length - 1, def.row);
-        } else {
+        } else if (!firehouse) {
             addAnchor(AK.IMPOUND_SLOT, lotSpot.x, lotSpot.y, 0, def.row);
         }
-        addAnchor(AK.KEEP_CLEAR, lotSpot.x, lotSpot.y, 0, def.row);
+        if (lotSpot) addAnchor(AK.KEEP_CLEAR, lotSpot.x, lotSpot.y, 0, def.row);
         buildings.anchorStart[def.row] = first;
         buildings.anchorCount[def.row] = anchors.count - first;
 
@@ -523,18 +627,22 @@ function placeCompoundAnchors() {
             y: respawn.y,
             respawn: { ...respawn },
             parking: { ...parking },
+            mouth: { ...mouth },
             emblem: def.meta.emblem,
             curb: def.meta.curb
         };
-        (hospital ? LANDMARKS.hospitals : LANDMARKS.precincts).push(entry);
+        (firehouse ? LANDMARKS.firehouses : hospital ? LANDMARKS.hospitals : LANDMARKS.precincts).push(entry);
         LANDMARKS.lotCars.push({
-            type: hospital ? 'ambulance' : 'police',
+            type: firehouse ? 'firetruck' : hospital ? 'ambulance' : 'police',
+            stationId: def.id,
             x: parking.x,
             y: parking.y,
-            angle: Math.PI * 0.5
+            angle
         });
         // keep trunks off the apron, the respawn spot, the parked rig and the whole lot
-        LANDMARKS.keepClear.push(respawn, parking, lotSpot);
+        if (!firehouse) LANDMARKS.keepClear.push(respawn);
+        LANDMARKS.keepClear.push(parking);
+        if (lotSpot) LANDMARKS.keepClear.push(lotSpot);
         for (const a of def.apron) LANDMARKS.keepClear.push(at(a.tx, a.ty));
     }
 }
@@ -551,8 +659,10 @@ export function buildCity() {
     LANDMARKS.keepClear.length = 0;
     LANDMARKS.hospitals.length = 0;
     LANDMARKS.precincts.length = 0;
+    LANDMARKS.firehouses.length = 0;
     LANDMARKS.lotCars.length = 0;
     LANDMARKS.compoundLots.length = 0;
+    LANDMARKS.firehouseLots.length = 0;
 
     // 1. Base grid: sea, promenade strip, avenues, bare block interiors
     resetGrid();

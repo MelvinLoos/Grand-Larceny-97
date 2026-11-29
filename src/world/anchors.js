@@ -17,7 +17,8 @@ export const AK = {
     PLAYER_SPAWN: 12,
     MISSION: 13,
     EXPORT_BOARD: 14,
-    KEEP_CLEAR: 15
+    KEEP_CLEAR: 15,
+    FIRE_BAY: 16
 };
 
 export const MAX_ANCHORS = 4096;

@@ -4,6 +4,7 @@ import { angleToRoadDir, buildFlowField, hasDriveLine, isSolidAt, normalizeAngle
 import { addCar, createCar, spawnLawPed } from './entities.js';
 import { PUNK_HAIR, SHIRT_COLORS, pedLook } from './palette.js';
 import { acquireField, releaseField, setFieldReaper } from './world/flow.js';
+import { beginReturnHome, nearestStation, wakeRig } from './sim/fleet.js';
 import { camera, cars, emergency, particles, peds, player } from './state.js';
 import { freeCar } from './ecs/cars.js';
 import { newPed } from './ecs/peds.js';
@@ -53,10 +54,12 @@ function drive(c, r, tx, ty, speed, dt) {
 }
 
 function finishRescue(c) {
-    c.aiMode = 'traffic';
-    c.sirenOn = false;
     if (c.rescue?.flow) releaseField(c.rescue.flow);
     c.rescue = null;
+    // A station-owned rig drives home and re-parks instead of dissolving into aimless traffic.
+    if (c.station && beginReturnHome(c)) return;
+    c.aiMode = 'traffic';
+    c.sirenOn = false;
     c.roadDir = c.nextRoadDir = angleToRoadDir(c.angle);
     c.intersectKey = -1;
 }
@@ -69,6 +72,12 @@ function dispatchAmbulance() {
             const a = live[i];
             const b = live[j];
             if (Math.hypot(a.x - b.x, a.y - b.y) > 400 || Math.hypot(a.x - player.x, a.y - player.y) > 2000) continue;
+            // Live station rollout: wake the nearest hospital's parked ER ambulance before conjuring one.
+            if (rollOutRig('hospital', a.x, a.y, { targets: [a, b] })) {
+                a.claimed = b.claimed = true;
+                emergency.ambulanceCd = 35;
+                return;
+            }
             const spot = pickRoadSpawnNear(a.x, a.y, 700, 1100);
             if (!spot) return;
             const c = createCar('ambulance', spot.x, spot.y, spot.angle, 'rescue');
@@ -96,6 +105,12 @@ function dispatchAmbulance() {
     if (player.wanted >= 1 || emergency.singleCd > 0) return;
     for (const a of emergency.casualties) {
         if (a.claimed || Math.hypot(a.x - player.x, a.y - player.y) > 1800) continue;
+        if (rollOutRig('hospital', a.x, a.y, { targets: [a] })) {
+            a.claimed = true;
+            emergency.ambulanceCd = 35;
+            emergency.singleCd = 45;
+            return;
+        }
         const spot = pickRoadSpawnNear(a.x, a.y, 700, 1100);
         if (!spot) return;
         const c = createCar('ambulance', spot.x, spot.y, spot.angle, 'rescue');
@@ -119,6 +134,30 @@ function dispatchAmbulance() {
     }
 }
 
+// Wakes the nearest parked station rig of `kind` and attaches a rescue job. Returns false (leaving the bay rig
+// untouched) when no station is close enough or no rescue FlowField slot is free, so the caller can fall back.
+function rollOutRig(kind, x, y, job) {
+    const st = nearestStation(kind, x, y, 2600);
+    if (!st) return false;
+    const c = st.car;
+    const flow = acquireField(c);
+    if (!flow) return false;
+    wakeRig(st);
+    c.aiMode = 'rescue';
+    c.sirenOn = true;
+    c.rescue = {
+        kind: kind === 'firehouse' ? 'fire' : 'ambulance',
+        state: 'drive',
+        ...(kind === 'firehouse' ? { target: job.target } : { targets: job.targets }),
+        flow,
+        flowT: 0,
+        age: 0,
+        ...(kind === 'firehouse' ? { hornT: 0 } : { t: 0, medics: [] })
+    };
+    audio.airHorn(c.x, c.y);
+    return true;
+}
+
 function dispatchFireTruck() {
     let best = null;
     let bestD = 1500;
@@ -131,6 +170,11 @@ function dispatchFireTruck() {
         }
     }
     if (!best) return;
+    // Live station rollout: wake the nearest firehouse's parked engine before conjuring one.
+    if (rollOutRig('firehouse', best.x, best.y, { target: best })) {
+        emergency.fireCd = 40;
+        return;
+    }
     const spot = pickRoadSpawnNear(best.x, best.y, 800, 1300);
     if (!spot) return;
     const c = createCar('firetruck', spot.x, spot.y, spot.angle, 'rescue');

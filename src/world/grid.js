@@ -14,7 +14,7 @@ export const Z = { FLAT: 0, DECK: 1, RAMP_W: 2, RAMP_E: 3, GAP: 4 };
 
 // Kerb paint on pavement tiles: which stripe scheme, and which tile edge it sits on (DIR_VECS: 0 E, 1 S, 2 W, 3 N).
 // Written by buildCity for the hospital / precinct aprons; the ground bake reads it, nothing else does.
-export const CURB = { NONE: 0, ER: 1, POOL: 2 };
+export const CURB = { NONE: 0, ER: 1, POOL: 2, FIRE: 3 };
 export const curb = new Uint8Array(N);
 export const curbSide = new Uint8Array(N);
 
@@ -29,13 +29,22 @@ export const APRON = {
     ER_DRIVE: 4, // ambulance drive-in to the avenue
     IMPOUND_SLOT: 5, // stall box under IMPOUND_SLOT
     IMPOUND_BAY: 6, // stall box under the police cruiser
-    IMPOUND_LANE: 7 // yard lane: hazard hatching, IMPOUND stencil
+    IMPOUND_LANE: 7, // yard lane: hazard hatching, IMPOUND stencil
+    FIRE_APRON: 8, // firehouse forecourt: KEEP CLEAR / FD diagonal hatching, drive-out pad
+    FIRE_BAY: 9 // firehouse firetruck stall box, open to the street
 };
 export const apron = new Uint8Array(N);
 export const apronSide = new Uint8Array(N);
 // Lots are painted per tile but read as one pad: adjacent tiles of the same group share a seamless edge (no concrete
 // cross cutting through the middle of a 2x2 yard). PLAZA belongs to no group - it is pavement, not tarmac.
-export const apronGroup = (v) => (v >= APRON.ER_BAY && v <= APRON.ER_DRIVE ? 1 : v >= APRON.IMPOUND_SLOT ? 2 : 0);
+export const apronGroup = (v) =>
+    v >= APRON.ER_BAY && v <= APRON.ER_DRIVE
+        ? 1
+        : v >= APRON.IMPOUND_SLOT && v <= APRON.IMPOUND_LANE
+          ? 2
+          : v >= APRON.FIRE_APRON
+            ? 3
+            : 0;
 
 export const mapGrid = Array.from({ length: MAP_SIZE }, (_, y) => tileType.subarray(y * MAP_SIZE, (y + 1) * MAP_SIZE));
 export const bldgMeta = Array.from({ length: MAP_SIZE }, () => new Array(MAP_SIZE).fill(null));
@@ -66,7 +75,13 @@ export function setMeta(tx, ty, meta) {
     zProfile[i] = Z.FLAT;
     bldgMeta[ty][tx] = meta;
     if (!meta) return;
-    if (meta.kind === 'building' || meta.kind === 'container' || meta.kind === 'hospital' || meta.kind === 'precinct')
+    if (
+        meta.kind === 'building' ||
+        meta.kind === 'container' ||
+        meta.kind === 'hospital' ||
+        meta.kind === 'precinct' ||
+        meta.kind === 'firehouse'
+    )
         buildingId[i] = addBuilding(meta, tx, ty);
     else if (meta.kind === 'bridge') zProfile[i] = Z.DECK;
     else if (meta.kind === 'ramp') zProfile[i] = meta.west ? Z.RAMP_W : Z.RAMP_E;

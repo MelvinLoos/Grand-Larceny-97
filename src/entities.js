@@ -14,6 +14,7 @@ import { getState as simRandState, setState as setSimRandState } from './sim/rng
 import { clearTimers } from './sim/timers.js';
 import { clearTiers } from './sim/tiers.js';
 import { initCitizens } from './sim/citizens.js';
+import { buildFleet, linkStationCars } from './sim/fleet.js';
 import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
 import { resetBarge } from './sim/barge.js';
@@ -37,6 +38,16 @@ const CREW = { police: () => 1 + Math.floor(simRand() * 2), fbi_car: () => 2, sw
 
 export function createCar(typeKey, x, y, angle = 0, aiMode = 'traffic') {
     return initCar(allocCar(typeKey), typeKey, x, y, angle, aiMode);
+}
+
+// A restocked civic rig: full initCar fields and a unique id, but the simRand stream is restored so a mid-game
+// refill never shifts the gameplay RNG (and therefore never perturbs an in-flight golden/soak run).
+export function createStationRig(typeKey, x, y, angle) {
+    const rngState = simRandState();
+    const c = createCar(typeKey, x, y, angle, 'parked');
+    setSimRandState(rngState);
+    addCar(c);
+    return c;
 }
 
 // (Re)initialises a car entity in place. Used for new cars and to recycle far-away traffic into a fresh model
@@ -209,12 +220,15 @@ export function populateWorld() {
         pickups.push({ ...p, timer: 0, hintT: 0, seed: p.seed ?? simRand() * Math.PI * 2 });
     }
 
-    // Hospital ambulances and precinct cruisers. Spawned LAST, and with the RNG state saved and restored around the
-    // loop: initCar() draws from simRand, and a deterministic squad car must not shift the stream the ambient world
-    // (or the golden run) replays from.
+    // Civic station rigs (ambulances, cruisers and fire engines). Spawned LAST, and with the RNG state saved and
+    // restored around the loop: initCar() draws from simRand, and a deterministic rig must not shift the stream the
+    // ambient world (or the golden run) replays from.
     const rngState = simRandState();
     for (const pc of LANDMARKS.lotCars) addCar(createCar(pc.type, pc.x, pc.y, pc.angle, 'parked'));
     setSimRandState(rngState);
+    // Build the six-slot fleet table and attach each station to the rig that just parked in its bay.
+    buildFleet();
+    linkStationCars();
 
     camera.x = player.x;
     camera.y = player.y;

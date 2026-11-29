@@ -139,7 +139,7 @@ function bayFloorTile() {
 // Hospital ER (red/white) or precinct motor-pool (yellow/black) kerb painted on the apron tile edge that faces the
 // compound building. Side follows DIR_VECS: 2 = west edge, 3 = north edge.
 function drawKerbPaint(kind, side, x, y) {
-    const hot = kind === CURB.ER ? ROUTE : HAZARD;
+    const hot = kind === CURB.ER ? ROUTE : kind === CURB.FIRE ? '#e5532b' : HAZARD;
     const band = 10;
     const step = band * 1.8;
     ctx.save();
@@ -220,6 +220,7 @@ function drawApronTile(paint, mouth, tx, ty, x, y, walk) {
     const ix1 = open(0) ? TILE + 1 : TILE - APRON_RIM;
     const iy1 = open(1) ? TILE + 1 : TILE - APRON_RIM;
     const er = group === 1;
+    const pale = er || group === 3; // concrete forecourts read light; the impound yard reads asphalt
 
     if (paint === APRON.PLAZA) {
         // clean plaza slab at the RESPAWN doorstep: crisp 3x3 pavers, ink casing, no tarmac
@@ -250,9 +251,9 @@ function drawApronTile(paint, mouth, tx, ty, x, y, walk) {
         ctx.fillStyle = walk;
         ctx.fillRect(x, y, TILE + 1, TILE + 1);
     }
-    ctx.fillStyle = er ? APRON_CONCRETE : APRON_ASPHALT;
+    ctx.fillStyle = pale ? APRON_CONCRETE : APRON_ASPHALT;
     ctx.fillRect(px, py, w, h);
-    ctx.drawImage(GRIME[er ? 'concrete' : 'road'][(tx * 5 + ty * 11) & 3], px, py, w, h);
+    ctx.drawImage(GRIME[pale ? 'concrete' : 'road'][(tx * 5 + ty * 11) & 3], px, py, w, h);
 
     if (paint === APRON.ER_BAY) {
         // red/white ambulance box under PARKED_CAR
@@ -298,6 +299,59 @@ function drawApronTile(paint, mouth, tx, ty, x, y, walk) {
         // pale concrete driveway with a dashed centre line to the south avenue
         ctx.fillStyle = 'rgba(236, 230, 210, 0.55)';
         for (let k = 12; k < h; k += 34) ctx.fillRect(px + w / 2 - 2, py + k, 4, 18);
+    } else if (paint === APRON.FIRE_BAY) {
+        // fire engine stall: red/white bay box under PARKED_CAR, bold FD stencil, stall lines
+        const bw = Math.min(w - 12, 120);
+        const bh = Math.min(h - 12, 130);
+        const bx = px + (w - bw) / 2;
+        const by = py + (h - bh) / 2;
+        ctx.fillStyle = 'rgba(236, 230, 210, 0.45)';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = ROUTE;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(bx + 2, by + 2, bw - 4, bh - 4);
+        ctx.fillStyle = HAZARD;
+        for (let k = 0; k < bw - 8; k += 16) ctx.fillRect(bx + 4 + k, by + bh - 10, 8, 6);
+        ctx.fillStyle = INK;
+        ctx.font = 'italic 900 34px "Archivo", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('FD', bx + bw / 2, by + bh * 0.42);
+        drawStall(ctx, px + 6, py + 6, w - 12, h - 12, mouth);
+    } else if (paint === APRON.FIRE_APRON) {
+        // red/yellow KEEP CLEAR diagonal apron markings + a drive-out arrow at the street mouth
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(px, py, w, h);
+        ctx.clip();
+        const step = 34;
+        ctx.lineWidth = 14;
+        for (let k = -h; k < w + h; k += step) {
+            const red = (Math.round((k + h) / step) & 1) === 0;
+            ctx.strokeStyle = red ? 'rgba(210, 58, 42, 0.32)' : 'rgba(242, 194, 27, 0.32)';
+            ctx.beginPath();
+            ctx.moveTo(px + k, py + h);
+            ctx.lineTo(px + k + h, py);
+            ctx.stroke();
+        }
+        ctx.restore();
+        ctx.fillStyle = 'rgba(20, 19, 15, 0.72)';
+        ctx.font = 'italic 900 15px "Barlow Condensed", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('KEEP CLEAR', px + w / 2, py + h * 0.32);
+        ctx.fillText('FD', px + w / 2, py + h * 0.6);
+        if (mouth === 1) {
+            ctx.fillStyle = 'rgba(242, 194, 27, 0.9)';
+            const ax = px + w / 2;
+            const ay = py + h - 34;
+            ctx.beginPath();
+            ctx.moveTo(ax, ay + 22);
+            ctx.lineTo(ax + 11, ay);
+            ctx.lineTo(ax - 11, ay);
+            ctx.closePath();
+            ctx.fill();
+        }
     } else if (paint === APRON.IMPOUND_SLOT || paint === APRON.IMPOUND_BAY) {
         drawStall(ctx, px + 14, py + 14, w - 28, h - 28, mouth);
         if (paint === APRON.IMPOUND_SLOT) {
@@ -550,12 +604,14 @@ export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
         ctx.strokeRect(x0 + rw * 0.25, y0 + rh * 0.25, rw * 0.5, rh * 0.5);
     }
 
-    // Compound emblems (hospitals / precincts): one bold mark per roof plate, plus the apron-edge kerb band
+    // Compound emblems (hospitals / precincts / firehouses): one bold mark per roof plate, plus the apron-edge kerb band
     if (b.meta.emblem === 'cross') drawCrossEmblem(x0, y0, rw, rh);
     else if (b.meta.emblem === 'helipad') drawHelipad(x0, y0, rw, rh);
     if (b.meta.canopy) drawCanopyBand(b.meta.canopy, x0, y0, rw, rh);
     if (b.meta.roofDetail) drawRoofDetail(b.meta.roofDetail, x0, y0, rw, rh);
     if (b.meta.curb) drawRoofCurb(b.meta.curb, x0, y0, rw, rh);
+    // Firehouse shield last, on top of the rollup doors, so the station logo is never obscured by a bay header
+    if (b.meta.emblem === 'firehouse') drawFireShield(x0, y0, rw, rh);
 }
 
 // Warm ambulance-bay canopy: a solid band along the apron-facing (south + east) roof edges, chevroned in white so it
@@ -633,6 +689,27 @@ function drawRoofDetail(kind, x0, y0, rw, rh) {
             [0.86, 0.86]
         ])
             ctx.fillRect(x0 + rw * fx - 2, y0 + rh * fy - 2, 4, 4);
+    } else if (kind === 'bell') {
+        // siren / bell hut on the hose-drying drill tower roof
+        const w = rw * 0.44;
+        const h = rh * 0.34;
+        const bx = x0 + rw * 0.28;
+        const by = y0 + rh * 0.3;
+        ctx.fillStyle = 'rgba(20, 19, 15, 0.28)';
+        ctx.fillRect(bx + 2, by + 2, w, h);
+        ctx.fillStyle = shade('#7c241d', 1.25);
+        ctx.fillRect(bx, by, w, h);
+        ctx.strokeStyle = INK;
+        ctx.strokeRect(bx, by, w, h);
+        ctx.fillStyle = HAZARD;
+        ctx.beginPath();
+        ctx.arc(bx + w / 2, by + h * 0.55, Math.max(3, w * 0.3), Math.PI, 0);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        ctx.arc(bx + w / 2, by + h * 0.72, Math.max(1.5, w * 0.06), 0, Math.PI * 2);
+        ctx.fill();
     }
 }
 
@@ -666,9 +743,34 @@ function drawCrossEmblem(x0, y0, rw, rh) {
     ctx.stroke();
 }
 
+// Firehouse: a bold flame-orange shield with a white F, distinct from the hospital cross and precinct P
+function drawFireShield(x0, y0, rw, rh) {
+    const w = Math.min(rw, rh) * 0.5;
+    const cx = x0 + rw * 0.5;
+    const cy = y0 + rh * 0.42;
+    const top = cy - w * 0.6;
+    ctx.fillStyle = '#e5532b';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(2, w * 0.1);
+    ctx.beginPath();
+    ctx.moveTo(cx - w * 0.55, top);
+    ctx.lineTo(cx + w * 0.55, top);
+    ctx.lineTo(cx + w * 0.55, cy);
+    ctx.quadraticCurveTo(cx + w * 0.55, cy + w * 0.55, cx, cy + w * 0.72);
+    ctx.quadraticCurveTo(cx - w * 0.55, cy + w * 0.55, cx - w * 0.55, cy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fff6ec';
+    ctx.font = `900 ${Math.max(10, Math.floor(w * 0.9))}px "Archivo", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('F', cx, cy + w * 0.08);
+}
+
 // Red/white ER kerb or yellow/black motor-pool kerb, painted as a hazard band along the apron-facing roof edges
 function drawRoofCurb(kind, x0, y0, rw, rh) {
-    const hot = kind === CURB.ER ? ROUTE : HAZARD;
+    const hot = kind === CURB.ER ? ROUTE : kind === CURB.FIRE ? '#e5532b' : HAZARD;
     const band = Math.max(4, Math.min(rw, rh) * 0.055);
     ctx.save();
     ctx.lineWidth = 0;

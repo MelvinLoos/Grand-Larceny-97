@@ -75,7 +75,17 @@ function pinned(c) {
     if (c === player.inCar || c === mission.targetEntity || c === player.lastVehicle) return true;
     if (c.impounded) return true; // confiscated to a precinct impound bay: it must stay parked there
     if (c.onBarge) return true; // a car parked on the barge rides across town instead of being shelved mid-river
-    if (c.missionCar || c.rescue || c.roadblock || c.dismount || c.pursuit || c.bombArmed || c.sunk || c.airborne)
+    if (
+        c.missionCar ||
+        c.rescue ||
+        c.station ||
+        c.roadblock ||
+        c.dismount ||
+        c.pursuit ||
+        c.bombArmed ||
+        c.sunk ||
+        c.airborne
+    )
         return true;
     for (const b of bays) if (b.car === c) return true;
     for (const o of cars) {

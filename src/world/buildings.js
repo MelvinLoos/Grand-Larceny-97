@@ -2,7 +2,7 @@
 // numeric facts; `meta` keeps the legacy look object (roof / wall / window colours, footprint) that render and
 // collision still read. Compound kinds (hospital, precinct, ...) are one shared meta across their tiles and carry
 // flags + the range of AnchorTable rows that belong to the compound.
-export const BK = { NONE: 0, GENERIC: 1, CONTAINER: 2, HOSPITAL: 3, PRECINCT: 4 };
+export const BK = { NONE: 0, GENERIC: 1, CONTAINER: 2, HOSPITAL: 3, PRECINCT: 4, FIREHOUSE: 5 };
 
 // Compound capability bits (ENGINE-SPEC §2.6 `flags`)
 export const BF = {
@@ -31,7 +31,12 @@ export const buildings = {
 };
 const freeIds = [];
 
-const KIND_BY_META = { container: BK.CONTAINER, hospital: BK.HOSPITAL, precinct: BK.PRECINCT };
+const KIND_BY_META = {
+    container: BK.CONTAINER,
+    hospital: BK.HOSPITAL,
+    precinct: BK.PRECINCT,
+    firehouse: BK.FIREHOUSE
+};
 const kindOf = (meta) => KIND_BY_META[meta.kind] ?? BK.GENERIC;
 
 export function addBuilding(meta, tx, ty) {
