@@ -40,6 +40,7 @@ import { MiniPool, canvasTexture, drawRegion, makeCanvas } from './bake.js';
 import { CarLayer } from './cars.js';
 import { PAGE_PX, PageCache } from './decalpages.js';
 import { LAYERS, createLayers } from './layers.js';
+import { Hud } from './hud.js';
 import { Scene } from './scene.js';
 
 // Pixi v8 backend, selected with ?renderer=pixi. It draws the same simulation state as the Canvas renderer and reuses
@@ -78,7 +79,8 @@ let itemMini;
 let bigMini;
 let missionRing;
 let paper;
-const overlay = { law: null, hud: null };
+const overlay = { law: null };
+let hud;
 const textPool = [];
 const pedSprites = [];
 const groundPages = new PageCache(90);
@@ -155,12 +157,27 @@ export async function initPixi(wrapper, gameCanvas) {
     for (const name of LAYERS) if (WORLD_LAYERS.has(name)) world.addChild(layers[name]);
     app.stage.setChildIndex(world, 0);
 
-    const d = new Graphics().circle(8, 8, 8).fill(0xffffff);
-    discTex = app.renderer.generateTexture({ target: d, resolution: 2 });
-    d.destroy();
-    const r = new Graphics().circle(16, 16, 15).stroke({ width: 3, color: 0xffffff });
-    ringTex = app.renderer.generateTexture({ target: r, resolution: 2 });
-    r.destroy();
+    // drawn on canvases, not generateTexture'd: a canvas source re-uploads itself after a WebGL context restore,
+    // a RenderTexture would come back empty and every bullet and particle would vanish
+    const dc = makeCanvas(32, 32);
+    drawRegion(dc, 0, 0, 2, (g) => {
+        g.fillStyle = '#fff';
+        g.beginPath();
+        g.arc(8, 8, 8, 0, Math.PI * 2);
+        g.fill();
+    });
+    discTex = canvasTexture(dc, true);
+    discTex.source.resolution = 2;
+    const rc = makeCanvas(70, 70);
+    drawRegion(rc, -1.5, -1.5, 2, (g) => {
+        g.strokeStyle = '#fff';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(16, 16, 15, 0, Math.PI * 2);
+        g.stroke();
+    });
+    ringTex = canvasTexture(rc, true);
+    ringTex.source.resolution = 2;
 
     walkers = layers.street.addChild(new Container());
     const shadows = layers.street.addChild(new Container());
@@ -175,6 +192,7 @@ export async function initPixi(wrapper, gameCanvas) {
     bigMini = new MiniPool(layers.groundProps, 260);
     missionRing = layers.groundProps.addChild(new Graphics());
     scene = new Scene(layers.screen);
+    hud = new Hud(layers.uiWorld);
 
     paper = new TilingSprite({ texture: canvasTexture(GRIME.paper), width: view.w, height: view.h });
     paper.alpha = 0.9;
@@ -426,25 +444,12 @@ function updateItems(nowSec, halfW, halfH) {
     } else if (overlay.law) overlay.law.sprite.visible = false;
 }
 
-// --- HUD OVERLAY: nav arrows and danger chevrons, drawn by the Canvas code onto a view-sized canvas ---
+// --- HUD: nav arrows and danger chevrons are pooled sprites of baked glyphs (render/hud.js) ---
 function updateHud(shakeX, shakeY, nowSec) {
-    const s = Math.min(view.dpr, 1.5);
-    const w = Math.ceil(view.w * s);
-    const h = Math.ceil(view.h * s);
-    if (!overlay.hud || overlay.hud.canvas.width !== w || overlay.hud.canvas.height !== h) {
-        overlay.hud?.sprite.destroy({ texture: true, textureSource: true });
-        const canvas = makeCanvas(w, h);
-        const sprite = new Sprite(canvasTexture(canvas, true));
-        layers.uiWorld.addChild(sprite);
-        overlay.hud = { canvas, sprite };
-    }
-    const o = overlay.hud;
-    drawRegion(o.canvas, 0, 0, s, () => {
-        drawNavigationArrows(shakeX, shakeY);
-        drawDangerChevrons(shakeX, shakeY, nowSec);
-    });
-    o.sprite.texture.source.update();
-    o.sprite.scale.set(1 / s);
+    hud.begin();
+    drawNavigationArrows(shakeX, shakeY, hud.out);
+    drawDangerChevrons(shakeX, shakeY, nowSec, hud.out);
+    hud.end();
 }
 
 // --- FLOATING TEXT ---

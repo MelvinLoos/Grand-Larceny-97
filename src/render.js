@@ -831,7 +831,7 @@ export function drawLawProps(nowSec, halfW, halfH) {
 // hands off to a bouncing chevron over the target once it is on screen.
 let navBlend = 0;
 let navLastT = 0;
-export function drawNavigationArrows(shakeX, shakeY) {
+export function drawNavigationArrows(shakeX, shakeY, out) {
     const pScreen = worldToScreen(player.x, player.y, shakeX, shakeY);
     const now = performance.now() * 0.001;
     const dt = Math.min(0.1, now - navLastT);
@@ -868,7 +868,7 @@ export function drawNavigationArrows(shakeX, shakeY) {
         const handoff = mission.active && isOnScreen(targetX, targetY, -60);
         navBlend += ((handoff ? 1 : 0) - navBlend) * Math.min(1, dt * 8);
         if (dist > 95 && navBlend < 0.99) {
-            drawSingleArrow(
+            out.arrow(
                 pScreen.x,
                 pScreen.y,
                 Math.atan2(targetY - player.y, targetX - player.x),
@@ -880,7 +880,7 @@ export function drawNavigationArrows(shakeX, shakeY) {
         }
         if (navBlend > 0.01) {
             const sp = worldToScreen(targetX, targetY, shakeX, shakeY);
-            drawTargetChevron(sp.x, sp.y - 46 - Math.abs(Math.sin(now * 6)) * 8, arrowColor, label, navBlend);
+            out.chevron(sp.x, sp.y - 46 - Math.abs(Math.sin(now * 6)) * 8, arrowColor, label, navBlend);
         }
     }
 
@@ -897,13 +897,13 @@ export function drawNavigationArrows(shakeX, shakeY) {
             }
         }
         if (bestSp && bestD > 95) {
-            drawSingleArrow(pScreen.x, pScreen.y, Math.atan2(bestSp.ey - player.y, bestSp.ex - player.x), 86, WATER);
+            out.arrow(pScreen.x, pScreen.y, Math.atan2(bestSp.ey - player.y, bestSp.ex - player.x), 86, WATER);
         }
     }
 }
 
 // On foot, a fast car that will run you down and is still off screen gets a red edge chevron pointing at it
-export function drawDangerChevrons(shakeX, shakeY, nowSec) {
+export function drawDangerChevrons(shakeX, shakeY, nowSec, out) {
     if (player.inCar || player.deadTimer > 0) return;
     const threats = [];
     for (const c of cars) {
@@ -937,15 +937,12 @@ export function drawDangerChevrons(shakeX, shakeY, nowSec) {
             (dy < 0 ? cy - myTop : cy - 30) / Math.max(1e-3, Math.abs(dy))
         );
         const blink = 0.65 + 0.35 * Math.sin(nowSec * 22);
-        drawSingleArrow(cx + dx * t, cy + dy * t, Math.atan2(dy, dx), 0, '#ff3b30', null, eta < 0.6 ? 1 : blink);
+        out.arrow(cx + dx * t, cy + dy * t, Math.atan2(dy, dx), 0, '#ff3b30', null, eta < 0.6 ? 1 : blink);
     }
 }
 
-// Bouncing downward chevron above the target, with the distance readout over it
-function drawTargetChevron(x, y, color, label, alpha) {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(x, y);
+// Bouncing downward chevron glyph centred on the origin (the Pixi HUD bakes it once per colour)
+export function drawChevronGlyph(color) {
     ctx.fillStyle = color;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.5;
@@ -961,11 +958,9 @@ function drawTargetChevron(x, y, color, label, alpha) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    drawDistancePill(0, -24, label);
-    ctx.restore();
 }
 
-function drawDistancePill(x, y, label) {
+export function drawDistancePill(x, y, label) {
     ctx.font = '700 15px "Barlow Condensed", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -978,17 +973,8 @@ function drawDistancePill(x, y, label) {
     ctx.fillText(label, x, y + 1);
 }
 
-export function drawSingleArrow(cx, cy, angle, orbitRadius, color, label = null, alpha = 1) {
-    if (label) {
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        drawDistancePill(cx + Math.cos(angle) * (orbitRadius + 34), cy + Math.sin(angle) * (orbitRadius + 34), label);
-        ctx.restore();
-    }
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(cx + Math.cos(angle) * orbitRadius, cy + Math.sin(angle) * orbitRadius);
-    ctx.rotate(angle);
+// Arrow glyph centred on the origin, pointing along +x (the Pixi HUD bakes it once per colour)
+export function drawArrowGlyph(color) {
     ctx.scale(1.25, 1.25);
     ctx.shadowColor = 'rgba(20, 19, 15, 0.35)';
     ctx.shadowOffsetY = 3;
@@ -1006,5 +992,4 @@ export function drawSingleArrow(cx, cy, angle, orbitRadius, color, label = null,
     ctx.fill();
     ctx.shadowColor = 'transparent';
     ctx.stroke();
-    ctx.restore();
 }
