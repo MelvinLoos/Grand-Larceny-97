@@ -44,6 +44,7 @@ import { PAGE_PX, PageCache } from './decalpages.js';
 import { LAYERS, createLayers } from './layers.js';
 import { Hud } from './hud.js';
 import { Lighting } from './light.js';
+import { Shockwave } from './shock.js';
 import { Weather } from './weather.js';
 import { ParticlePool, SHAPE, particleFrames } from './particlepool.js';
 import { Scene } from './scene.js';
@@ -87,6 +88,7 @@ const overlay = { law: null };
 let hud;
 let lighting;
 let rainfx;
+let shock;
 const textPool = [];
 const pedSprites = [];
 // phones get a smaller cache: 40 pages cover a portrait view at the lowest zoom with room to spare
@@ -143,7 +145,11 @@ export async function initPixi(wrapper, gameCanvas) {
     app.stage.addChild(world);
     layers = createLayers(Container, app.stage);
     for (const name of LAYERS) if (WORLD_LAYERS.has(name)) world.addChild(layers[name]);
-    app.stage.setChildIndex(world, 0);
+    // everything but the paper grain and the HUD sits under one root, so the shockwave filter warps the picture only
+    const sceneRoot = new Container();
+    sceneRoot.addChild(world, layers.screen, layers.light, layers.weather);
+    app.stage.addChildAt(sceneRoot, 0);
+    shock = new Shockwave(sceneRoot);
 
     // particles and bullets: frames of one canvas (a canvas source re-uploads itself after a WebGL context restore;
     // a generateTexture RenderTexture would come back empty)
@@ -520,6 +526,7 @@ export function renderPixi() {
         paper.width = w;
         paper.height = h;
         lighting.resize(w, h);
+        shock.resize(w, h);
     }
     const nowSec = performance.now() * 0.001;
     worldClock.update();
@@ -584,6 +591,7 @@ export function renderPixi() {
     updateHud(shakeX, shakeY, nowSec);
     paper.tilePosition.set(-(camera.x * camera.zoom) % 256, -(camera.y * camera.zoom) % 256);
     lighting.gather(nowSec);
+    shock.update(world);
     rainfx.update(nowSec, worldClock.ambient);
     lighting.render();
     const t2 = performance.now();
