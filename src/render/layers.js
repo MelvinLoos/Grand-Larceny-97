@@ -15,11 +15,15 @@ export const LAYERS = [
     'uiWorld'
 ];
 
+// Layers whose children are shown/hidden or re-sorted every frame. Pixi rebuilds a render group's instruction list
+// when a child's visibility or order changes, so each gets its own group and the static layers stay cached.
+export const VOLATILE = new Set(['street', 'projectiles', 'particles', 'air', 'screen', 'uiWorld']);
+
 // Builds one container per layer on `parent` (a Pixi Container class is injected so this stays testable headless)
 export function createLayers(Container, parent) {
     const out = {};
     for (const name of LAYERS) {
-        const c = new Container();
+        const c = new Container(VOLATILE.has(name) ? { isRenderGroup: true } : undefined);
         c.label = name;
         parent.addChild(c);
         out[name] = c;

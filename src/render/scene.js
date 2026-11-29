@@ -203,6 +203,7 @@ export class Scene {
         const r01 = lean(s01);
         const wall = (m, show, b1, b2, t2, t1, color) => {
             m.visible = show;
+            m.autoUpdate = show; // a hidden wall skips its per-frame vertex upload
             if (!show) return;
             m.texture = wallTexture(color, meta.win, meta.winAlpha ?? 0.5);
             const vtx = m.vertices;
