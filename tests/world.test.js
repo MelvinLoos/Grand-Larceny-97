@@ -30,6 +30,65 @@ describe('seeded city', () => {
         expect(v.deadEnds).toEqual([]);
         expect(v.ok).toBe(true);
     });
+
+    it('places the hospitals and precincts clear of every other landmark', async () => {
+        const { city, state, river } = await boot(1997, { populate: false });
+        const { LANDMARKS } = city;
+        const T = 144;
+        const tile = (px) => Math.floor(px / T);
+        const rects = [...LANDMARKS.hospitals, ...LANDMARKS.precincts].map((p) => ({
+            name: p.name,
+            // the compound rect plus its L-shaped apron (the rest of the 3x3 block)
+            x0: p.tx,
+            y0: p.ty,
+            x1: p.tx + 2,
+            y1: p.ty + 2
+        }));
+        const overlap = (a, b) => a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+        const reserved = [
+            { name: 'park', ...LANDMARKS.parkRect },
+            { name: 'plaza', ...LANDMARKS.plazaRect },
+            { name: 'yard', ...LANDMARKS.yardRect }
+        ];
+        for (const r of rects)
+            for (const other of reserved) expect([r.name, overlap(r, other)]).toEqual([r.name, false]);
+        for (let i = 0; i < rects.length; i++)
+            for (let j = i + 1; j < rects.length; j++) expect(overlap(rects[i], rects[j])).toBe(false);
+        // no bridge row, no bay, no payphone, no pickup inside a compound block
+        for (const r of rects) {
+            for (let ty = r.y0; ty <= r.y1; ty++)
+                for (let tx = r.x0; tx <= r.x1; tx++) expect(river.RIVER.bridges.includes(ty)).toBe(false);
+            for (const b of state.bays)
+                expect(b.tx >= r.x0 && b.tx <= r.x1 && b.ty >= r.y0 && b.ty <= r.y1).toBe(false);
+            for (const ph of state.payphones)
+                expect(tile(ph.x) >= r.x0 && tile(ph.x) <= r.x1 && tile(ph.y) >= r.y0 && tile(ph.y) <= r.y1).toBe(
+                    false
+                );
+            // the compounds' own ER health pickups live on their apron on purpose; the legacy ones never do
+            for (const pk of LANDMARKS.pickups.filter((p) => p.seed === undefined))
+                expect(tile(pk.x) >= r.x0 && tile(pk.x) <= r.x1 && tile(pk.y) >= r.y0 && tile(pk.y) <= r.y1).toBe(
+                    false
+                );
+        }
+        // each compound sits on its own block, in the district its name promises
+        expect(rects.map((r) => [Math.floor((r.x0 - 3) / 4), Math.floor((r.y0 - 3) / 4)])).toEqual([
+            [0, 2],
+            [11, 2],
+            [2, 11],
+            [12, 10]
+        ]);
+    });
+
+    it('keeps trees off every compound lot and forecourt', async () => {
+        const { city, state } = await boot(1997);
+        const T = 144;
+        expect(city.LANDMARKS.compoundLots).toHaveLength(4);
+        for (const r of city.LANDMARKS.compoundLots) {
+            expect([r.x1 - r.x0, r.y1 - r.y0]).toEqual([2, 2]); // the whole 3x3 block, in tile coords
+            for (const f of state.foliage)
+                expect(f.x < r.x0 * T || f.x >= (r.x1 + 1) * T || f.y < r.y0 * T || f.y >= (r.y1 + 1) * T).toBe(true);
+        }
+    });
 });
 
 describe('surfaceAt elevation profiles', () => {

@@ -35,6 +35,15 @@ export function withCtx(c, fn) {
 }
 import { GRIME } from './grime.js';
 import { drawBridgeDeck, drawRampTile, drawTileBarriers, drawWaterDecor, isRampCell } from './render-river.js';
+import {
+    CURB,
+    APRON,
+    apron as apronKind,
+    apronGroup,
+    apronSide as apronEdge,
+    curb as curbKind,
+    curbSide as curbEdge
+} from './world/grid.js';
 import { BAY_INFO } from './shops.js';
 import { skinOf } from './vehicles.js';
 import { HAZARD, INK, PAPER, PARK, PHONE, ROUTE, STREETS_H, STREETS_V, WATER, shade } from './palette.js';
@@ -127,6 +136,204 @@ function bayFloorTile() {
     }));
 }
 
+// Hospital ER (red/white) or precinct motor-pool (yellow/black) kerb painted on the apron tile edge that faces the
+// compound building. Side follows DIR_VECS: 2 = west edge, 3 = north edge.
+function drawKerbPaint(kind, side, x, y) {
+    const hot = kind === CURB.ER ? ROUTE : HAZARD;
+    const band = 10;
+    const step = band * 1.8;
+    ctx.save();
+    const vertical = side === 2;
+    const n = TILE;
+    for (let d = 0; d < n; d += step) {
+        ctx.fillStyle = (Math.round(d / step) & 1) === 0 ? hot : INK;
+        const len = Math.min(step, n - d);
+        if (vertical) ctx.fillRect(x, y + d, band, len);
+        else ctx.fillRect(x + d, y, len, band);
+    }
+    ctx.fillStyle = 'rgba(20, 19, 15, 0.35)';
+    if (vertical) ctx.fillRect(x + band, y, 1.5, TILE);
+    else ctx.fillRect(x, y + band, TILE, 1.5);
+    ctx.restore();
+}
+
+// --- COMPOUND LOT ART (PR 13b) ---
+// Painted straight into the 4x4-tile ground page by drawGroundTile, so the tarmac, stalls, stencils and hazard
+// hatching cost exactly nothing per frame. Every edge shared with another tile of the same lot group is seamless (a
+// 2x2 impound yard is one asphalt pad, never a concrete cross), and only a true outer edge gets the 16 px sidewalk
+// rim. `mouth` (DIR_VECS) is the drive-out side: flush asphalt, no rim, no kerb.
+const APRON_ASPHALT = '#34373d';
+const APRON_CONCRETE = '#c9cbc6';
+const APRON_RIM = 16;
+
+function apronNeighbourGroup(tx, ty) {
+    if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return 0;
+    return apronGroup(apronKind[ty * MAP_SIZE + tx]);
+}
+
+// Three 4 px yellow bay lines and a yellow/black kerb block; the `openSide` (DIR_VECS) stays open toward the exit.
+function drawStall(g, x0, y0, w, h, openSide) {
+    g.fillStyle = HAZARD;
+    const L = 4;
+    if (openSide !== 3) g.fillRect(x0, y0, w, L); // N
+    if (openSide !== 1) g.fillRect(x0, y0 + h - L, w, L); // S
+    if (openSide !== 2) g.fillRect(x0, y0, L, h); // W
+    if (openSide !== 0) g.fillRect(x0 + w - L, y0, L, h); // E
+    const kx = openSide === 1 ? x0 : x0 + w - 14;
+    const ky = openSide === 3 ? y0 : y0 + h - 14;
+    g.fillStyle = INK;
+    g.fillRect(kx, ky, 14, 14);
+    g.fillStyle = HAZARD;
+    for (let k = 0; k < 14; k += 6) g.fillRect(kx + k, ky, 3, 14);
+}
+
+function drawHazardHatch(g, x, y, w, h) {
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    g.fillStyle = HAZARD;
+    g.fillRect(x, y, w, h);
+    g.strokeStyle = INK;
+    g.lineWidth = 6;
+    g.beginPath();
+    for (let k = -h; k < w + h; k += 18) {
+        g.moveTo(x + k, y + h);
+        g.lineTo(x + k + h, y);
+    }
+    g.stroke();
+    g.restore();
+}
+
+// One layered tile of the ER forecourt / impound yard. `walk` is the district pavement colour used for the rim.
+function drawApronTile(paint, mouth, tx, ty, x, y, walk) {
+    const group = apronGroup(paint);
+    const seal = [
+        apronNeighbourGroup(tx + 1, ty) === group, // E
+        apronNeighbourGroup(tx, ty + 1) === group, // S
+        apronNeighbourGroup(tx - 1, ty) === group, // W
+        apronNeighbourGroup(tx, ty - 1) === group // N
+    ];
+    const open = (d) => seal[d] || d === mouth;
+    const ix0 = open(2) ? 0 : APRON_RIM;
+    const iy0 = open(3) ? 0 : APRON_RIM;
+    const ix1 = open(0) ? TILE + 1 : TILE - APRON_RIM;
+    const iy1 = open(1) ? TILE + 1 : TILE - APRON_RIM;
+    const er = group === 1;
+
+    if (paint === APRON.PLAZA) {
+        // clean plaza slab at the RESPAWN doorstep: crisp 3x3 pavers, ink casing, no tarmac
+        ctx.fillStyle = walk;
+        ctx.fillRect(x, y, TILE + 1, TILE + 1);
+        ctx.strokeStyle = 'rgba(20, 19, 15, 0.16)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let k = 1; k < 3; k++) {
+            ctx.moveTo(x + (TILE * k) / 3, y);
+            ctx.lineTo(x + (TILE * k) / 3, y + TILE);
+            ctx.moveTo(x, y + (TILE * k) / 3);
+            ctx.lineTo(x + TILE, y + (TILE * k) / 3);
+        }
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(20, 19, 15, 0.34)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 8, y + 8, TILE - 16, TILE - 16);
+        return;
+    }
+
+    const w = ix1 - ix0;
+    const h = iy1 - iy0;
+    const px = x + ix0;
+    const py = y + iy0;
+    // sidewalk rim on the closed edges, then the lot surface
+    if (ix0 || iy0 || ix1 <= TILE || iy1 <= TILE) {
+        ctx.fillStyle = walk;
+        ctx.fillRect(x, y, TILE + 1, TILE + 1);
+    }
+    ctx.fillStyle = er ? APRON_CONCRETE : APRON_ASPHALT;
+    ctx.fillRect(px, py, w, h);
+    ctx.drawImage(GRIME[er ? 'concrete' : 'road'][(tx * 5 + ty * 11) & 3], px, py, w, h);
+
+    if (paint === APRON.ER_BAY) {
+        // red/white ambulance box under PARKED_CAR
+        const bw = 104;
+        const bh = 120;
+        const bx = px + (w - bw) / 2;
+        const by = py + (h - bh) / 2;
+        ctx.fillStyle = 'rgba(236, 230, 210, 0.5)';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = ROUTE;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(bx + 2, by + 2, bw - 4, bh - 4);
+        ctx.fillStyle = ROUTE;
+        for (let k = 0; k < bw - 8; k += 16) ctx.fillRect(bx + 4 + k, by + bh - 10, 8, 6);
+        ctx.fillStyle = INK;
+        ctx.font = 'italic 900 34px "Archivo", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('ER', bx + bw / 2, by + bh * 0.3);
+        ctx.fillStyle = ROUTE;
+        ctx.fillRect(bx + bw / 2 - 7, by + bh * 0.5, 14, 38);
+        ctx.fillRect(bx + bw / 2 - 19, by + bh * 0.5 + 12, 38, 14);
+        drawStall(ctx, px + 6, py + 6, w - 12, h - 12, mouth);
+    } else if (paint === APRON.ER_LANE) {
+        // red cross drop-off lane pointing at the ER doors
+        const cx = px + w / 2;
+        ctx.strokeStyle = 'rgba(210, 58, 42, 0.55)';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        for (let k = 0; k < 3; k++) {
+            const cy = py + 28 + k * 40;
+            ctx.moveTo(px + 16, cy + 20);
+            ctx.lineTo(cx, cy);
+            ctx.lineTo(px + w - 16, cy + 20);
+        }
+        ctx.stroke();
+        ctx.fillStyle = ROUTE;
+        ctx.globalAlpha = 0.85;
+        ctx.fillRect(cx - 6, py + h - 66, 12, 36);
+        ctx.fillRect(cx - 18, py + h - 54, 36, 12);
+        ctx.globalAlpha = 1;
+    } else if (paint === APRON.ER_DRIVE) {
+        // pale concrete driveway with a dashed centre line to the south avenue
+        ctx.fillStyle = 'rgba(236, 230, 210, 0.55)';
+        for (let k = 12; k < h; k += 34) ctx.fillRect(px + w / 2 - 2, py + k, 4, 18);
+    } else if (paint === APRON.IMPOUND_SLOT || paint === APRON.IMPOUND_BAY) {
+        drawStall(ctx, px + 14, py + 14, w - 28, h - 28, mouth);
+        if (paint === APRON.IMPOUND_SLOT) {
+            ctx.fillStyle = 'rgba(242, 194, 27, 0.9)';
+            ctx.font = 'italic 900 13px "Barlow Condensed", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('IMPOUND', px + w / 2, py + h - 26);
+        }
+    } else if (paint === APRON.IMPOUND_LANE) {
+        // hazard hatching along the mouth, then the lot stencil and drive-out arrows
+        if (mouth === 1) drawHazardHatch(ctx, px, py + h - 14, w, 14);
+        else if (mouth === 0) drawHazardHatch(ctx, px + w - 14, py, 14, h);
+        ctx.fillStyle = 'rgba(242, 194, 27, 0.85)';
+        ctx.font = 'italic 900 20px "Barlow Condensed", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('IMPOUND', px + w / 2, py + h * 0.4);
+        ctx.fillStyle = 'rgba(236, 230, 210, 0.8)';
+        for (let k = 0; k < 2; k++) {
+            const ax = px + w * (0.36 + k * 0.28);
+            const ay = py + h * 0.66;
+            ctx.beginPath();
+            ctx.moveTo(ax, ay);
+            ctx.lineTo(ax + 9, ay + 20);
+            ctx.lineTo(ax - 9, ay + 20);
+            ctx.closePath();
+            ctx.fill();
+        }
+    }
+    // ink casing around the pad, but never across a seamless neighbour edge or the open mouth
+    ctx.strokeStyle = 'rgba(20, 19, 15, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px + 1, py + 1, w - 2, h - 2);
+}
+
 // One ground tile at world (x, y). Bakers pass `out = null`; the live renderer collects building tiles in `out`.
 export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings) {
     if (t === T_WATER) {
@@ -185,15 +392,29 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
             ctx.stroke();
         }
         if (t === T_BLDG) visibleBuildings?.push({ tx, ty, meta: bldgMeta[ty][tx] });
+        else {
+            // purpose-built compound lot art, then the ER / motor-pool kerb band on the building-facing edge
+            const lot = apronKind[ty * MAP_SIZE + tx];
+            if (lot) drawApronTile(lot, apronEdge[ty * MAP_SIZE + tx], tx, ty, x, y, gd.walk);
+            const kerb = curbKind[ty * MAP_SIZE + tx];
+            if (kerb) drawKerbPaint(kerb, curbEdge[ty * MAP_SIZE + tx], x, y);
+            drawTileBarriers(ctx, tx, ty); // fences, wickets and bollards live on pavement tiles
+        }
     } else if (t === T_ALLEY) {
         ctx.drawImage(brickTile(), x, y, TILE + 1, TILE + 1);
     } else if (t === T_BAY) {
-        ctx.drawImage(bayFloorTile(), x, y, TILE + 1, TILE + 1);
         const bay = bayByTile.get(ty * MAP_SIZE + tx);
+        const lot = apronKind[ty * MAP_SIZE + tx];
+        if (lot) {
+            // compound forecourt / impound pad: the lot art replaces the dark mechanic-garage floor entirely
+            const gd = DISTRICTS[districtAtTile(tx, ty)].ground;
+            drawApronTile(lot, apronEdge[ty * MAP_SIZE + tx], tx, ty, x, y, gd.walk);
+        } else ctx.drawImage(bayFloorTile(), x, y, TILE + 1, TILE + 1);
         if (bay) {
             drawHazardThreshold(x, y, bay);
             visibleBuildings?.push({ tx, ty, meta: bay.meta, bay });
         }
+        drawTileBarriers(ctx, tx, ty); // the fenced impound yard's gate stands on T_BAY ground
     } else if (t === T_RAMP) {
         drawRampTile(ctx, tx, ty, x, y, nowSec0);
         drawTileBarriers(ctx, tx, ty);
@@ -310,16 +531,7 @@ export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
     bayFront?.();
 
     if (b.meta.style === 0) {
-        ctx.strokeStyle = 'rgba(20, 19, 15, 0.55)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(x0 + rw * 0.5, y0 + rh * 0.5, rw * 0.28, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(20, 19, 15, 0.55)';
-        ctx.font = `italic 900 ${Math.max(10, Math.floor(rw * 0.3))}px "Archivo", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('H', x0 + rw * 0.5, y0 + rh * 0.5);
+        drawHelipad(x0, y0, rw, rh);
     } else if (b.meta.style === 1) {
         ctx.fillStyle = shade(b.meta.roof, 0.72);
         ctx.strokeStyle = INK;
@@ -335,6 +547,140 @@ export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
         ctx.fillRect(x0 + rw * 0.25, y0 + rh * 0.25, rw * 0.5, rh * 0.5);
         ctx.strokeRect(x0 + rw * 0.25, y0 + rh * 0.25, rw * 0.5, rh * 0.5);
     }
+
+    // Compound emblems (hospitals / precincts): one bold mark per roof plate, plus the apron-edge kerb band
+    if (b.meta.emblem === 'cross') drawCrossEmblem(x0, y0, rw, rh);
+    else if (b.meta.emblem === 'helipad') drawHelipad(x0, y0, rw, rh);
+    if (b.meta.canopy) drawCanopyBand(b.meta.canopy, x0, y0, rw, rh);
+    if (b.meta.roofDetail) drawRoofDetail(b.meta.roofDetail, x0, y0, rw, rh);
+    if (b.meta.curb) drawRoofCurb(b.meta.curb, x0, y0, rw, rh);
+}
+
+// Warm ambulance-bay canopy: a solid band along the apron-facing (south + east) roof edges, chevroned in white so it
+// reads as a canopy rather than another hazard kerb.
+function drawCanopyBand(color, x0, y0, rw, rh) {
+    const band = Math.max(5, Math.min(rw, rh) * 0.08);
+    ctx.fillStyle = color;
+    ctx.fillRect(x0 + rw - band, y0, band, rh);
+    ctx.fillRect(x0, y0 + rh - band, rw, band);
+    ctx.fillStyle = 'rgba(244, 239, 224, 0.85)';
+    for (let d = band * 0.6; d < rh; d += band * 1.6) ctx.fillRect(x0 + rw - band + 1, y0 + d, band - 2, band * 0.5);
+    for (let d = band * 0.6; d < rw; d += band * 1.6) ctx.fillRect(x0 + d, y0 + rh - band + 1, band * 0.5, band - 2);
+}
+
+// Barred skylight / vent strip: a pale glass slot with ink bars over it
+function drawBarredStrip(x, y, w, h) {
+    ctx.fillStyle = 'rgba(207, 230, 245, 0.75)';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = INK;
+    if (w > h) for (let k = 3; k < w - 2; k += 6) ctx.fillRect(x + k, y, 2, h);
+    else for (let k = 3; k < h - 2; k += 6) ctx.fillRect(x, y + k, w, 2);
+    ctx.strokeRect(x, y, w, h);
+}
+
+// Rooftop machinery that turns a flat plate into a silhouette: elevator penthouse, ER vents, police comm mast and the
+// booking wing's barred skylights. Drawn in the baked roof texture, so it costs nothing per frame.
+function drawRoofDetail(kind, x0, y0, rw, rh) {
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = INK;
+    if (kind === 'penthouse') {
+        const w = rw * 0.34;
+        const h = rh * 0.2;
+        const px = x0 + rw * 0.33;
+        const py = y0 + rh * 0.24;
+        ctx.fillStyle = 'rgba(20, 19, 15, 0.18)';
+        ctx.fillRect(px + 3, py + 3, w, h); // drop shadow: the hut stands up
+        ctx.fillStyle = shade('#eef2f5', 0.86);
+        ctx.fillRect(px, py, w, h);
+        ctx.strokeRect(px, py, w, h);
+        ctx.strokeRect(px + w * 0.3, py + h * 0.34, w * 0.4, h * 0.32); // hatch
+        for (const fx of [0.12, 0.72]) {
+            ctx.fillStyle = INK;
+            ctx.beginPath();
+            ctx.arc(px + w * fx, py + h * 1.45, Math.max(2, h * 0.16), 0, Math.PI * 2);
+            ctx.fill();
+        }
+        drawBarredStrip(px, py + h * 1.85, w * 0.55, Math.max(3, h * 0.2));
+    } else if (kind === 'erVents') {
+        const w = rw * 0.5;
+        for (let i = 0; i < 3; i++)
+            drawBarredStrip(x0 + rw * 0.18, y0 + rh * (0.22 + i * 0.2), w, Math.max(3, rh * 0.07));
+    } else if (kind === 'skylights') {
+        const w = rw * 0.46;
+        for (let i = 0; i < 3; i++)
+            drawBarredStrip(x0 + rw * 0.3, y0 + rh * (0.2 + i * 0.22), w, Math.max(3, rh * 0.08));
+    } else if (kind === 'mast') {
+        const cx = x0 + rw * 0.78;
+        const cy = y0 + rh * 0.22;
+        const r = Math.max(3, Math.min(rw, rh) * 0.05);
+        ctx.fillStyle = shade('#31465f', 0.7);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        for (let i = 0; i < 3; i++) {
+            const a = -Math.PI * 0.75 + i * 0.5;
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(a) * r * 3.4, cy + Math.sin(a) * r * 3.4);
+        }
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(233, 236, 240, 0.85)'; // corner spotlights
+        for (const [fx, fy] of [
+            [0.14, 0.14],
+            [0.86, 0.86]
+        ])
+            ctx.fillRect(x0 + rw * fx - 2, y0 + rh * fy - 2, 4, 4);
+    }
+}
+
+// Helipad roundel: an ink circle with a big italic H. Shared by the generic roof style 0 and police precincts.
+function drawHelipad(x0, y0, rw, rh) {
+    ctx.strokeStyle = 'rgba(20, 19, 15, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x0 + rw * 0.5, y0 + rh * 0.5, rw * 0.28, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(20, 19, 15, 0.55)';
+    ctx.font = `italic 900 ${Math.max(10, Math.floor(rw * 0.3))}px "Archivo", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('H', x0 + rw * 0.5, y0 + rh * 0.5);
+}
+
+// Hospital: a bold Red Cross on the clinical-white plate, ink-stroked so it reads at every zoom
+function drawCrossEmblem(x0, y0, rw, rh) {
+    const arm = Math.min(rw, rh) * 0.2;
+    const long = Math.min(rw, rh) * 0.68;
+    const cx = x0 + rw * 0.5;
+    const cy = y0 + rh * 0.5;
+    ctx.fillStyle = ROUTE;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(2, arm * 0.16);
+    ctx.beginPath();
+    ctx.rect(cx - arm * 0.5, cy - long * 0.5, arm, long);
+    ctx.rect(cx - long * 0.5, cy - arm * 0.5, long, arm);
+    ctx.fill();
+    ctx.stroke();
+}
+
+// Red/white ER kerb or yellow/black motor-pool kerb, painted as a hazard band along the apron-facing roof edges
+function drawRoofCurb(kind, x0, y0, rw, rh) {
+    const hot = kind === CURB.ER ? ROUTE : HAZARD;
+    const band = Math.max(4, Math.min(rw, rh) * 0.055);
+    ctx.save();
+    ctx.lineWidth = 0;
+    const stripes = (sx, sy, w, h) => {
+        const step = band * 2.4;
+        for (let d = 0; d < w + h; d += step) {
+            ctx.fillStyle = (Math.round(d / step) & 1) === 0 ? hot : INK;
+            if (w > h) ctx.fillRect(sx + d, sy, Math.min(step, w - d), h);
+            else ctx.fillRect(sx, sy + d, w, Math.min(step, h - d));
+        }
+    };
+    stripes(x0 + rw - band, y0, band, rh); // east edge
+    stripes(x0, y0 + rh - band, rw, band); // south edge
+    ctx.restore();
 }
 
 // Fixed sidewalk booth: grounded, never bobs. Ringing/available phones are cyan with sound waves;

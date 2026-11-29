@@ -57,7 +57,12 @@ export function breakBarrier(b) {
     const cx = (b.x0 + b.x1) / 2;
     const cy = (b.y0 + b.y1) / 2;
     audio.snap(cx, cy);
-    const cols = b.kind === 'sawhorse' ? ['#e8731f', '#f4efe0'] : ['#8b5a45', '#c89a6a'];
+    const cols =
+        b.kind === 'sawhorse'
+            ? ['#e8731f', '#f4efe0']
+            : b.kind === 'gate' || b.kind === 'bollard'
+              ? [HAZARD, '#14130f']
+              : ['#8b5a45', '#c89a6a'];
     for (let i = 0; i < 14; i++) {
         const a = simRand() * Math.PI * 2;
         const sp = 70 + simRand() * 190;

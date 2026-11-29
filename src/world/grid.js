@@ -12,6 +12,31 @@ export const buildingId = new Uint16Array(N); // BuildingRegistry row, 0 = none
 export const zProfile = new Uint8Array(N); // how surfaceAt shapes the tile height
 export const Z = { FLAT: 0, DECK: 1, RAMP_W: 2, RAMP_E: 3, GAP: 4 };
 
+// Kerb paint on pavement tiles: which stripe scheme, and which tile edge it sits on (DIR_VECS: 0 E, 1 S, 2 W, 3 N).
+// Written by buildCity for the hospital / precinct aprons; the ground bake reads it, nothing else does.
+export const CURB = { NONE: 0, ER: 1, POOL: 2 };
+export const curb = new Uint8Array(N);
+export const curbSide = new Uint8Array(N);
+
+// Purpose-built lot art on the compound aprons (PR 13b): the ER forecourt and the precinct impound yard. Purely
+// cosmetic - the tile type is untouched, so walkGraph, ped spawns and the golden run keep their exact shape.
+// `apronSide` is the DIR_VECS index of the flush drive-out edge (the side with no kerb / sidewalk rim).
+export const APRON = {
+    NONE: 0,
+    PLAZA: 1, // clean plaza at a RESPAWN entrance (no tarmac)
+    ER_BAY: 2, // red/white ER ambulance box under PARKED_CAR
+    ER_LANE: 3, // red cross drop-off lane in front of the ER wing
+    ER_DRIVE: 4, // ambulance drive-in to the avenue
+    IMPOUND_SLOT: 5, // stall box under IMPOUND_SLOT
+    IMPOUND_BAY: 6, // stall box under the police cruiser
+    IMPOUND_LANE: 7 // yard lane: hazard hatching, IMPOUND stencil
+};
+export const apron = new Uint8Array(N);
+export const apronSide = new Uint8Array(N);
+// Lots are painted per tile but read as one pad: adjacent tiles of the same group share a seamless edge (no concrete
+// cross cutting through the middle of a 2x2 yard). PLAZA belongs to no group - it is pavement, not tarmac.
+export const apronGroup = (v) => (v >= APRON.ER_BAY && v <= APRON.ER_DRIVE ? 1 : v >= APRON.IMPOUND_SLOT ? 2 : 0);
+
 export const mapGrid = Array.from({ length: MAP_SIZE }, (_, y) => tileType.subarray(y * MAP_SIZE, (y + 1) * MAP_SIZE));
 export const bldgMeta = Array.from({ length: MAP_SIZE }, () => new Array(MAP_SIZE).fill(null));
 
@@ -20,6 +45,10 @@ export function resetGrid() {
     tileType.fill(T_WATER);
     buildingId.fill(0);
     zProfile.fill(Z.FLAT);
+    curb.fill(CURB.NONE);
+    curbSide.fill(0);
+    apron.fill(APRON.NONE);
+    apronSide.fill(0);
     resetBuildings();
     for (let ty = 0; ty < MAP_SIZE; ty++)
         for (let tx = 0; tx < MAP_SIZE; tx++) {
@@ -37,7 +66,8 @@ export function setMeta(tx, ty, meta) {
     zProfile[i] = Z.FLAT;
     bldgMeta[ty][tx] = meta;
     if (!meta) return;
-    if (meta.kind === 'building' || meta.kind === 'container') buildingId[i] = addBuilding(meta, tx, ty);
+    if (meta.kind === 'building' || meta.kind === 'container' || meta.kind === 'hospital' || meta.kind === 'precinct')
+        buildingId[i] = addBuilding(meta, tx, ty);
     else if (meta.kind === 'bridge') zProfile[i] = Z.DECK;
     else if (meta.kind === 'ramp') zProfile[i] = meta.west ? Z.RAMP_W : Z.RAMP_E;
     else if (meta.kind === 'gap') zProfile[i] = Z.GAP;

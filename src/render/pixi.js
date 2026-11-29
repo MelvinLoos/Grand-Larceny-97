@@ -32,6 +32,7 @@ import {
     spikeStrips,
     view
 } from '../state.js';
+import { barrierDirty } from '../world/barriers.js';
 import { CHUNKS_X, CHUNK_PX, chunks } from '../world/chunks.js';
 import { colorStr } from '../world/colors.js';
 import { ANGLE_STEP, DT, RING, ring, ringStart } from '../world/decals.js';
@@ -89,6 +90,7 @@ const pedSprites = [];
 const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: coarse)').matches;
 const groundPages = new PageCache(COARSE ? 40 : 90);
 const decalPages = new PageCache(40);
+let seenBarrierDirty = 0;
 const dirtyDecal = new Set();
 const seenWrites = new Uint32Array(chunks.decalCount.length);
 const tintCache = new Map();
@@ -225,6 +227,20 @@ function cullPages(cache, size, originOf, x0, x1, y0, y1) {
 }
 
 function updateGround(minTX, maxTX, minTY, maxTY) {
+    // A barrier broke (or healed): drop the ground page that bakes its tile so the fence / gate arm is re-drawn.
+    // This is the only dynamic thing about the lot art - no per-frame draw is added anywhere.
+    if (seenBarrierDirty !== barrierDirty.version) {
+        seenBarrierDirty = barrierDirty.version;
+        for (let i = 0; i < barrierDirty.n; i++) {
+            const tile = barrierDirty.tiles[i];
+            const btx = tile % MAP_SIZE;
+            const bty = (tile / MAP_SIZE) | 0;
+            const key = Math.floor(bty / GROUND_TILES) * 64 + Math.floor(btx / GROUND_TILES);
+            groundPages.delete(key);
+        }
+        barrierDirty.n = 0;
+    }
+    // Pages outside the view are hidden rather than re-baked (render-group friendly)
     cullPages(
         groundPages,
         GROUND_PX,

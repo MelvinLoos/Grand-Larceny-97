@@ -17,10 +17,13 @@ import {
     isSolidTile
 } from './config.js';
 import { D_MIDTOWN, DISTRICTS, buildingMeta, containerMeta, districtAtTile, pickWeighted } from './districts.js';
-import { carveRiver, lowBarrierAt, surfaceAt } from './river.js';
+import { carveRiver, lowBarrierAt, sealBarriers, surfaceAt } from './river.js';
 import { bays, bldgMeta, camera, cars, mapGrid, payphones, player, view } from './state.js';
 import { MinHeap, policeFlowDist } from './world/flow.js';
-import { resetGrid, setMeta } from './world/grid.js';
+import { BF, buildings } from './world/buildings.js';
+import { AK, addAnchor, anchors, resetAnchors } from './world/anchors.js';
+import { addBarrier, linkBarriers } from './world/barriers.js';
+import { APRON, CURB, apron, apronSide, buildingId, curb, curbSide, resetGrid, setMeta } from './world/grid.js';
 import { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType } from './world/lanes.js';
 import { buildRoadGraph, buildWalkGraph } from './world/roadgraph.js';
 import { simRand } from './sim/rng.js';
@@ -63,6 +66,89 @@ const FIXED = {
 // Container yard (7x3 tiles): C container  B export shed  Y export bay  T battle tank  . concrete
 const YARD_MASK = ['CCBBBCC', 'C.BYBTC', 'C.....C'];
 
+// --- HOSPITALS & POLICE PRECINCTS (PR 13a) ---
+// One hospital and one precinct on each river bank. Each compound takes a three-tile L of an otherwise empty
+// (all-pavement) 3x3 block - a tall 1x2 slab down the west column plus a low 1x1 wing at its north-east corner - so
+// the block's remaining six tiles become the ER / motor-pool apron and the two masses read as a stepped silhouette
+// instead of one flat 2x2 cube. The blocks below are plain 'plaza' blocks in the seeded city: no bay, park loop,
+// payphone or pickup is near them, and none of them is block 6 (the river swallows that one whole). Deterministic:
+// no RNG draws, no template stamping.
+const COMPOUND_TILES = 2;
+// The blocks below are plain 'plaza' blocks in the seeded city, and none of their building tiles (nor the ring
+// around them) is ever sampled by the ambient pedestrian spawner: spawnRandomPed() rejects candidates through
+// isSidewalkAt/isSolidAt, so a building sprawling over a sampled tile would re-roll every later pedestrian and shift
+// the golden run. Keep this property when moving a compound (tests/respawn.test.js pins it via the golden snapshot).
+const COMPOUNDS = [
+    { id: 'hospital-west', kind: 'hospital', name: 'CITY GENERAL', bx: 0, by: 2 },
+    { id: 'precinct-west', kind: 'precinct', name: 'NBPD MIDTOWN PRECINCT', bx: 2, by: 11 },
+    { id: 'hospital-east', kind: 'hospital', name: 'NEON BAY GENERAL - PARKSIDE', bx: 11, by: 2 },
+    { id: 'precinct-east', kind: 'precinct', name: 'NBPD HARBOR PRECINCT', bx: 12, by: 10 }
+];
+const COMPOUND_BLOCKS = new Set(COMPOUNDS.map((c) => `${c.bx},${c.by}`));
+// US CROSS HOSPITAL: a 0.42 clinical tower on the west, a 0.16 ER intake wing with a warm red canopy band, and the L
+// of apron that wraps the wing becomes the ambulance forecourt.
+// NBPD PRECINCT: a 0.34 brutalist command block (helipad, comm mast) stepping down to a 0.18 barred booking/garage
+// wing, and the block's south-east quadrant becomes a fenced impound & motor pool yard.
+const COMPOUND_LOOKS = {
+    hospital: {
+        groundCurb: CURB.ER,
+        main: {
+            h: 0.42,
+            roof: '#eef2f5',
+            wall: '#c6d2da',
+            dark: '#a7b6c0',
+            win: '#cfe6f5',
+            winAlpha: 0.55,
+            emblem: 'cross',
+            roofDetail: 'penthouse',
+            roofBand: CURB.NONE
+        },
+        wing: {
+            h: 0.16,
+            roof: '#f1e7e3',
+            wall: '#cbbbb4',
+            dark: '#ab9a93',
+            win: '#d7ecf7',
+            winAlpha: 0.5,
+            emblem: null,
+            roofDetail: 'erVents',
+            canopy: '#d23a2a',
+            roofBand: CURB.NONE
+        }
+    },
+    precinct: {
+        groundCurb: CURB.POOL,
+        main: {
+            h: 0.34,
+            roof: '#31465f',
+            wall: '#28394d',
+            dark: '#1e2c3c',
+            win: '#cfe6f5',
+            winAlpha: 0.4,
+            emblem: 'helipad',
+            roofDetail: 'mast',
+            roofBand: CURB.NONE
+        },
+        wing: {
+            h: 0.18,
+            roof: '#3a5069',
+            wall: '#2e4358',
+            dark: '#22334a',
+            win: '#cfe6f5',
+            winAlpha: 0.45,
+            emblem: null,
+            roofDetail: 'skylights',
+            roofBand: CURB.POOL
+        }
+    }
+};
+const FENCE_TOP = 24; // chain-link stands taller than a car
+const GATE_TOP = 14; // a gate arm is car height: airborne cars clear it, like the drawbridge sawhorses
+const FENCE_I = 16; // fence line == asphalt edge: 16 px of pavement ring stays outside it
+const FENCE_W = 6; // fence thickness
+const WICKET_W = 30; // pedestrian gate width (the walker radius is 11 -> 22 px wide, so it fits with margin)
+// Impact/heal behaviour of a smashed gate lives in world/barriers.js (linkBarriers + barrierDirty)
+
 // Exported world anchors: everything that used to be a hardcoded coordinate
 export const LANDMARKS = {
     playerSpawn: { x: 0, y: 0 },
@@ -82,7 +168,14 @@ export const LANDMARKS = {
         drop: { x: 0, y: 0 }
     },
     exportBoard: { x: 0, y: 0 },
-    keepClear: []
+    keepClear: [],
+    // Compounds (hospitals / precincts) resolved against the finished map: { id, name, tx, ty, rect, wings, lot,
+    // open, x, y, respawn, parking, emblem, curb, row }. `lotCars` are the ambulances and cruisers spawned at their
+    // aprons (spawned last). `compoundLots` are the 3x3 block rects, kept clear of foliage.
+    hospitals: [],
+    precincts: [],
+    lotCars: [],
+    compoundLots: []
 };
 
 function rngFor(seed) {
@@ -182,14 +275,281 @@ function pavementNear(tx, ty, taken) {
     return { tx, ty };
 }
 
+// Paints the ER / motor-pool kerb on the edge of an apron tile that faces the compound building.
+function paintCurb(def, tx, ty, side) {
+    curb[ty * MAP_SIZE + tx] = COMPOUND_LOOKS[def.kind].groundCurb;
+    curbSide[ty * MAP_SIZE + tx] = side;
+}
+
+// The two architectural masses of a compound: a tall 1x2 slab down the west column and a low 1x1 wing at its
+// north-east corner. Both are plain tile-aligned rectangles, so each wing gets its own render plate (`rect`) and its
+// own scene dedupe origin - every visible tile still resolves to its wing and is drawn exactly once per frame.
+function compoundWings(def) {
+    const x0 = blockOrigin(def.bx);
+    const y0 = blockOrigin(def.by);
+    const X0 = x0 * TILE;
+    const Y0 = y0 * TILE;
+    const look = COMPOUND_LOOKS[def.kind];
+    return [
+        {
+            key: 'main',
+            tx: x0,
+            ty: y0,
+            tw: 1,
+            th: 2,
+            rect: { x0: X0, y0: Y0, x1: X0 + TILE, y1: Y0 + 2 * TILE },
+            look: look.main
+        },
+        {
+            key: 'wing',
+            tx: x0 + 1,
+            ty: y0,
+            tw: 1,
+            th: 1,
+            rect: { x0: X0 + TILE, y0: Y0, x1: X0 + 2 * TILE, y1: Y0 + TILE },
+            look: look.wing
+        }
+    ];
+}
+
+// One shared meta object per wing (the registry facade hands the same object to every tile of that wing). `rect` is
+// the render-only plate; there is deliberately no `fp`: a compound is solid to its tile edges, exactly like an
+// interior building tile, so isWallPoint stops peds/cars at the wall and the walk graph never grows a node here.
+function wingMeta(def, wing) {
+    const look = wing.look;
+    return {
+        kind: def.kind, // 'hospital' | 'precinct' -> BK.HOSPITAL | BK.PRECINCT
+        h: look.h,
+        roof: look.roof,
+        wall: look.wall,
+        dark: look.dark,
+        win: look.win,
+        winAlpha: look.winAlpha,
+        neon: null,
+        style: -1,
+        emblem: look.emblem ?? null,
+        roofDetail: look.roofDetail ?? null,
+        canopy: look.canopy ?? null,
+        curb: look.roofBand ?? CURB.NONE,
+        flags: def.kind === 'hospital' ? BF.RESPAWN_WASTED : BF.RESPAWN_BUSTED | BF.IMPOUND,
+        compound: { tx: wing.tx, ty: wing.ty },
+        rect: wing.rect
+    };
+}
+
+// Lot paint per compound, as [tx, ty, APRON kind, flush drive-out side]. Internal edges between tiles of the same
+// group are drawn seamlessly by render.js, so a 2x2 yard reads as one asphalt pad - never a concrete cross.
+function compoundLot(def) {
+    const x0 = blockOrigin(def.bx);
+    const y0 = blockOrigin(def.by);
+    if (def.kind === 'hospital')
+        return [
+            [x0 + 2, y0, APRON.ER_BAY, 0], // ambulance box, open to the east avenue
+            [x0 + 2, y0 + 1, APRON.PLAZA, 3], // clean plaza at the RESPAWN entrance
+            [x0 + 1, y0 + 1, APRON.ER_LANE, 3], // red cross drop-off lane (T_BAY floor, no garage tiles)
+            [x0, y0 + 2, APRON.ER_DRIVE, 1], // drive-through to the south avenue
+            [x0 + 1, y0 + 2, APRON.ER_DRIVE, 1],
+            [x0 + 2, y0 + 2, APRON.ER_DRIVE, 1]
+        ];
+    return [
+        [x0 + 1, y0 + 1, APRON.IMPOUND_BAY, 1], // police cruiser stall
+        [x0 + 2, y0 + 1, APRON.IMPOUND_SLOT, 1], // impound stall
+        [x0 + 1, y0 + 2, APRON.IMPOUND_LANE, 1], // yard lane + stencil, gate mouth
+        [x0 + 2, y0 + 2, APRON.IMPOUND_LANE, 1],
+        [x0 + 2, y0, APRON.PLAZA, 3] // RESPAWN doorstep, outside the fence
+    ];
+}
+
+// Stamps the four compounds into the empty blocks reserved above, and remembers their wings / lot / registry row.
+function stampCompounds() {
+    for (const def of COMPOUNDS) {
+        const x0 = blockOrigin(def.bx);
+        const y0 = blockOrigin(def.by);
+        def.tx = x0;
+        def.ty = y0;
+        def.wings = compoundWings(def);
+        for (const w of def.wings) {
+            w.meta = wingMeta(def, w);
+            for (let j = 0; j < w.th; j++) for (let i = 0; i < w.tw; i++) setTile(w.tx + i, w.ty + j, T_BLDG, w.meta);
+        }
+        def.meta = def.wings[0].meta; // the signature mass (tower / command block)
+        def.row = buildingId[y0 * MAP_SIZE + x0]; // the origin tile's registry row owns the compound's anchors
+        def.rect = { x0, y0, x1: x0 + COMPOUND_TILES - 1, y1: y0 + COMPOUND_TILES - 1 };
+        // The tile the L leaves out is a T_BAY floor: not a sidewalk and not a walk node, so no ambient pedestrian
+        // spawns or paths into it, while the player can still drive over it.
+        setTile(x0 + 1, y0 + 1, T_BAY);
+        // The precinct's whole impound yard is locked behind the fence: T_BAY keeps pedestrians out of it for free
+        // (isSidewalkAt / walkable both reject it) without touching the walk graph's shape anywhere else.
+        if (def.kind === 'precinct') {
+            for (let j = y0 + 1; j <= y0 + 2; j++)
+                for (let i = x0 + 1; i <= x0 + 2; i++) if (i !== x0 + 1 || j !== y0 + 1) setTile(i, j, T_BAY);
+        }
+        def.lot = compoundLot(def);
+        for (const [tx, ty, kind, side] of def.lot) {
+            apron[ty * MAP_SIZE + tx] = kind;
+            apronSide[ty * MAP_SIZE + tx] = side;
+        }
+        // The six open tiles of the block (east column, middle column, south row)
+        def.apron = [
+            { tx: x0 + 2, ty: y0 },
+            { tx: x0 + 2, ty: y0 + 1 },
+            { tx: x0 + 1, ty: y0 + 1 },
+            { tx: x0 + 2, ty: y0 + 2 },
+            { tx: x0, ty: y0 + 2 },
+            { tx: x0 + 1, ty: y0 + 2 }
+        ];
+        for (const a of def.apron) {
+            if (a.tx === x0 + 2)
+                paintCurb(def, a.tx, a.ty, 2); // 2 = W edge faces the compound
+            else if (a.ty === y0 + 2) paintCurb(def, a.tx, a.ty, 3); // 3 = N edge
+        }
+        LANDMARKS.compoundLots.push({ x0, y0, x1: x0 + 2, y1: y0 + 2 }); // whole block: no trees on the lot
+    }
+}
+
+// Physically fences the precinct impound yards and separates the hospital RESPAWN plaza from the ambulance lane.
+// Every segment lies inside exactly one tile (a barrier is only visible to barriersAt in the tile it is filed under),
+// the three non-mouth sides are fenced (the other two are the compound's own walls), and the drive-out mouth is a
+// two-tile breakable gate whose halves are linked so they always smash and heal as one.
+function stampCompoundBarriers() {
+    for (const def of COMPOUNDS) {
+        const x0 = blockOrigin(def.bx);
+        const y0 = blockOrigin(def.by);
+        const X0 = x0 * TILE;
+        const Y0 = y0 * TILE;
+        if (def.kind === 'hospital') {
+            // three breakable bollards between the RESPAWN plaza and the ambulance drive-in lane
+            const by = Y0 + TILE + 10;
+            for (const dx of [24, 72, 120]) {
+                const bx = X0 + 2 * TILE + dx;
+                addBarrier(x0 + 2, y0 + 1, bx, by, bx + 12, by + 12, 'bollard', GATE_TOP, { breakable: true });
+            }
+            continue;
+        }
+        const yardX = X0 + TILE; // west edge of the yard (tile x0+1)
+        const yardY = Y0 + TILE; // north edge (tile y0+1)
+        const yardX1 = X0 + 3 * TILE; // block east edge
+        const yardY1 = Y0 + 3 * TILE; // block south edge = the gate mouth
+        const gateY = yardY1 - 6;
+        const colW = x0 + 1;
+        const colE = x0 + 2;
+        const rowN = y0 + 1;
+        const rowS = y0 + 2;
+        const midY = Y0 + 2 * TILE; // boundary between the two yard rows
+        // west: only the southern half is open pavement (the northern half is the command block wall)
+        addBarrier(colW, rowS, yardX + FENCE_I - FENCE_W, midY + 10, yardX + FENCE_I, gateY, 'fence', FENCE_TOP);
+        // north: the east half faces the RESPAWN plaza - fence, pedestrian wicket, fence
+        const nx0 = X0 + 2 * TILE; // east face of the booking wing
+        const wicketX = nx0 + 57; // centred on the respawn / impound column
+        addBarrier(colE, rowN, nx0, yardY + 10, wicketX, yardY + FENCE_I, 'fence', FENCE_TOP);
+        addBarrier(colE, rowN, wicketX, yardY + 10, wicketX + WICKET_W, yardY + FENCE_I, 'fence', FENCE_TOP, {
+            climb: true
+        });
+        addBarrier(colE, rowN, wicketX + WICKET_W, yardY + 10, yardX1 - FENCE_I, yardY + FENCE_I, 'fence', FENCE_TOP);
+        // east: split at the row boundary so each segment is filed under its own tile
+        addBarrier(colE, rowN, yardX1 - FENCE_I, yardY + 10, yardX1 - FENCE_I + FENCE_W, midY, 'fence', FENCE_TOP);
+        addBarrier(colE, rowS, yardX1 - FENCE_I, midY, yardX1 - FENCE_I + FENCE_W, gateY, 'fence', FENCE_TOP);
+        // drive-out mouth: a breakable gate arm across the whole opening, one half per tile
+        const gw = addBarrier(colW, rowS, yardX + FENCE_I, gateY, X0 + 2 * TILE, yardY1, 'gate', GATE_TOP, {
+            breakable: true
+        });
+        const ge = addBarrier(colE, rowS, X0 + 2 * TILE, gateY, yardX1 - FENCE_I, yardY1, 'gate', GATE_TOP, {
+            breakable: true
+        });
+        linkBarriers(gw, ge);
+    }
+}
+
+// Respawn / parking / impound anchors + the render/minimap entries. Runs after every pre-existing anchor so the
+// payphones and pickups keep the tiles they already claimed.
+function placeCompoundAnchors() {
+    const at = (tx, ty) => ({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE });
+    for (const def of COMPOUNDS) {
+        const hospital = def.kind === 'hospital';
+        const { tx: x0, ty: y0 } = def;
+        const X0 = x0 * TILE;
+        const Y0 = y0 * TILE;
+        // A hospital respawns on its plaza beside the ER; a precinct respawns at its doorstep, OUTSIDE the fenced
+        // yard (the old spot is now the impound stall). The cars face south, straight at the drive-out mouth.
+        const respawn = hospital ? at(x0 + 2, y0 + 1) : at(x0 + 2, y0);
+        const parking = hospital ? at(x0 + 2, y0) : at(x0 + 1, y0 + 1);
+        const lotSpot = hospital ? at(x0 + 1, y0 + 2) : at(x0 + 2, y0 + 1);
+        const flag = hospital ? BF.RESPAWN_WASTED : BF.RESPAWN_BUSTED;
+        const first = anchors.count;
+        addAnchor(AK.RESPAWN, respawn.x, respawn.y, flag, def.row);
+        // ER bay = the intake wing's street face; motor pool = the middle of the yard's drive-out mouth
+        addAnchor(
+            hospital ? AK.ER_BAY : AK.MOTOR_POOL,
+            hospital ? def.wings[1].rect.x1 : X0 + 2 * TILE,
+            hospital ? (def.wings[1].rect.y0 + def.wings[1].rect.y1) / 2 : Y0 + 3 * TILE - 3,
+            0,
+            def.row
+        );
+        addAnchor(AK.PARKED_CAR, parking.x, parking.y, 0, def.row);
+        addAnchor(AK.KEEP_CLEAR, respawn.x, respawn.y, 0, def.row);
+        if (hospital) {
+            // a health pickup round the corner of the ER: the "patched up" top-up after the respawn fee.
+            // Its bob phase is fixed so populateWorld() does not draw from the gameplay RNG for it.
+            LANDMARKS.pickups.push({
+                kind: 'health',
+                color: '#3fbf5f',
+                x: lotSpot.x,
+                y: lotSpot.y,
+                seed: (def.bx * 1.7 + def.by * 3.1) % 6.283
+            });
+            addAnchor(AK.PICKUP_SPAWN, lotSpot.x, lotSpot.y, LANDMARKS.pickups.length - 1, def.row);
+        } else {
+            addAnchor(AK.IMPOUND_SLOT, lotSpot.x, lotSpot.y, 0, def.row);
+        }
+        addAnchor(AK.KEEP_CLEAR, lotSpot.x, lotSpot.y, 0, def.row);
+        buildings.anchorStart[def.row] = first;
+        buildings.anchorCount[def.row] = anchors.count - first;
+
+        const entry = {
+            id: def.id,
+            name: def.name,
+            kind: def.kind,
+            tx: x0,
+            ty: y0,
+            row: def.row,
+            rect: def.rect,
+            wings: def.wings.map((w) => ({ key: w.key, tx: w.tx, ty: w.ty, tw: w.tw, th: w.th, rect: w.rect })),
+            lot: def.lot,
+            apron: def.apron,
+            open: { tx: x0 + 1, ty: y0 + 1 },
+            x: respawn.x,
+            y: respawn.y,
+            respawn: { ...respawn },
+            parking: { ...parking },
+            emblem: def.meta.emblem,
+            curb: def.meta.curb
+        };
+        (hospital ? LANDMARKS.hospitals : LANDMARKS.precincts).push(entry);
+        LANDMARKS.lotCars.push({
+            type: hospital ? 'ambulance' : 'police',
+            x: parking.x,
+            y: parking.y,
+            angle: Math.PI * 0.5
+        });
+        // keep trunks off the apron, the respawn spot, the parked rig and the whole lot
+        LANDMARKS.keepClear.push(respawn, parking, lotSpot);
+        for (const a of def.apron) LANDMARKS.keepClear.push(at(a.tx, a.ty));
+    }
+}
+
 export function buildCity() {
     bays.length = 0;
     bayByTile.clear();
     payphones.length = 0;
+    resetAnchors();
     LANDMARKS.gangTurfs.length = 0;
     LANDMARKS.parkedCars.length = 0;
     LANDMARKS.pickups.length = 0;
     LANDMARKS.keepClear.length = 0;
+    LANDMARKS.hospitals.length = 0;
+    LANDMARKS.precincts.length = 0;
+    LANDMARKS.lotCars.length = 0;
+    LANDMARKS.compoundLots.length = 0;
 
     // 1. Base grid: sea, promenade strip, avenues, bare block interiors
     resetGrid();
@@ -214,6 +574,7 @@ export function buildCity() {
     for (let by = 0; by < BLOCKS; by++) {
         for (let bx = 0; bx < BLOCKS; bx++) {
             if (inSuper(bx, by, PARK) || inSuper(bx, by, PLAZA) || inSuper(bx, by, YARD)) continue;
+            if (COMPOUND_BLOCKS.has(`${bx},${by}`)) continue; // hospitals / police precincts (stamped below)
             const x0 = blockOrigin(bx);
             const y0 = blockOrigin(by);
             const d = districtAtTile(x0 + 1, y0 + 1);
@@ -307,6 +668,13 @@ export function buildCity() {
     // 3d. The river, its bridges and the broken drawbridge
     carveRiver();
 
+    // 3e. Hospitals and police precincts: one of each on every river bank (L-shaped building + apron / impound yard)
+    stampCompounds();
+    // 3f. Their fences, pedestrian wickets, breakable gate arms and bollards. Barrier indexing is finalised after
+    // this, because carveRiver() alone cannot know about barriers that only exist once the compounds are stamped.
+    stampCompoundBarriers();
+    sealBarriers();
+
     applySetbacks();
     buildRoadGraph();
     buildWalkGraph();
@@ -371,6 +739,9 @@ export function buildCity() {
         ...bays
     );
 
+    // 5. Compound anchors last: every payphone and pickup above already claimed its tile
+    placeCompoundAnchors();
+
     if (import.meta.env?.DEV) {
         const v = validateRoadNetwork();
         if (!v.ok) console.error('Road network invalid', v);
@@ -389,7 +760,7 @@ function applySetbacks() {
     for (let ty = 0; ty < MAP_SIZE; ty++)
         for (let tx = 0; tx < MAP_SIZE; tx++) {
             const m = bldgMeta[ty][tx];
-            if (mapGrid[ty][tx] !== T_BLDG || !m || m.kind !== 'building') continue;
+            if (mapGrid[ty][tx] !== T_BLDG || !m || m.kind !== 'building') continue; // compounds set their own fp
             const wide = DISTRICTS[districtAtTile(tx, ty)].bldg.wideWalk ?? 0.3;
             const bx = Math.floor((tx - 3) / 4);
             const by = Math.floor((ty - 3) / 4);

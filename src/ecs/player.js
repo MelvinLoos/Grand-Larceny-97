@@ -39,6 +39,7 @@ const FIELDS = {
     carHitT: num(Health.hurtCd),
     swimming: bit(Health.flags, HF.SWIMMING),
     weaponIdx: num(Loadout.slot),
+    jailCards: num(Loadout.jailCards),
     fireTimer: num(Loadout.fireT),
     walkCycle: num(Anim.phase),
     hpSeen: num(PlayerState.hpSeen),
@@ -58,6 +59,8 @@ class Player {
     constructor(eid) {
         this.eid = eid;
         this.inCar = null;
+        this.lastVehicle = null; // car to impound if a BUSTED! lands (set by triggerWastedOrBusted)
+        this.lastDrivenCar = null; // the last car stepped out of, for the exitGrace arrest window
         this._lastWC = undefined;
         this._ammo = PlayerLoadout.ammo.subarray(eid * AMMO_SLOTS, eid * AMMO_SLOTS + 4);
         this.px0 = undefined;
@@ -91,6 +94,7 @@ export function createPlayer() {
     p.multiplier = 1;
     p.weaponIdx = 1;
     p.ammo = [Infinity, 99, 150, 8];
+    p.jailCards = 0;
     p.currentDistrict = -1;
     for (const k of [
         'score',

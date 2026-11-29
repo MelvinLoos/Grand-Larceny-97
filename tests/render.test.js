@@ -94,4 +94,17 @@ describe('decal page cache', () => {
         cache.touch(1, make);
         expect(bakes).toBe(3);
     });
+    it('drops a single page on demand so a broken barrier re-bakes it', () => {
+        const destroyed = [];
+        const cache = new PageCache(4);
+        const make = (k) => ({ k, destroy: () => destroyed.push(k) });
+        for (const k of [1, 2, 3]) cache.touch(k, make);
+        expect(cache.delete(2)).toBe(true);
+        expect(cache.delete(2)).toBe(false);
+        expect(destroyed).toEqual([2]);
+        expect([...cache.map.keys()]).toEqual([1, 3]);
+        let bakes = 0;
+        cache.touch(2, () => ({ n: ++bakes }));
+        expect(bakes).toBe(1);
+    });
 });
