@@ -4,6 +4,7 @@ import { bullets } from '../ecs/world.js';
 import { BLAST_CAP, blasts } from '../sim/blasts.js';
 import { worldClock } from '../sim/worldclock.js';
 import { cars, player, view } from '../state.js';
+import { BRIDGES, barge } from '../sim/barge.js';
 import { skinOf } from '../vehicles.js';
 import { canvasTexture, drawRegion, makeCanvas } from './bake.js';
 import { getLamps } from '../world/lamps.js';
@@ -181,6 +182,19 @@ export class Lighting {
             if (b.explosive) lights.add(KIND.RADIAL, b.x, b.y, 0, 90, 0xff5a2a, 0.9);
             else lights.add(KIND.RADIAL, b.x, b.y, 0, 34, 0xffe9a0, 0.7);
         }
+        // the barge: port red / starboard green, breathing together over the water
+        if (isOnScreen(barge.x, barge.y, 460)) {
+            const k = 0.5 + 0.5 * Math.sin(nowSec * 2.2);
+            lights.add(KIND.RADIAL, barge.x - 26, barge.y, 0, 40, 0xff3a2a, 0.6 * k, 2.4);
+            lights.add(KIND.RADIAL, barge.x + 26, barge.y, 0, 40, 0x36e07a, 0.6 * k, 2.4);
+        }
+        // amber warning beacons on whichever bascule is working (only one can be, by design)
+        if (flash)
+            for (const b of BRIDGES) {
+                if (b.phase === 0 || !isOnScreen(b.x, b.y, 520)) continue;
+                lights.add(KIND.RADIAL, b.x - 216, b.y - 72, 0, 110, 0xffb000, 0.85);
+                lights.add(KIND.RADIAL, b.x + 216, b.y + 72, 0, 110, 0xffb000, 0.85);
+            }
     }
     // Draws the lightmap into its texture and shows it; hides it (and skips the pass) in daylight
     render() {

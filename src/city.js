@@ -18,6 +18,7 @@ import {
 } from './config.js';
 import { D_MIDTOWN, DISTRICTS, buildingMeta, containerMeta, districtAtTile, pickWeighted } from './districts.js';
 import { carveRiver, lowBarrierAt, sealBarriers, surfaceAt } from './river.js';
+import { bargeContainerSolid, bridgeTileCost } from './sim/barge.js';
 import { bays, bldgMeta, camera, cars, mapGrid, payphones, player, view } from './state.js';
 import { MinHeap, policeFlowDist } from './world/flow.js';
 import { resetLamps } from './world/lamps.js';
@@ -909,13 +910,16 @@ export function angleToRoadDir(angle) {
     return norm; // 0: East, 1: South, 2: West, 3: North
 }
 
-// Line-of-sight raycast so cops/enemies don't shoot into brick walls: water and rails don't block the view
+// Line-of-sight raycast so cops/enemies don't shoot into brick walls (or through a barge's steel containers):
+// water and rails don't block the view.
 export function hasLineOfSight(x1, y1, x2, y2) {
     const dist = Math.hypot(x2 - x1, y2 - y1);
     const steps = Math.max(2, Math.ceil(dist / 36));
     for (let i = 1; i < steps; i++) {
         const t = i / steps;
-        if (isWallPoint(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)) return false;
+        const sx = x1 + (x2 - x1) * t;
+        const sy = y1 + (y2 - y1) * t;
+        if (isWallPoint(sx, sy) || bargeContainerSolid(sx, sy)) return false;
     }
     return true;
 }
@@ -964,8 +968,9 @@ export function buildFlowField(dist, wx, wy) {
             const nty = cy + dv.dy;
             if (ntx < 1 || nty < 1 || ntx >= MAP_SIZE - 1 || nty >= MAP_SIZE - 1) continue;
             // Roads cost 1, alleys/bays 2.5-3, pavement/grass 4.5 so cruisers stick to avenues until the final approach
-            const stepCost = TILE_PROPS[mapGrid[nty][ntx]].flowCost;
+            let stepCost = TILE_PROPS[mapGrid[nty][ntx]].flowCost;
             if (stepCost === Infinity || (mapGrid[nty][ntx] === T_BAY && isBayShut(ntx, nty))) continue;
+            stepCost += bridgeTileCost(ntx, nty); // an opening bascule: distant units prefer the other two bridges
             const nextCost = cost + stepCost;
             if (nextCost < dist[nty][ntx]) {
                 dist[nty][ntx] = nextCost;

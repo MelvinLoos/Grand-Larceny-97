@@ -314,7 +314,8 @@ function findBlockSpot(h, minD, maxD) {
         const y = player.y + Math.sin(h) * d;
         const tx = Math.floor(x / TILE);
         const ty = Math.floor(y / TILE);
-        const onDeck = surfaceAt(x, y).deck && tx === BRIDGE_TX;
+        const s = surfaceAt(x, y);
+        const onDeck = s.deck && !s.barge && tx === BRIDGE_TX; // the barge deck is not a bridge deck
         const t = tileAtWorld(x, y);
         const axis = onDeck || t === T_ROAD_H ? 0 : t === T_ROAD_V ? Math.PI / 2 : null;
         if (axis === null || Math.abs(Math.cos(h - axis)) < 0.6) continue;

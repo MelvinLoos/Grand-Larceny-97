@@ -63,7 +63,7 @@ export const VDF = { MEDKIT_USED: 1, SERVICE_LOCK: 2, MISSION_CAR: 4, DESPAWN: 8
 export const GF = { SIREN_ON: 1, LIGHTS_ONLY: 2, HEADLIGHTS_OFF: 4 }; // Gadgets.flags
 export const CRF = { HAS_DRIVER: 1, DEPLOYED: 2 }; // Crew.flags
 export const PUF = { ACTIVE: 1, STRANDED: 2 }; // Pursuit.flags
-export const ELF = { AIRBORNE: 1, ON_BRIDGE: 2, ON_RAMP: 4, SUNK: 8 }; // Elevation.flags
+export const ELF = { AIRBORNE: 1, ON_BRIDGE: 2, ON_RAMP: 4, SUNK: 8, ON_BARGE: 16, RAMP_BASCULE: 32 }; // Elevation.flags
 export const BOMB = { NONE: 0, FITTED: 1, ARMED: 2 };
 export const AI_MODES = ['traffic', 'parked', 'police', 'player', 'target', 'rescue'];
 const ROLES = ['chase', 'cutoff'];
@@ -177,6 +177,8 @@ const FIELDS = {
     airborne: bit(Elevation.flags, ELF.AIRBORNE),
     onBridge: bit(Elevation.flags, ELF.ON_BRIDGE),
     onRamp: bit(Elevation.flags, ELF.ON_RAMP),
+    onBarge: bit(Elevation.flags, ELF.ON_BARGE), // standing on the river barge deck (carried by its dx/dy)
+    rampBascule: bit(Elevation.flags, ELF.RAMP_BASCULE), // the ramp under the wheels is a lifting bascule leaf
     sunk: bit(Elevation.flags, ELF.SUNK),
     sink: num(Elevation.sink),
     _gs: num(Vehicle.grimeSeed),

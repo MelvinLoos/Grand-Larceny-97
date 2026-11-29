@@ -1,5 +1,6 @@
 import { Sprite, TilingSprite } from 'pixi.js';
 import { MAP_SIZE, TILE } from '../config.js';
+import { puddleAt, puddleSpot } from '../sim/spray.js';
 import { weather } from '../sim/weather.js';
 import { camera, view } from '../state.js';
 import { canvasTexture, drawRegion, makeCanvas } from './bake.js';
@@ -16,7 +17,24 @@ import { ParticlePool, SHAPE, particleFrames } from './particlepool.js';
 const REFLECT_CAP = 160;
 const SPLASH_CAP = 64;
 const SPLASH_LIFE = 0.4;
+const PUDDLE_CAP = 64;
 const lerp = (a, b, t) => a + (b - a) * t;
+
+// A soft standing-water blob: three variants, so a gutter never looks tiled
+function puddleTexture(seed) {
+    const c = makeCanvas(44, 44);
+    drawRegion(c, 0, 0, 1, (g) => {
+        g.fillStyle = 'rgba(170, 214, 236, 0.5)';
+        g.beginPath();
+        g.ellipse(22, 22, 17 - (seed % 3), 12 + (seed % 2), 0.2 + seed * 0.3, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = 'rgba(236, 246, 255, 0.45)';
+        g.beginPath();
+        g.ellipse(17, 18, 6, 3, 0.3, 0, Math.PI * 2);
+        g.fill();
+    });
+    return canvasTexture(c, true);
+}
 
 function streakTexture(seed) {
     const c = makeCanvas(128, 128);
@@ -81,6 +99,18 @@ export class Weather {
         }
         this.shown = 0;
         this.splashes = new ParticlePool(layers.wet, particleFrames().ring, MAP_SIZE * TILE);
+        // gutter puddles: a fixed pool of baked blobs, placed from the deterministic tile hash
+        this.puddleTex = [puddleTexture(1), puddleTexture(2), puddleTexture(3)];
+        this.puddles = [];
+        for (let i = 0; i < PUDDLE_CAP; i++) {
+            const sp = new Sprite(this.puddleTex[i % 3]);
+            sp.anchor.set(0.5);
+            sp.alpha = 0;
+            layers.wet.addChild(sp);
+            this.puddles.push(sp);
+        }
+        this.puddleN = 0;
+        this.spot = { x: 0, y: 0, r: 0 };
         this.sx = new Float32Array(SPLASH_CAP);
         this.sy = new Float32Array(SPLASH_CAP);
         this.age = new Float32Array(SPLASH_CAP).fill(SPLASH_LIFE);
@@ -129,6 +159,29 @@ export class Weather {
             this.groundTint = gt;
             this.layers.ground.tint = gt;
         }
+
+        // curbside puddles: only once the road is properly soaked, and only on the tiles that hash to a gutter
+        let pn = 0;
+        if (wet > 0.45) {
+            const fade = Math.min(1, (wet - 0.45) / 0.35) * 0.55;
+            const hw = view.w / 2 / z;
+            const hh = view.h / 2 / z;
+            const tx0 = Math.max(0, Math.floor((camera.x - hw) / TILE));
+            const tx1 = Math.min(MAP_SIZE - 1, Math.floor((camera.x + hw) / TILE));
+            const ty0 = Math.max(0, Math.floor((camera.y - hh) / TILE));
+            const ty1 = Math.min(MAP_SIZE - 1, Math.floor((camera.y + hh) / TILE));
+            for (let ty = ty0; ty <= ty1 && pn < PUDDLE_CAP; ty++)
+                for (let tx = tx0; tx <= tx1 && pn < PUDDLE_CAP; tx++) {
+                    if (!puddleAt(tx, ty)) continue;
+                    puddleSpot(tx, ty, this.spot);
+                    const sp = this.puddles[pn++];
+                    sp.position.set(this.spot.x, this.spot.y);
+                    sp.width = sp.height = this.spot.r * 2;
+                    sp.alpha = fade;
+                }
+        }
+        for (let i = pn; i < this.puddleN; i++) this.puddles[i].alpha = 0;
+        this.puddleN = pn;
 
         // reflections under the strong lights (the table is empty in clear daylight)
         let n = 0;

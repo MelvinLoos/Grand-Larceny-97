@@ -34,6 +34,9 @@ export const OPS = {
     tirePop: 'audio.tirePop:nn',
     yelp: 'audio.yelp:nn',
     thunder: 'audio.thunder:nn',
+    foghorn: 'audio.foghorn:nn', // the barge holding for a bridge lift
+    bridgeBell: 'audio.bridgeBell:nn', // the crossing bell under a dropping bascule arm
+    puddleSplash: 'audio.puddleSplash:nn', // a player car hammering a gutter puddle
     click: 'audio.click:',
     // DOM / HUD
     pager: 'pager:o',

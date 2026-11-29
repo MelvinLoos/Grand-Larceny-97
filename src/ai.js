@@ -16,6 +16,7 @@ import { cars, heat, mapGrid, peds, player } from './state.js';
 import { carHash, pedHash } from './world/spatial.js';
 import { simRand } from './sim/rng.js';
 import { simClock } from './sim/clock.js';
+import { bridgeStopAhead } from './sim/barge.js';
 import { TEMPER, carSeed, isDistracted, temperOf } from './sim/human.js';
 import { slideGrip, tractionAt } from './sim/traction.js';
 
@@ -249,6 +250,15 @@ export function updateTrafficCarAI(c, dt) {
     // becomes a survivable fender-bender rather than a clean stop.
     const look = stop * tem.look * (dazed ? 0.55 : 1);
     let hard = false; // a genuine emergency stop this frame: brake hard, maybe honk
+
+    // A bascule crossing is opening ahead: pull up cleanly behind the crossing arm and hold the queue. Clearing
+    // stuckTimer stops driveAICarToward's unstick reverse from making a waiting car wiggle backwards.
+    const bridgeStop = bridgeStopAhead(c);
+    if (bridgeStop >= 0) {
+        c.stuckTimer = 0;
+        desiredSpeed = bridgeStop < stop ? 0 : Math.min(desiredSpeed, brakeProfile(bridgeStop, trac));
+        hard = bridgeStop < 60;
+    }
 
     // Widen the corridor near a junction so approaching/turning cars spot the walkers stepping off the curb
     let nearX = curTile === T_ROAD_X;

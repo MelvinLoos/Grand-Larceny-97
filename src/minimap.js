@@ -12,10 +12,10 @@ import {
     isSolidTile
 } from './config.js';
 import { LANDMARKS } from './city.js';
-import { safeInsets } from './safe.js';
 import { DISTRICTS, districtAtTile } from './districts.js';
 import { HAZARD, INK, PAPER, ROUTE, WATER } from './palette.js';
 import { RIVER } from './river.js';
+import { QUAYS, barge } from './sim/barge.js';
 import { bays, bldgMeta, game, mapGrid, mission, payphones, player } from './state.js';
 import { APRON, apron } from './world/grid.js';
 import { BAY_INFO } from './shops.js';
@@ -60,6 +60,19 @@ function bakeCity() {
             }
         }
     }
+    // Permanent Ro-Ro piers are ground art, not mapGrid tiles: paint their concrete slabs so they show on the radar
+    // and the fold-out map too (PR 17).
+    for (const q of QUAYS) {
+        const p = q.pier;
+        const x = (p.x0 / TILE) * PX;
+        const y = (p.y0 / TILE) * PX;
+        const w = ((p.x1 - p.x0) / TILE) * PX;
+        const h = ((p.y1 - p.y0) / TILE) * PX;
+        g.fillStyle = '#c9c3b2';
+        g.fillRect(x, y, w, h);
+        g.fillStyle = INK; // head capstone so the two staggered pier heads read clearly
+        g.fillRect((q.headX / TILE) * PX - 1, y, 2, h);
+    }
     return c;
 }
 
@@ -69,6 +82,7 @@ const ICONS = () => [
     ...LANDMARKS.hospitals.map((h) => ({ x: h.x, y: h.y, kind: 'hospital' })),
     ...LANDMARKS.precincts.map((p) => ({ x: p.x, y: p.y, kind: 'precinct' })),
     { x: RIVER.star.x, y: RIVER.star.y, kind: 'stunt' },
+    { x: barge.x, y: barge.y, kind: 'barge' },
     ...(mission.active ? [{ x: mission.targetX, y: mission.targetY, kind: 'target' }] : [])
 ];
 
@@ -94,6 +108,37 @@ function drawIcon(g, kind, x, y, r, t) {
         g.strokeStyle = INK;
         g.lineWidth = 1.5;
         g.stroke();
+        return;
+    }
+    if (kind === 'barge') {
+        // Unmistakable cargo-ship silhouette pointing the way she sails. Moored north faces south (+1), moored south
+        // faces north (-1); otherwise the live travel direction. Drawn bow-up, then rolled 180° for a southbound bow.
+        const dir = barge.moored === 'south' ? -1 : barge.moored === 'north' ? 1 : barge.dir;
+        g.save();
+        g.translate(x, y);
+        if (dir > 0) g.rotate(Math.PI);
+        g.lineWidth = 1.5;
+        g.strokeStyle = INK;
+        g.fillStyle = HAZARD;
+        g.beginPath();
+        g.moveTo(0, -r * 1.7); // tapered bow
+        g.quadraticCurveTo(r * 0.72, -r * 1.05, r * 0.62, -r * 0.2);
+        g.lineTo(r * 0.62, r * 1.15); // port/starboard hull sides
+        g.lineTo(-r * 0.62, r * 1.15); // flat stern
+        g.lineTo(-r * 0.62, -r * 0.2);
+        g.quadraticCurveTo(-r * 0.72, -r * 1.05, 0, -r * 1.7);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        // two steel container blocks on the back half, so it never reads as a player arrow
+        g.fillStyle = INK;
+        g.fillRect(-r * 0.52, -r * 0.08, r * 0.44, r * 0.56);
+        g.fillRect(r * 0.08, -r * 0.08, r * 0.44, r * 0.56);
+        g.fillStyle = '#b8412a';
+        g.fillRect(-r * 0.48, -r * 0.04, r * 0.36, r * 0.48);
+        g.fillStyle = '#2b5a8a';
+        g.fillRect(r * 0.12, -r * 0.04, r * 0.36, r * 0.48);
+        g.restore();
         return;
     }
     if (kind === 'target') {
@@ -245,22 +290,54 @@ function drawFullMap() {
     mapRaf = requestAnimationFrame(drawFullMap);
 }
 
+// Pure seed for the fold-out map: the largest square BUFFER that fits the content box once the canvas border, the
+// legend/button stack (portrait) or the fixed side legend column (compact landscape) are accounted for.
+// `fitCityMap` then measures the real rendered wrap and shrinks further, so this only needs to be a good upper bound.
+const CANVAS_BORDER = 8; // #citymap 4px border on each side (box-shadow adds no layout size)
+export function fitCityMapSize(availW, availH, compact, chromeH, chromeW) {
+    const w = availW - (compact ? chromeW : 0) - CANVAS_BORDER;
+    const h = availH - (compact ? CANVAS_BORDER : chromeH);
+    return Math.floor(Math.max(120, Math.min(w, h - 2, 880)));
+}
+
+const MAP_GAP = 10; // .map-wrap gap
+const MAP_RING = 16; // #citymap border + shadow ring per axis
+const MAP_KEY_COL = 230; // landscape legend column width
+const MAP_COL_GAP = 14; // landscape column gap
+
+// Sizes #citymap to the largest square that actually fits #map-overlay with no scrollbars. It seeds from
+// fitCityMapSize, then measures the REAL rendered .map-wrap and shrinks until it fits the overlay content box — so
+// web-font reflow, legend wrapping, borders and gaps can never leave the map bigger than the window.
+// Re-run on resize while the map is open (ui.js handleResize).
+export function fitCityMap() {
+    if (!game.mapOpen) return;
+    const overlay = document.getElementById('map-overlay');
+    overlay.hidden = false;
+    const cv = document.getElementById('citymap');
+    const wrap = overlay.querySelector('.map-wrap');
+    const cs = getComputedStyle(overlay);
+    const availW = overlay.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const availH = overlay.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const compact = window.matchMedia('(max-height: 500px) and (orientation: landscape)').matches;
+    const chromeW = MAP_KEY_COL + MAP_COL_GAP + MAP_RING;
+    let size = fitCityMapSize(availW, availH, compact, MAP_RING + 2 * MAP_GAP, chromeW);
+    for (let i = 0; i < 10; i++) {
+        cv.width = cv.height = size; // lay the legend out at this canvas width, then measure reality
+        const r = wrap.getBoundingClientRect();
+        const over = Math.max(r.width - availW, r.height - availH);
+        if (over <= 0) break;
+        size = Math.max(120, Math.floor(size - over - 2));
+    }
+    cv.width = cv.height = size;
+}
+
 export function openCityMap() {
     if (game.mapOpen || game.state === 'title') return;
     game.mapOpen = true;
     game.mapFrom = game.state;
     if (game.state === 'play') game.state = 'paused';
     document.getElementById('map-overlay').hidden = false;
-    const cv = document.getElementById('citymap');
-    // Fit inside the safe area: beside the key and button on short landscape screens, above them otherwise
-    const s = safeInsets();
-    const availW = window.innerWidth - s.l - s.r - 16;
-    const availH = window.innerHeight - s.t - s.b - 16;
-    const compact = window.matchMedia('(max-height: 500px) and (orientation: landscape)').matches;
-    const size = Math.floor(
-        Math.max(120, compact ? Math.min(availH, availW - 244, 880) : Math.min(availW, availH - 150, 880))
-    );
-    cv.width = cv.height = size;
+    fitCityMap();
     drawFullMap();
 }
 

@@ -78,6 +78,32 @@ export const sfx = {
         this.noise(v, { ftype: 'lowpass', freq: 900, dur: 0.5, at: 0.06, gain: 0.07 });
     },
 
+    // Deep river foghorn: a slow two-note barge horn that carries a long way over the water
+    foghorn(x, y) {
+        const v = this.voice(x, y, 2600);
+        this.tone(v, { type: 'sine', f0: 92, f1: 86, dur: 1.5, hold: 1.1, gain: 0.16, attack: 0.08, freq: 420 });
+        this.tone(v, { type: 'triangle', f0: 138, f1: 129, dur: 1.4, hold: 1, gain: 0.07, attack: 0.1, freq: 700 });
+        this.noise(v, { ftype: 'lowpass', freq: 260, dur: 1.3, gain: 0.05, attack: 0.1 });
+    },
+
+    // Crossing bell: three dry metallic clangs as the bascule arms drop
+    bridgeBell(x, y) {
+        const v = this.voice(x, y, 1100);
+        for (let i = 0; i < 3; i++) {
+            const at = i * 0.36;
+            this.tone(v, { type: 'square', f0: 1240, f1: 1180, dur: 0.09, at, gain: 0.05, freq: 3200 });
+            this.tone(v, { type: 'triangle', f0: 790, f1: 760, dur: 0.14, at, gain: 0.05 });
+            this.noise(v, { ftype: 'bandpass', freq: 2600, Q: 3, dur: 0.05, at, gain: 0.04 });
+        }
+    },
+
+    // Puddle splash: a crisp bandpassed slap plus a soft low wash as the water lands
+    puddleSplash(x, y) {
+        const v = this.voice(x, y, 900);
+        this.noise(v, { ftype: 'bandpass', freq: 1500, Q: 1.1, dur: 0.16, gain: 0.13, attack: 0.005 });
+        this.noise(v, { ftype: 'lowpass', freq: 500, dur: 0.22, at: 0.03, gain: 0.06 });
+    },
+
     rustle(x, y) {
         const v = this.voice(x, y, 650);
         this.noise(v, { ftype: 'highpass', freq: 3000, dur: 0.18, gain: 0.06, attack: 0.02 });

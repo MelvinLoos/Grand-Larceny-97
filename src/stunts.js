@@ -1,6 +1,17 @@
 import { audio } from './sim/audio.js';
 import { triggerWastedOrBusted } from './combat.js';
-import { CAR_H, GRAVITY, LAUNCH_K, MIN_LAUNCH_SPEED, SINK_TIME, STUNT_MIN_DIST, SWIM_TIME, TILE } from './config.js';
+import {
+    BASCULE_K,
+    BASCULE_MIN,
+    CAR_H,
+    GRAVITY,
+    LAUNCH_K,
+    MIN_LAUNCH_SPEED,
+    SINK_TIME,
+    STUNT_MIN_DIST,
+    SWIM_TIME,
+    TILE
+} from './config.js';
 import { pickRoadSpawnNear } from './city.js';
 import { getDistrictAt } from './districts.js';
 import { addCar, createCar, pickCarType } from './entities.js';
@@ -88,6 +99,8 @@ function startSink(c) {
     c.sink = 0.001;
     c.sirenOn = false;
     c.onBridge = false;
+    c.onBarge = false;
+    c.rampBascule = false;
     c.throttle = 0;
     c.slip = 0;
     c.handbrake = false;
@@ -162,11 +175,29 @@ export function updateCarVertical(c, dt) {
         const fwd = c.vx * Math.cos(c.angle) + c.vy * Math.sin(c.angle);
         const lat = -c.vx * Math.sin(c.angle) + c.vy * Math.cos(c.angle);
         c.airborne = true;
-        c.vz = c.onRamp && fwd > MIN_LAUNCH_SPEED ? LAUNCH_K * fwd : 0;
+        // A lifting bascule leaf is a smooth proportional ramp from BASCULE_MIN; the broken drawbridge keeps its
+        // all-or-nothing LAUNCH_K gate. fwd is the speed AT THE LIP (the leaf is a short run-up, so it reads higher
+        // than the approach speed).
+        c.vz =
+            c.rampBascule && fwd >= BASCULE_MIN
+                ? BASCULE_K * fwd
+                : c.onRamp && fwd > MIN_LAUNCH_SPEED
+                  ? LAUNCH_K * fwd
+                  : 0;
         c.spin = Math.max(-1.2, Math.min(1.2, lat / 400));
-        c.jump = { sx: c.x, sy: c.y, maxH: c.z, rot: 0, fromRamp: !!c.onRamp, west: c.x < (RIVER.x0 + 1.5) * TILE };
+        c.jump = {
+            sx: c.x,
+            sy: c.y,
+            maxH: c.z,
+            rot: 0,
+            fromRamp: !!c.onRamp,
+            fromBascule: !!c.rampBascule, // a lifting bridge leaf: pays BRIDGE JUMP! / BARGE LANDING!
+            west: c.x < (RIVER.x0 + 1.5) * TILE
+        };
         c.onRamp = false;
         c.onBridge = false;
+        c.onBarge = false;
+        c.rampBascule = false;
         return;
     }
     if (s.water) {
@@ -174,8 +205,10 @@ export function updateCarVertical(c, dt) {
         return;
     }
     c.z = s.z;
-    c.onBridge = s.deck;
+    c.onBridge = s.deck && !s.barge;
     c.onRamp = s.ramp;
+    c.onBarge = s.barge;
+    c.rampBascule = s.ramp && s.bascule;
 }
 
 function land(c, s) {
@@ -190,8 +223,10 @@ function land(c, s) {
         startSink(c);
         return;
     }
-    c.onBridge = s.deck;
+    c.onBridge = s.deck && !s.barge;
     c.onRamp = s.ramp;
+    c.onBarge = s.barge;
+    c.rampBascule = s.ramp && s.bascule;
     audio.landing(c.x, c.y, impact);
     for (let i = 0; i < 12; i++) {
         const a = simRand() * Math.PI * 2;
@@ -214,9 +249,25 @@ function land(c, s) {
     camera.shake = Math.max(camera.shake, 12);
     buzz([40, 30, 60]);
     const dist = Math.hypot(c.x - j.sx, c.y - j.sy);
-    if (dist < STUNT_MIN_DIST) return;
     const farLip = j.west ? (RIVER.x1 + 0.5) * TILE : (RIVER.x0 + 0.5) * TILE;
-    const crossed = j.fromRamp && (j.west ? c.x >= farLip : c.x <= farLip);
+    const crossedBank = j.west ? c.x >= farLip : c.x <= farLip;
+    // PR 16: a launch off a lifting bascule leaf pays for the far bank, or for sticking the landing on the barge
+    if (j.fromBascule && s.barge) {
+        const total = Math.round(5000 * player.multiplier);
+        addScore(5000, c.x, c.y - 30, 'BARGE LANDING!');
+        showBigBanner('BARGE LANDING!', `+$${total.toLocaleString('en-US')}`, HAZARD);
+        audio.stuntFanfare();
+        return;
+    }
+    if (j.fromBascule && crossedBank) {
+        const total = Math.round(7500 * player.multiplier);
+        addScore(7500, c.x, c.y - 30, 'BRIDGE JUMP!');
+        showBigBanner('BRIDGE JUMP!', `+$${total.toLocaleString('en-US')}`, HAZARD);
+        audio.stuntFanfare();
+        return;
+    }
+    if (dist < STUNT_MIN_DIST) return;
+    const crossed = j.fromRamp && crossedBank;
     if (crossed) {
         const total = Math.round(5000 * player.multiplier);
         addScore(5000, c.x, c.y - 30, 'INSANE STUNT BONUS!');
@@ -232,8 +283,10 @@ function land(c, s) {
     }
 }
 
-// Two cars only touch when their heights overlap; a sinking car is out of play
-export const sameLevel = (a, b) => a.sink === 0 && b.sink === 0 && Math.abs(a.z - b.z) <= CAR_H;
+// Two cars only touch when their heights overlap; a sinking car is out of play and a barge rider never touches the
+// traffic driving over the bridge above it (z 10 vs 18 is inside CAR_H, so the deck is the discriminator).
+export const sameLevel = (a, b) =>
+    a.sink === 0 && b.sink === 0 && a.onBarge === b.onBarge && Math.abs(a.z - b.z) <= CAR_H;
 
 // Sunk cars leave the world; traffic is topped back up out of sight
 export function reapSunk() {

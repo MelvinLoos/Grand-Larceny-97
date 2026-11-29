@@ -26,6 +26,7 @@ import {
     CAR_LETHAL_SPEED,
     CAR_MAX_IMPACT,
     CAR_NUDGE_SPEED,
+    CONTAINER_Z,
     DRIVE_LOOKAHEAD_PAD,
     DRIVE_LOOKAHEAD_S,
     FOOT_ZOOM,
@@ -35,6 +36,7 @@ import {
     PED_KNOCKDOWN_T,
     PICKUP_RESPAWN,
     T_ROAD_X,
+    TILE,
     WEAPONS,
     flatCount,
     flatSpeedMul,
@@ -59,11 +61,14 @@ import {
 import { updateMission } from './missions.js';
 import { updateBays } from './shops.js';
 import { applyRespawn } from './respawn.js';
-import { updateRiver } from './river.js';
+import { updateRiver, surfaceAt } from './river.js';
+import { barge, bargeContainerResolve, onPier, stepRiver } from './sim/barge.js';
+import { updatePuddleSplash, updateTireSpray } from './sim/spray.js';
 import { breakBarrier, drownPeds, reapSunk, resetSwim, sameLevel, updateCarVertical, updateSwim } from './stunts.js';
 import { tankGeom } from './vehicles.js';
 import {
     camera,
+    bldgMeta,
     cars,
     floatingTexts,
     game,
@@ -316,7 +321,52 @@ function nearestCurbAngle(x, y, maxR) {
     return best;
 }
 
-// --- MAIN SIMULATION LOOP ---
+// --- THE RIVER BARGE DECK (PR 16, resized PR 17) ---
+// A grounded car or walker standing on the deck is carried by exactly the hull's displacement, so the player can
+// park, get out and ride across town. The low coaming keeps a slow car from slipping over the side; flooring it
+// (speed > 200) deliberately clears it. A permanent pier is a narrower lane: pierClamp only nudges a slow entity back
+// toward its centre, so a wheel cannot drop into the river off the ~88 px pier deck.
+const DECK_HW = 58; // coaming inset from the 132 px deck
+const DECK_HL = 182; // coaming inset from the 380 px deck
+const PIER_HW = 32; // half the usable lane width on a permanent pier (the 8 px side parapets take the rest)
+function pierClamp(o) {
+    if (!onPier(o.x, o.y)) return;
+    const centre = o.y < 4000 ? 6 * 144 : 55 * 144; // north berth centre / south berth centre
+    const d = o.y - centre;
+    if (Math.abs(d) > PIER_HW) o.y = centre + Math.sign(d) * PIER_HW;
+}
+function deckClamp(o) {
+    const dx = o.x - barge.x;
+    const dy = o.y - barge.y;
+    const loading = barge.moored === 'north' ? dx < 0 : barge.moored === 'south' ? dx > 0 : false;
+    if (loading && Math.abs(dy) <= 30) return; // the open ramp side while moored: drive on / off here
+    if (dx > DECK_HW) o.x = barge.x + DECK_HW;
+    else if (dx < -DECK_HW) o.x = barge.x - DECK_HW;
+    if (dy > DECK_HL) o.y = barge.y + DECK_HL;
+    else if (dy < -DECK_HL) o.y = barge.y - DECK_HL;
+}
+// A grounded car that lands or is nudged inside an intact-bridge guardrail must not wedge: the square half-extent
+// collision would reject both x and y moves and glue it to the edge. Shove y back toward the row centreline and kill
+// ONLY the inward vy, so the car keeps scraping/sliding along the span (vx untouched) instead of pinning.
+const RAIL_INNER = 8; // guardrail band thickness at each row edge (river.js addBarrier 'rail')
+function unstickBridgeRail(c, rad) {
+    const ty = Math.floor(c.y / TILE);
+    const tx = Math.floor(c.x / TILE);
+    if (bldgMeta[ty]?.[tx]?.kind !== 'bridge') return;
+    // A car riding the barge through the span, or anyone in the river, sits BELOW the bridge: the rails are up on the
+    // deck above them, so never clamp an under-bridge rider onto the deck's guardrail band.
+    const s = surfaceAt(c.x, c.y);
+    if (s.barge || s.water) return;
+    const top = ty * TILE + RAIL_INNER; // inner face of the north rail
+    const bot = (ty + 1) * TILE - RAIL_INNER; // inner face of the south rail
+    if (c.y - rad < top) {
+        c.y = top + rad;
+        if (c.vy < 0) c.vy = 0;
+    } else if (c.y + rad > bot) {
+        c.y = bot - rad;
+        if (c.vy > 0) c.vy = 0;
+    }
+}
 // Touch has no cursor: the turret tracks the best target near where it already points, else the hull heading
 function touchTurretAngle(c) {
     const t = findAimTarget(c.x, c.y, c.turretAngle);
@@ -364,6 +414,7 @@ export function update(dt) {
     simClock.advance(dt);
     weather.update(dt);
     worldClock.update(); // sim-side, so night, lamps and storms never depend on the renderer having drawn a frame
+    stepRiver(dt); // the timetable barge and the three bascule bridges, before anything can ride on them
 
     // Weather fronts talk to the shell through the sim event bus: one pager advisory per incoming front, thunder on
     // every storm clap (the cover window itself is already open by then)
@@ -678,6 +729,7 @@ export function update(dt) {
 
         // Integrate position & wall bounce, in sub-steps so a fast car can't skip a thin parapet
         const rad = c.spec.w * 0.52;
+        if (!c.airborne && c.sink === 0) unstickBridgeRail(c, rad); // slide off a bridge guardrail before it rejects x moves
         const safeX = c.x;
         const safeY = c.y;
         const steps = Math.min(6, Math.max(1, Math.ceil((Math.hypot(c.vx, c.vy) * dt) / 10)));
@@ -735,8 +787,22 @@ export function update(dt) {
             c.vx = c.vy = c.speed = 0;
         }
 
+        // The barge deck carries whatever is already standing on it. Applied BEFORE the surface probe, so a fast
+        // car (9 px per tick at full speed) cannot step past the coaming between two frames and fall in.
+        if (c.onBarge && !c.airborne && c.sink === 0) {
+            c.x += barge.dx;
+            c.y += barge.dy;
+            deckClamp(c);
+        } else if (!c.airborne && c.sink === 0) {
+            pierClamp(c); // a car on a permanent pier stays inside its berth lane
+        }
+
         // Ramps, flight, landing, plunging into the river
         updateCarVertical(c, dt);
+
+        // Solid shipping containers on the barge: a car riding the deck (z < roof) cannot drive through them. A car on
+        // a container roof (z = CONTAINER_Z) is above the collision and can roll off the edge onto the deck.
+        if (c.onBarge && !c.airborne && c.sink === 0 && c.z < CONTAINER_Z - 4) bargeContainerResolve(c, c.spec.w / 2);
 
         // Tree trunks (solid) & bushes (drive-through drag + leaf burst)
         if (free) collideCarFoliage(c, dt);
@@ -1149,6 +1215,34 @@ export function update(dt) {
         }
     }
 
+    // Anything else standing on the deck (a walker who bailed onto it, the player on foot) rides along too, and the
+    // solid containers keep them out of their footprint.
+    if (!player.inCar) pierClamp(player); // a walker on a permanent pier stays inside its lane
+    if (barge.dx || barge.dy) {
+        const bx = barge.x;
+        const by = barge.y;
+        for (const p of peds) {
+            if (p.hp <= 0 || Math.abs(p.x - bx) > 70 || Math.abs(p.y - by) > 200) continue;
+            if (!surfaceAt(p.x, p.y).barge) continue;
+            p.x += barge.dx;
+            p.y += barge.dy;
+            bargeContainerResolve(p, 9);
+        }
+        if (
+            !player.inCar &&
+            player.deadTimer <= 0 &&
+            Math.abs(player.x - bx) <= 70 &&
+            Math.abs(player.y - by) <= 200 &&
+            surfaceAt(player.x, player.y).barge
+        ) {
+            player.x += barge.dx;
+            player.y += barge.dy;
+        }
+    }
+    // a walker on foot on the deck is stopped by a container even while the barge is stationary
+    if (!player.inCar && player.deadTimer <= 0 && surfaceAt(player.x, player.y).barge)
+        bargeContainerResolve(player, 11);
+
     // Keep city lively with ambient pedestrians
     if (life.enabled) updateCitizens();
     if (peds.length < 75 && simRand() < dt * 2) {
@@ -1217,6 +1311,8 @@ export function update(dt) {
     }
 
     // --- PARTICLES & FLOATING TEXTS ---
+    updateTireSpray(dt); // four-wheel mist off every speeding car on a wet street (visual only)
+    updatePuddleSplash(dt); // gutter puddle: water fan, hiss, a startled step back (zero damage, zero heat)
     particles.update(dt);
     floatingTexts.update(dt);
 
