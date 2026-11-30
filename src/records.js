@@ -75,5 +75,13 @@ export function refreshSurfaces() {
             `SCORE <b>${fmt(player.score)}</b> · CASH <b>$${fmt(player.cash)}</b>` +
             ` · HIGH SCORE <b>${score}</b> · BEST WALLET <b>${cash}</b>`;
     const map = document.getElementById('records-map');
-    if (map) map.innerHTML = `HIGH SCORE <b>${score}</b> · BEST WALLET <b>${cash}</b>`;
+    if (map) map.innerHTML = `NEON BAY · HIGH SCORE <b>${score}</b> · BEST WALLET <b>${cash}</b>`;
+    const setText = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = v;
+    };
+    setText('manual-score', fmt(player.score));
+    setText('manual-cash', '$' + fmt(player.cash));
+    setText('manual-high', score);
+    setText('manual-best', cash);
 }

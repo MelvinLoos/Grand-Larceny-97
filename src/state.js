@@ -31,7 +31,14 @@ export const camera = {
     y: WORLD_SIZE * 0.5,
     zoom: 1.0,
     targetZoom: 1.0,
-    shake: 0
+    shake: 0,
+    // PR 20B speed-zoom state. footX/footY are the previous on-foot position used to estimate real displacement
+    // (player.vx/vy stay untouched on foot); px0/py0 are the render interpolator's, so never reuse those names.
+    footSpeed: 0,
+    footX: undefined,
+    footY: undefined,
+    prevInCar: false,
+    zoomHold: 0
 };
 
 // Player: an ECS entity behind a write-through view (see ecs/player.js)

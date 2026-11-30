@@ -3,6 +3,7 @@ import { AK, anchorOfOwner, nearestRespawnAnchor } from './world/anchors.js';
 import { LANDMARKS } from './city.js';
 import { audio } from './sim/audio.js';
 import { camera, cars, mission, player, view } from './state.js';
+import { footZoomTarget } from './camera-zoom.js';
 import { showPager, updateHUD } from './feedback.js';
 import { PrevPosition } from './ecs/world.js';
 import { freeCar } from './ecs/cars.js';
@@ -122,6 +123,12 @@ export function applyRespawn(busted) {
     PrevPosition.y[player.eid] = spot.y;
     player.px0 = player.py0 = player.pa0 = undefined;
     camera.x = spot.x;
+    camera.zoom = camera.targetZoom = footZoomTarget(view.short, 0, false);
+    camera.zoomHold = 0;
+    camera.footSpeed = 0;
+    camera.footX = spot.x;
+    camera.footY = spot.y;
+    camera.prevInCar = false;
     camera.y = spot.y - view.shiftY / camera.zoom; // the steady state updateCamera() converges to
     camera.px0 = camera.py0 = undefined;
 

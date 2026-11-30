@@ -1,26 +1,26 @@
-/* ---------- MANUAL (pause / help) ---------- */
+/* ---------- PAUSE MENU (zero-scroll 2-tab sticker dialog) ---------- */
 #manual {
     position: fixed;
     inset: 0;
     z-index: 60;
-    background: rgba(13, 13, 12, 0.78);
     display: grid;
     place-items: center;
-    padding: 24px;
-    overflow: auto;
+    padding: max(12px, var(--safe-t)) max(12px, var(--safe-r)) max(12px, var(--safe-b)) max(12px, var(--safe-l));
+    background: rgba(13, 13, 12, 0.78);
+    overflow: hidden;
     overscroll-behavior: contain;
 }
-#manual::-webkit-scrollbar {
-    width: 10px;
-}
-#manual::-webkit-scrollbar-thumb {
-    background: var(--silver-lo);
-    border-radius: 5px;
-}
-.manual-wrap {
-    width: min(1080px, 100%);
-    display: grid;
-    gap: 18px;
+.manual-card {
+    width: min(720px, 100%);
+    max-height: calc(100dvh - 24px);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
     animation: openManual 0.45s var(--ease-out);
 }
 @keyframes openManual {
@@ -29,179 +29,316 @@
         transform: translateY(18px) rotate(-0.6deg);
     }
 }
-.spread {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    border-radius: 6px;
-    overflow: hidden;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-    user-select: text;
-    -webkit-user-select: text;
+.manual-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-bottom: 2px solid var(--ink);
 }
-.page {
-    background: var(--paper);
+.manual-title {
+    margin: 0;
+    font: italic 900 18px/1 var(--display);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+.manual-tabs {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+}
+.manual-tab {
+    height: 34px;
+    padding: 0 14px;
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+    font: 700 13px var(--text);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+.manual-tab.is-on {
+    background: var(--ink);
+    color: var(--paper);
+}
+.manual-x {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+    background: var(--hazard);
     color: var(--ink);
-    padding: 34px 40px 22px;
-    position: relative;
+    font-size: 16px;
+    font-weight: 700;
+}
+.manual-panes {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+}
+.manual-pane {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+}
+.manual-game-pane {
+    padding: 14px;
     display: flex;
     flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
 }
-.page.l {
-    box-shadow: inset -18px 0 22px -18px rgba(60, 50, 30, 0.45);
+.manual-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
 }
-.page.r {
-    box-shadow: inset 18px 0 22px -18px rgba(60, 50, 30, 0.45);
-    background: #efe9d6;
+.ms-cell {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    background: #fbf8ef;
+    border: 1.5px solid var(--ink);
+    border-radius: 6px;
+    padding: 6px 9px;
+    min-width: 0;
 }
-.page h2 {
-    margin: 0 0 18px;
-    font-family: var(--display);
-    font-style: italic;
-    font-weight: 900;
-    font-stretch: 112%;
-    font-size: 30px;
-    line-height: 1;
-    letter-spacing: -0.02em;
-    text-wrap: balance;
+.ms-cell span {
+    font: 700 11px var(--text);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--paper-ink);
 }
-.page p {
-    margin: 0 0 12px;
+.ms-cell b {
+    font: 700 20px/1 var(--display);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.manual-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+.m-btn {
+    min-height: 58px;
+    padding: 0 10px;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    background: #fbf8ef;
+    color: var(--ink);
+    font: 700 14px var(--text);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    touch-action: manipulation;
+}
+.m-btn:hover {
+    background: #fffdf6;
+}
+.m-btn.primary {
+    background: var(--hazard);
+}
+.m-btn.primary:hover {
+    background: #ffe14d;
+}
+.m-btn.danger {
+    color: #a12a1c;
+    border-color: #a12a1c;
+}
+.m-btn .icon {
     font-size: 18px;
+}
+.m-btn[hidden] {
+    display: none;
+}
+
+/* GUIDE pane: the only part allowed to scroll (tiny 320px-tall viewports); header/tabs stay pinned */
+.manual-guide-pane {
+    padding: 12px 14px;
+    overflow-y: auto;
+    min-height: 0;
+}
+.manual-guide-pane h3 {
+    margin: 0 0 6px;
+    font: 700 12px var(--text);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+.guide-touch ul,
+.guide-tips {
+    margin: 0 0 10px;
+    padding-left: 18px;
+    font-size: 14px;
     line-height: 1.35;
     color: var(--paper-ink);
-    max-width: 60ch;
 }
-.controls {
+.guide-touch b {
+    color: var(--ink);
+}
+.guide-touch .link-btn {
+    display: block;
+    margin: 0 0 10px;
+}
+.guide-tips {
+    margin-bottom: 0;
+}
+.guide-keys {
+    margin-bottom: 8px;
+}
+.keys-grid {
     display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 9px 16px;
-    margin: 0;
-    font-size: 18px;
-    align-items: center;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 14px;
+    margin: 0 0 8px;
 }
-.controls dt {
+.keys-grid > div {
     display: flex;
-    gap: 5px;
-    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
 }
-.controls dd {
+.keys-grid dt {
+    display: flex;
+    gap: 3px;
+    flex: none;
+}
+.keys-grid dd {
     margin: 0;
+    font-size: 13px;
+    line-height: 1.15;
     color: var(--paper-ink);
 }
 kbd {
     font-family: var(--text);
     font-weight: 700;
-    font-size: 15px;
-    min-width: 28px;
-    height: 28px;
-    padding: 0 7px;
+    font-size: 11px;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 5px;
     display: inline-grid;
     place-items: center;
     background: #fbf8ef;
     color: var(--ink);
     border: 1.5px solid var(--ink);
-    border-bottom-width: 3.5px;
-    border-radius: 6px;
+    border-bottom-width: 3px;
+    border-radius: 5px;
 }
-.legend {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: 12px;
-}
-.legend li {
-    display: grid;
-    grid-template-columns: 30px 1fr;
-    gap: 12px;
-    align-items: start;
-    font-size: 18px;
-    line-height: 1.3;
-    color: var(--paper-ink);
-}
-.legend li b {
+.link-btn {
+    font: 700 13px var(--text);
     color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--hazard);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+    padding: 4px 0;
 }
-.legend .icon {
-    font-size: 26px;
-    stroke: var(--ink);
-    stroke-width: 1.5;
+/* Device-adaptive GUIDE: desktop shows keys, touch shows the finger summary + a hybrid "show keys" link */
+.guide-touch {
+    display: none;
 }
-.secrets {
-    margin-top: 18px;
-    padding-top: 14px;
-    border-top: 1.5px solid var(--ink);
+.guide-keys {
+    display: block;
 }
-.secrets h3 {
-    margin: 0 0 8px;
-    font-weight: 700;
-    font-size: 15px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+#btn-show-keys {
+    display: none;
 }
-.folio {
-    margin-top: auto;
-    padding-top: 18px;
-    font-weight: 700;
-    font-size: 14px;
-    color: #8a8270;
-    letter-spacing: 0.08em;
+body.touch-ui .guide-touch {
+    display: block;
 }
-.page.r .folio {
-    text-align: right;
+body.touch-ui .guide-keys {
+    display: none;
 }
-.manual-actions {
-    display: flex;
-    gap: 12px;
-    justify-content: flex-end;
-    flex-wrap: wrap;
+body.touch-ui #btn-show-keys {
+    display: inline-block;
 }
-.btn {
-    height: 50px;
-    padding: 0 22px;
-    border-radius: 10px;
-    font-weight: 700;
-    font-size: 19px;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
+body.touch-ui .manual-card.show-keys .guide-keys {
+    display: block;
 }
-.btn .icon {
-    font-size: 20px;
+body.touch-ui .manual-card.show-keys #btn-show-keys {
+    display: none;
 }
-.btn.primary {
-    background: var(--hazard);
-    color: var(--ink);
-}
-.btn.primary:hover {
-    background: #ffe14d;
-}
-.btn.ghost {
-    color: var(--silver-hi);
-    box-shadow: inset 0 0 0 2px var(--silver-lo);
-}
-.btn.ghost:hover {
-    box-shadow: inset 0 0 0 2px var(--silver-hi);
-}
-.page .manual-note {
-    margin-top: 18px;
-}
-.c-hazard {
-    color: var(--hazard);
-}
-.c-route {
-    color: var(--route);
-}
-.c-water {
-    color: var(--water);
-}
-
 .build-line {
-    margin: 6px 0 0;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 2px 10px 6px;
     text-align: center;
     font-size: 11px;
     opacity: 0.5;
     font-variant-numeric: tabular-nums;
+}
+/* Roomy screens: four record cells across; the card stays compact */
+@media (min-width: 640px) {
+    .manual-stats {
+        grid-template-columns: repeat(4, 1fr);
+    }
+}
+/* Mobile landscape: stats left, 2x2 actions right, whole modal ~180px tall and never scrolls */
+@media (max-height: 500px) and (orientation: landscape) {
+    #manual {
+        padding: 8px;
+    }
+    .manual-card {
+        width: min(760px, 100%);
+        max-height: calc(100dvh - 16px);
+    }
+    .manual-head {
+        padding: 4px 8px;
+    }
+    .manual-title {
+        font-size: 15px;
+    }
+    .manual-tab {
+        height: 28px;
+        padding: 0 10px;
+        font-size: 12px;
+    }
+    .manual-x {
+        width: 28px;
+        height: 28px;
+        font-size: 14px;
+    }
+    .manual-game-pane {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: stretch;
+        gap: 8px;
+        padding: 8px;
+        overflow: hidden;
+    }
+    .manual-stats {
+        grid-template-columns: 1fr 1fr;
+        gap: 5px;
+    }
+    .ms-cell {
+        padding: 4px 7px;
+    }
+    .ms-cell b {
+        font-size: 17px;
+    }
+    .manual-actions {
+        gap: 6px;
+    }
+    .m-btn {
+        min-height: 48px;
+        padding: 0 6px;
+        font-size: 11px;
+        gap: 5px;
+    }
+    .manual-guide-pane {
+        padding: 8px 10px;
+    }
+    .keys-grid {
+        gap: 3px 12px;
+    }
+    .build-line {
+        display: none;
+    }
 }

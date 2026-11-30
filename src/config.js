@@ -5,10 +5,24 @@ export const MAP_SIZE = 60; // 60x60 city grid (8640 x 8640 world)
 export const DISTRICT_SPLIT = 30; // avenue that splits the city into 4 quadrant districts
 export const WORLD_SIZE = TILE * MAP_SIZE;
 
-// --- CAMERA (see update.js): phones are zoomed out until MIN_SPAN_FOOT world px fit along the short screen axis ---
-export const FOOT_ZOOM = 1.06; // on-foot zoom on any screen big enough
-export const MIN_SPAN_FOOT = 780; // ~5.4 tiles visible along the short axis on foot
-export const MIN_DRIVE_ZOOM = 0.36; // never zoom out further than this while driving
+// --- CAMERA (see update.js + camera-zoom.js): close when idle, zoom out with speed ---
+// On foot: standing still frames the street tight; moving interpolates out toward the run framing. Phones additionally
+// cap the framing with a short-axis world span, so the same feel survives a 390px-wide screen.
+export const FOOT_IDLE_ZOOM = 1.34; // standing still / browsing interiors
+export const FOOT_RUN_ZOOM = 1.12; // full running pace
+export const FOOT_INDOOR_ZOOM = 1.38; // shops + bank (not the Galleria concourse)
+export const MIN_SPAN_FOOT_IDLE = 560; // ~3.9 tiles visible along the short axis when idle
+export const MIN_SPAN_FOOT_RUN = 680; // ~4.7 tiles at a run
+export const MIN_SPAN_FOOT_INDOOR = 540; // tight cutaway framing inside a shop or the vault
+export const DRIVE_IDLE_ZOOM = 1.14; // parked / crawling car: close, before the gas is touched
+export const DRIVE_SPEED_REF = 540; // px/s normaliser for the drive pull-back curve (Hellcrab top speed)
+export const MIN_SPAN_DRIVE_IDLE = 650; // short-axis span for a stationary car on a phone
+export const MIN_SPAN_DRIVE_TOP = 1650; // short-axis span at top Hellcrab / FBI speed
+export const MIN_DRIVE_ZOOM = 0.42; // desktop top-speed floor
+export const DRIVE_ABS_MIN = 0.2; // safety floor: phone spans scale below the desktop floor
+export const ZOOM_RATE_OUT = 4.5; // zoom-out response, 1/s (accelerating: see oncoming traffic now)
+export const ZOOM_RATE_IN = 1.6; // zoom-in response, 1/s (braking / stopping: lazy, no yo-yo)
+export const ZOOM_IN_HOLD = 0.25; // seconds to hold before easing back in after braking
 export const DRIVE_LOOKAHEAD_S = 1.1; // seconds of road to keep in view ahead of a moving car
 export const DRIVE_LOOKAHEAD_PAD = 140; // plus this many world px
 

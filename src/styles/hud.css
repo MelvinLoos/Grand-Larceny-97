@@ -500,22 +500,65 @@ body.touch-ui #btn-weapon {
 body.touch-ui #radar-hint {
     display: none;
 }
+/* ---------- FULLSCREEN CITY MAP (pan / pinch / floating legend) ---------- */
 #map-overlay {
     position: fixed;
     inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
     z-index: 60;
-    display: grid;
-    place-items: center;
-    background: rgba(13, 13, 12, 0.82);
-    padding: calc(8px + var(--safe-t)) calc(8px + var(--safe-r)) calc(8px + var(--safe-b)) calc(8px + var(--safe-l));
+    background: #0f2d40;
     overflow: hidden;
+    touch-action: none;
     overscroll-behavior: contain;
 }
-.map-x {
-    position: fixed;
-    top: calc(8px + var(--safe-t));
-    right: calc(8px + var(--safe-r));
-    z-index: 1;
+#map-overlay[hidden] {
+    display: none;
+}
+#citymap {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    -webkit-touch-callout: none;
+}
+/* Top-left records pill: compact, safe-area aware, never blocks a pan */
+.map-head {
+    position: absolute;
+    top: calc(10px + var(--safe-t));
+    left: calc(10px + var(--safe-l));
+    z-index: 2;
+    max-width: calc(100vw - 220px - var(--safe-l) - var(--safe-r));
+    padding: 5px 11px;
+    background: var(--box);
+    border: 2px solid var(--hazard);
+    border-radius: 8px;
+    color: var(--paper);
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+    pointer-events: none;
+}
+.map-head b {
+    color: var(--hazard);
+}
+.map-controls {
+    position: absolute;
+    top: calc(10px + var(--safe-t));
+    right: calc(10px + var(--safe-r));
+    z-index: 3;
+    display: flex;
+    gap: 8px;
+}
+.map-btn {
     width: 44px;
     height: 44px;
     display: grid;
@@ -524,75 +567,96 @@ body.touch-ui #radar-hint {
     background: var(--paper);
     color: var(--ink);
     border: 2px solid var(--ink);
-    font-size: 22px;
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+    touch-action: manipulation;
 }
-.map-x:hover {
+.map-btn:hover {
     background: var(--hazard);
 }
-#map-overlay[hidden] {
+.map-btn.map-close {
+    background: var(--hazard);
+}
+/* Floating collapsible legend card, bottom-left over the map */
+.map-legend-card {
+    position: absolute;
+    left: calc(10px + var(--safe-l));
+    bottom: calc(10px + var(--safe-b));
+    z-index: 3;
+    width: max-content;
+    max-width: min(360px, calc(100vw - 24px - var(--safe-l) - var(--safe-r)));
+    background: rgba(20, 19, 15, 0.9);
+    border: 2px solid var(--paper);
+    border-radius: 10px;
+    color: var(--paper);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+}
+.map-legend-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 12px;
+    color: var(--paper);
+    font: 700 13px var(--text);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+.map-legend-chev {
+    color: var(--hazard);
+    font-size: 15px;
+    transition: transform 0.18s var(--ease-out);
+}
+.map-legend-card.collapsed .map-key {
     display: none;
 }
-.map-wrap {
-    display: grid;
-    gap: 10px;
-    justify-items: center;
-}
-#citymap {
-    border: 4px solid var(--ink);
-    border-radius: 6px;
-    box-shadow: 0 0 0 4px var(--paper);
-    image-rendering: pixelated;
-    /* base.css sets canvas { width:100%; height:100% } for the game view: the fold-out map must use its intrinsic
-       (JS-sized) square instead, or it stretches to the column and overflows the window. */
-    width: auto;
-    height: auto;
-    max-width: 100%;
+.map-legend-card:not(.collapsed) .map-legend-chev {
+    transform: rotate(180deg);
 }
 .map-key {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 16px;
-    justify-content: center;
-    list-style: none;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 12px;
     margin: 0;
-    padding: 0;
-    color: var(--paper);
-    font-weight: 700;
+    padding: 4px 12px 10px;
+    max-height: calc(100dvh - 130px);
+    overflow-y: auto;
+    list-style: none;
+    font: 700 11px var(--text);
     letter-spacing: 0.05em;
     text-transform: uppercase;
+}
+.map-key li {
+    display: grid;
+    grid-template-columns: 16px 1fr;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
 }
 .map-key .map-ico {
     display: inline-block;
     width: 16px;
     height: 16px;
-    margin-right: 6px;
     vertical-align: -3px;
 }
-/* HIGH SCORE / BEST WALLET header pinned above the fold-out map */
-.map-head {
-    position: absolute;
-    top: calc(8px + var(--safe-t));
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 1;
-    max-width: calc(100vw - 120px);
-    padding: 4px 12px;
-    background: var(--box);
-    border: 2px solid var(--hazard);
-    border-radius: 8px;
-    color: var(--paper);
-    font-weight: 700;
-    font-size: 15px;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+/* Narrow phones: 2x2 controls leave the records pill room to breathe instead of a 155px ellipsis */
+@media (max-width: 520px) {
+    .map-controls {
+        display: grid;
+        grid-template-columns: repeat(2, 44px);
+        gap: 6px;
+    }
+    .map-head {
+        max-width: calc(100vw - 118px - var(--safe-l) - var(--safe-r));
+        font-size: 12px;
+    }
 }
-.map-head b {
-    color: var(--hazard);
-}
+
 /* Title-screen record line (inside the box front) */
 .records {
     margin-top: 14px;
@@ -605,9 +669,9 @@ body.touch-ui #radar-hint {
 .records b {
     color: var(--hazard);
 }
-/* Pause/manual record line */
+/* Pause/menu record line (legacy fallback: the 2-tab menu uses the four .ms-cell values) */
 .manual-records {
-    margin: 4px 0 0;
+    margin: 0;
     text-align: center;
     font-weight: 700;
     font-size: 14px;

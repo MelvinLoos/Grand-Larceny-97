@@ -2,6 +2,7 @@ import {
     DISTRICT_SPLIT,
     MAP_SIZE,
     TILE,
+    WORLD_SIZE,
     T_ALLEY,
     T_BAY,
     T_BLDG,
@@ -24,7 +25,7 @@ import { simClock } from './sim/clock.js';
 import { refreshSurfaces } from './records.js';
 
 // --- RADAR + FOLD-OUT CITY MAP ---
-const PX = 4; // baked pixels per tile
+const PX = 20; // baked pixels per tile: a 1200x1200 city base stays crisp when zoomed to street level
 let bake = null;
 
 function bakeCity() {
@@ -351,90 +352,343 @@ export function drawRadar(nowSec) {
     drawPlayer(g, W / 2, W / 2, 6);
 }
 
-// --- FULL CITY MAP (M) ---
+// --- FULLSCREEN CITY MAP (M): PAN + PINCH ZOOM + FLOATING LEGEND (PR 20B) ---
+// The map is a viewport canvas, not a centered square: #citymap fills 100vw x 100dvh and the chrome floats on top, so
+// a phone in landscape can never push it half off-screen. mapView is in WORLD coordinates; zoom is CSS px per world px.
+export const MAP_MARGIN = WORLD_SIZE * 0.05; // dark water breathing room around the island
+const MAP_DPR_CAP = 2;
+const LEGEND_KEY = 'gl97-map-legend';
 let mapRaf = 0;
-function drawFullMap() {
+let mapView = { zoom: 1, cx: 0, cy: 0, vw: 0, vh: 0 };
+let mapFly = null; // smooth recenter target ({x,y} world)
+const mapPointers = new Map(); // pointerId -> {x, y} CSS px inside the canvas
+let mapPair = null; // pinch baseline {a, b} for the two active pointers
+let mapLastT = 0;
+let legendOpen = null; // null until the first open decides the smart default
+let mapBound = false;
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+export function mapZoomLimits(vw, vh) {
+    const fit = Math.min(vw, vh) / WORLD_SIZE; // whole city inside the short axis
+    const fill = Math.max(vw, vh) / WORLD_SIZE; // covers the long axis
+    return { fit, fill, min: fit * 0.92, max: fit * 5 };
+}
+
+// Backing store: exactly the viewport at the device pixel ratio (capped at 2), redrawn only when the size changes.
+export function mapCanvasPixels(vw, vh, dpr) {
+    const r = Math.min(MAP_DPR_CAP, dpr || 1);
+    return { w: Math.max(1, Math.round(vw * r)), h: Math.max(1, Math.round(vh * r)), dpr: r };
+}
+
+// Landscape opens filling the full width (no side gutters); portrait / square uses a comfortable overview that still
+// lets the island breathe. min stays fit*0.92, so pinching out returns to the whole-city view.
+export function mapDefaultZoom(vw, vh) {
+    const { fit, fill, min, max } = mapZoomLimits(vw, vh);
+    return clamp(vw > vh ? fill : fit * 1.15, min, max);
+}
+
+// Keep the island on screen: once the view is wider/taller than the world (+margin), centre that axis instead.
+export function clampMapView(v) {
+    const { min, max } = mapZoomLimits(v.vw, v.vh);
+    const zoom = clamp(v.zoom, min, max);
+    const halfW = v.vw / (2 * zoom);
+    const halfH = v.vh / (2 * zoom);
+    const cx =
+        2 * halfW >= WORLD_SIZE + 2 * MAP_MARGIN
+            ? WORLD_SIZE / 2
+            : clamp(v.cx, halfW - MAP_MARGIN, WORLD_SIZE + MAP_MARGIN - halfW);
+    const cy =
+        2 * halfH >= WORLD_SIZE + 2 * MAP_MARGIN
+            ? WORLD_SIZE / 2
+            : clamp(v.cy, halfH - MAP_MARGIN, WORLD_SIZE + MAP_MARGIN - halfH);
+    return { zoom, cx, cy, vw: v.vw, vh: v.vh };
+}
+
+// Smart initial framing: default zoom, centred on the player, clamped so the city + water margin stay framed.
+export function computeInitialMapView(vw, vh, px, py) {
+    return clampMapView({ zoom: mapDefaultZoom(vw, vh), cx: px, cy: py, vw, vh });
+}
+
+// Cursor-anchored zoom: the world point under (sx, sy) stays fixed under it.
+export function zoomMapAt(v, sx, sy, factor) {
+    const { min, max } = mapZoomLimits(v.vw, v.vh);
+    const z = clamp(v.zoom * factor, min, max);
+    const wx = (sx - v.vw / 2) / v.zoom + v.cx;
+    const wy = (sy - v.vh / 2) / v.zoom + v.cy;
+    return clampMapView({ ...v, zoom: z, cx: wx - (sx - v.vw / 2) / z, cy: wy - (sy - v.vh / 2) / z });
+}
+
+// 1:1 drag pan (screen delta / zoom).
+export function panMapView(v, dx, dy) {
+    return clampMapView({ ...v, cx: v.cx - dx / v.zoom, cy: v.cy - dy / v.zoom });
+}
+
+// Two-finger pinch + midpoint pan in one step: the old midpoint's world point lands under the new midpoint while the
+// finger distance ratio scales the zoom. Transitioning 2 -> 1 needs no special case: the remaining pointer's stored
+// position is its current one, so the next single-finger move is a pure delta with no jump.
+export function pinchMapView(v, prevA, prevB, a, b) {
+    const m1 = { x: (prevA.x + prevB.x) / 2, y: (prevA.y + prevB.y) / 2 };
+    const m2 = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const d1 = Math.hypot(prevA.x - prevB.x, prevA.y - prevB.y) || 1;
+    const d2 = Math.hypot(a.x - b.x, a.y - b.y) || d1;
+    const { min, max } = mapZoomLimits(v.vw, v.vh);
+    const z = clamp(v.zoom * (d2 / d1), min, max);
+    const wx = (m1.x - v.vw / 2) / v.zoom + v.cx;
+    const wy = (m1.y - v.vh / 2) / v.zoom + v.cy;
+    return clampMapView({ ...v, zoom: z, cx: wx - (m2.x - v.vw / 2) / z, cy: wy - (m2.y - v.vh / 2) / z });
+}
+function stampMapCanvas(cv, vw, vh) {
+    const { w, h, dpr } = mapCanvasPixels(vw, vh, window.devicePixelRatio || 1);
+    if (cv.width !== w || cv.height !== h) {
+        cv.width = w;
+        cv.height = h;
+    }
+    return dpr;
+}
+
+function drawCityMap(now) {
+    if (!game.mapOpen) return;
     const cv = document.getElementById('citymap');
-    bake ||= bakeCity();
+    if (!cv) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    mapView.vw = vw;
+    mapView.vh = vh;
+    const dpr = stampMapCanvas(cv, vw, vh);
     const g = cv.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    const W = cv.width;
-    const k = W / (MAP_SIZE * PX);
-    const t = performance.now() * 0.001;
-    g.fillStyle = WATER;
-    g.fillRect(0, 0, W, W);
-    g.drawImage(bake, 0, 0, W, W);
-    // district names across the quadrants
-    g.font = `italic 900 ${Math.round(W * 0.034)}px "Archivo", sans-serif`;
+    if (!g) return;
+    const dt = Math.min(0.05, Math.max(0, (now - mapLastT) / 1000)) || 1 / 60;
+    mapLastT = now;
+
+    if (mapFly) {
+        const k = 1 - Math.exp(-9 * dt);
+        mapView.cx += (mapFly.x - mapView.cx) * k;
+        mapView.cy += (mapFly.y - mapView.cy) * k;
+        if (Math.hypot(mapFly.x - mapView.cx, mapFly.y - mapView.cy) < 2) {
+            mapView.cx = mapFly.x;
+            mapView.cy = mapFly.y;
+            mapFly = null;
+        }
+        mapView = clampMapView(mapView);
+    }
+
+    bake ||= bakeCity();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#0f2d40'; // deep harbour water behind the island
+    g.fillRect(0, 0, vw, vh);
+    const z = mapView.zoom;
+    const ox = vw / 2 - mapView.cx * z;
+    const oy = vh / 2 - mapView.cy * z;
+    const worldW = WORLD_SIZE * z;
+    g.imageSmoothingEnabled = true;
+    g.drawImage(bake, ox, oy, worldW, worldW);
+    g.strokeStyle = INK;
+    g.lineWidth = 3;
+    g.strokeRect(ox, oy, worldW, worldW);
+
+    const t = now * 0.001;
+    const { fit } = mapZoomLimits(vw, vh);
+    const labelScale = clamp(z / fit, 1, 5);
+
+    // District names stay crisp in screen space: fixed-ish type, never giant blobs at street zoom.
+    const dfont = Math.round(clamp(13 * Math.sqrt(labelScale), 12, 24));
+    g.font = `italic 900 ${dfont}px "Archivo", sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     DISTRICTS.forEach((d, i) => {
-        const x = ((i % 2 ? 0.75 : 0.25) * W) | 0;
-        const y = ((i > 1 ? 0.75 : 0.25) * W) | 0;
-        g.lineWidth = 5;
+        const wx = (i % 2 ? 0.75 : 0.25) * WORLD_SIZE;
+        const wy = (i > 1 ? 0.75 : 0.25) * WORLD_SIZE;
+        g.lineWidth = 4;
         g.strokeStyle = INK;
-        g.strokeText(d.name, x, y);
+        g.strokeText(d.name, ox + wx * z, oy + wy * z);
         g.fillStyle = PAPER;
-        g.fillText(d.name, x, y);
+        g.fillText(d.name, ox + wx * z, oy + wy * z);
     });
-    const split = (DISTRICT_SPLIT + 0.5) * PX * k;
+
+    const split = (DISTRICT_SPLIT + 0.5) * TILE;
     g.strokeStyle = 'rgba(236,230,210,0.5)';
+    g.lineWidth = 2;
     g.setLineDash([8, 8]);
     g.beginPath();
-    g.moveTo(split, 0);
-    g.lineTo(split, W);
-    g.moveTo(0, split);
-    g.lineTo(W, split);
+    g.moveTo(ox + split * z, oy);
+    g.lineTo(ox + split * z, oy + worldW);
+    g.moveTo(ox, oy + split * z);
+    g.lineTo(ox + worldW, oy + split * z);
     g.stroke();
     g.setLineDash([]);
-    for (const ic of ICONS()) drawIcon(g, ic.kind, (ic.x / TILE) * PX * k, (ic.y / TILE) * PX * k, W * 0.014, t);
-    drawPlayer(g, (player.x / TILE) * PX * k, (player.y / TILE) * PX * k, W * 0.014);
-    // park label anchor
+
     g.fillStyle = INK;
-    g.font = `700 ${Math.round(W * 0.016)}px "Barlow Condensed", sans-serif`;
-    g.fillText('CENTRAL PARK', (LANDMARKS.parkCenter.x / TILE) * PX * k, (LANDMARKS.parkCenter.y / TILE) * PX * k);
-    mapRaf = requestAnimationFrame(drawFullMap);
-}
+    g.font = `700 ${Math.round(clamp(10 * Math.sqrt(labelScale), 10, 16))}px "Barlow Condensed", sans-serif`;
+    g.fillText('CENTRAL PARK', ox + LANDMARKS.parkCenter.x * z, oy + LANDMARKS.parkCenter.y * z);
 
-// Pure seed for the fold-out map: the largest square BUFFER that fits the content box once the canvas border, the
-// legend/button stack (portrait) or the fixed side legend column (compact landscape) are accounted for.
-// `fitCityMap` then measures the real rendered wrap and shrinks further, so this only needs to be a good upper bound.
-const CANVAS_BORDER = 8; // #citymap 4px border on each side (box-shadow adds no layout size)
-export function fitCityMapSize(availW, availH, compact, chromeH, chromeW) {
-    const w = availW - (compact ? chromeW : 0) - CANVAS_BORDER;
-    const h = availH - (compact ? CANVAS_BORDER : chromeH);
-    return Math.floor(Math.max(120, Math.min(w, h - 2, 880)));
-}
-
-const MAP_GAP = 10; // .map-wrap gap
-const MAP_RING = 16; // #citymap border + shadow ring per axis
-const MAP_KEY_COL = 230; // landscape legend column width
-const MAP_COL_GAP = 14; // landscape column gap
-
-// Sizes #citymap to the largest square that actually fits #map-overlay with no scrollbars. It seeds from
-// fitCityMapSize, then measures the REAL rendered .map-wrap and shrinks until it fits the overlay content box — so
-// web-font reflow, legend wrapping, borders and gaps can never leave the map bigger than the window.
-// Re-run on resize while the map is open (ui.js handleResize).
-export function fitCityMap() {
-    if (!game.mapOpen) return;
-    const overlay = document.getElementById('map-overlay');
-    overlay.hidden = false;
-    const cv = document.getElementById('citymap');
-    const wrap = overlay.querySelector('.map-wrap');
-    const cs = getComputedStyle(overlay);
-    const availW = overlay.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-    const availH = overlay.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-    const compact = window.matchMedia('(max-height: 500px) and (orientation: landscape)').matches;
-    const chromeW = MAP_KEY_COL + MAP_COL_GAP + MAP_RING;
-    let size = fitCityMapSize(availW, availH, compact, MAP_RING + 2 * MAP_GAP, chromeW);
-    for (let i = 0; i < 10; i++) {
-        cv.width = cv.height = size; // lay the legend out at this canvas width, then measure reality
-        const r = wrap.getBoundingClientRect();
-        const over = Math.max(r.width - availW, r.height - availH);
-        if (over <= 0) break;
-        size = Math.max(120, Math.floor(size - over - 2));
+    // Active mission line, drawn under the icons in screen space.
+    if (mission.active) {
+        g.strokeStyle = mission.kind === 'kill' ? ROUTE : HAZARD;
+        g.lineWidth = 2;
+        g.setLineDash([7, 7]);
+        g.beginPath();
+        g.moveTo(ox + player.x * z, oy + player.y * z);
+        g.lineTo(ox + mission.targetX * z, oy + mission.targetY * z);
+        g.stroke();
+        g.setLineDash([]);
     }
-    cv.width = cv.height = size;
+
+    // Screen-space icon pass: a subtle 1.0 -> 1.25x radius bump with zoom, never pixelated blobs.
+    const r = 6 * (1 + 0.25 * clamp((labelScale - 1) / 4, 0, 1));
+    for (const ic of ICONS()) {
+        const sx = ox + ic.x * z;
+        const sy = oy + ic.y * z;
+        if (sx < -32 || sy < -32 || sx > vw + 32 || sy > vh + 32) continue;
+        drawIcon(g, ic.kind, sx, sy, r, t);
+    }
+
+    // Player chevron: clamp to the viewport edge so a panned map can still find you.
+    const pad = 14;
+    const rawX = ox + player.x * z;
+    const rawY = oy + player.y * z;
+    const px = clamp(rawX, pad, vw - pad);
+    const py = clamp(rawY, pad, vh - pad);
+    if (px !== rawX || py !== rawY) {
+        g.beginPath();
+        g.arc(px, py, 13, 0, Math.PI * 2);
+        g.strokeStyle = PAPER;
+        g.lineWidth = 2;
+        g.stroke();
+    }
+    drawPlayer(g, px, py, 9);
+
+    mapRaf = requestAnimationFrame(drawCityMap);
+}
+function mapPointPos(e, cv) {
+    const r = cv.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+function pairFromPointers() {
+    const [a, b] = [...mapPointers.values()];
+    return a && b ? { a: { ...a }, b: { ...b } } : null;
+}
+
+function onMapPointerDown(e) {
+    if (!game.mapOpen) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    const cv = e.currentTarget;
+    try {
+        cv.setPointerCapture(e.pointerId);
+    } catch {
+        // capture unsupported (older Safari): drag still works while the pointer stays over the canvas
+    }
+    mapPointers.set(e.pointerId, mapPointPos(e, cv));
+    mapPair = mapPointers.size === 2 ? pairFromPointers() : null;
+    mapFly = null;
+}
+
+function onMapPointerMove(e) {
+    if (!game.mapOpen || !mapPointers.has(e.pointerId)) return;
+    e.preventDefault();
+    const cv = e.currentTarget;
+    const prev = mapPointers.get(e.pointerId);
+    const pos = mapPointPos(e, cv);
+    mapPointers.set(e.pointerId, pos);
+    if (mapPointers.size === 1) {
+        mapView = panMapView(mapView, pos.x - prev.x, pos.y - prev.y);
+        return;
+    }
+    if (mapPointers.size === 2) {
+        const before = mapPair ?? { a: prev, b: [...mapPointers.values()].find((p) => p !== pos) };
+        const after = pairFromPointers();
+        if (before && after) mapView = pinchMapView(mapView, before.a, before.b, after.a, after.b);
+        mapPair = after;
+    }
+}
+
+function onMapPointerUp(e) {
+    if (!mapPointers.has(e.pointerId)) return;
+    mapPointers.delete(e.pointerId);
+    mapPair = null; // 2 -> 1: the remaining pointer's stored position is current, so the next move is jump-free
+}
+
+function onMapWheel(e) {
+    if (!game.mapOpen) return;
+    e.preventDefault();
+    const cv = e.currentTarget;
+    const p = mapPointPos(e, cv);
+    const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    mapView = zoomMapAt(mapView, p.x, p.y, Math.exp(-dy * 0.0015));
+    mapFly = null;
+}
+
+export function recenterCityMap() {
+    mapFly = { x: player.x, y: player.y };
+}
+
+export function stepCityMapZoom(dir) {
+    const f = dir > 0 ? 1.5 : 1 / 1.5;
+    mapView = zoomMapAt(mapView, mapView.vw / 2, mapView.vh / 2, f);
+    mapFly = null;
+}
+
+// Resize / orientationchange: keep the user's centre + zoom, just re-clamp to the new limits.
+export function resizeCityMap() {
+    if (!game.mapOpen) return;
+    mapView.vw = window.innerWidth;
+    mapView.vh = window.innerHeight;
+    mapView = clampMapView(mapView);
+}
+
+function readStoredLegend() {
+    try {
+        const v = sessionStorage.getItem(LEGEND_KEY);
+        return v === null ? null : v === '1';
+    } catch {
+        return null;
+    }
+}
+
+function applyLegend(open) {
+    legendOpen = open;
+    const card = document.getElementById('map-legend-card');
+    const btn = document.getElementById('btn-map-legend');
+    if (!card || !btn) return;
+    card.classList.toggle('collapsed', !open);
+    btn.setAttribute('aria-expanded', String(open));
+}
+
+export function toggleMapLegend() {
+    applyLegend(!legendOpen);
+    try {
+        sessionStorage.setItem(LEGEND_KEY, legendOpen ? '1' : '0');
+    } catch {
+        // storage blocked: the in-memory choice still holds for this session
+    }
+}
+
+export function setupCityMap() {
+    if (mapBound) return;
+    const cv = document.getElementById('citymap');
+    if (!cv) return;
+    mapBound = true;
+    cv.addEventListener('pointerdown', onMapPointerDown);
+    cv.addEventListener('pointermove', onMapPointerMove);
+    cv.addEventListener('pointerup', onMapPointerUp);
+    cv.addEventListener('pointercancel', onMapPointerUp);
+    cv.addEventListener('lostpointercapture', onMapPointerUp);
+    cv.addEventListener('wheel', onMapWheel, { passive: false });
+    cv.addEventListener('dblclick', (e) => {
+        e.preventDefault();
+        recenterCityMap();
+    });
+    cv.addEventListener('contextmenu', (e) => {
+        if (game.mapOpen) e.preventDefault();
+    });
+    document.getElementById('btn-map-recenter')?.addEventListener('click', recenterCityMap);
+    document.getElementById('btn-map-zoom-in')?.addEventListener('click', () => stepCityMapZoom(1));
+    document.getElementById('btn-map-zoom-out')?.addEventListener('click', () => stepCityMapZoom(-1));
+    document.getElementById('btn-map-legend')?.addEventListener('click', toggleMapLegend);
+    window.addEventListener('resize', resizeCityMap);
+    window.addEventListener('orientationchange', resizeCityMap);
 }
 
 export function openCityMap() {
@@ -443,16 +697,30 @@ export function openCityMap() {
     game.mapFrom = game.state;
     if (game.state === 'play') game.state = 'paused';
     document.getElementById('map-overlay').hidden = false;
-    stampLegendIcons(); // crisp matching map icons in the legend (HiDPI backing store)
+    stampLegendIcons(); // crisp matching map icons in the legend, even when the card starts collapsed
     refreshSurfaces(); // HIGH SCORE / BEST WALLET header
-    fitCityMap();
-    drawFullMap();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    mapView = computeInitialMapView(vw, vh, player.x, player.y);
+    mapPointers.clear();
+    mapPair = null;
+    mapFly = null;
+    // Smart default: compact viewports start collapsed (95% of the map visible); roomy screens start expanded. A user
+    // toggle wins for the rest of the session.
+    const stored = readStoredLegend();
+    applyLegend(stored ?? !(window.innerHeight < 520 || window.innerWidth < 520));
+    cancelAnimationFrame(mapRaf);
+    mapLastT = performance.now();
+    mapRaf = requestAnimationFrame(drawCityMap);
 }
 
 export function closeCityMap() {
     if (!game.mapOpen) return;
     game.mapOpen = false;
     cancelAnimationFrame(mapRaf);
+    mapPointers.clear();
+    mapPair = null;
+    mapFly = null;
     document.getElementById('map-overlay').hidden = true;
     if (game.mapFrom === 'play') {
         game.state = 'play';
