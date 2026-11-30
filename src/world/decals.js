@@ -86,3 +86,33 @@ export function clearDecals() {
     chunks.decalHead.fill(0);
     chunks.decalCount.fill(0);
 }
+
+// Erase every decal whose world position lies inside [x0,x1] x [y0,y1] (a shop interior being cleaned up on reopen).
+// Marks the touched chunks for a decal re-bake so the Pixi page cache redraws a spotless floor. Tombstones (type NONE)
+// are used rather than shrinking decalCount, so the oldest-first ring range stays valid; decalCount() already skips NONE.
+export function clearDecalsInRect(x0, y0, x1, y1) {
+    const cx0 = Math.max(0, Math.min(CHUNKS_X - 1, Math.floor(x0 / CHUNK_PX)));
+    const cx1 = Math.max(0, Math.min(CHUNKS_X - 1, Math.floor(x1 / CHUNK_PX)));
+    const cy0 = Math.max(0, Math.min(CHUNKS_Y - 1, Math.floor(y0 / CHUNK_PX)));
+    const cy1 = Math.max(0, Math.min(CHUNKS_Y - 1, Math.floor(y1 / CHUNK_PX)));
+    for (let cy = cy0; cy <= cy1; cy++)
+        for (let cx = cx0; cx <= cx1; cx++) {
+            const c = cy * CHUNKS_X + cx;
+            const ox = cx * CHUNK_PX;
+            const oy = cy * CHUNK_PX;
+            const start = ringStart(c);
+            const cnt = chunks.decalCount[c];
+            let touched = false;
+            for (let k = 0; k < cnt; k++) {
+                const i = c * RING + ((start + k) % RING);
+                if (ring.type[i] === DT.NONE) continue;
+                const wx = ox + ring.lx[i];
+                const wy = oy + ring.ly[i];
+                if (wx >= x0 && wx <= x1 && wy >= y0 && wy <= y1) {
+                    ring.type[i] = DT.NONE;
+                    touched = true;
+                }
+            }
+            if (touched) chunks.dirty[c] |= CF.DECAL_BAKE;
+        }
+}

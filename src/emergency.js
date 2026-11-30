@@ -12,6 +12,7 @@ import { removeCorpse } from './world/decals.js';
 import { PF } from './world/pools.js';
 import { simRand } from './sim/rng.js';
 import { weather } from './sim/weather.js';
+import { shopAt } from './interiors.js';
 
 // A leased flow field is reclaimed once its car is gone from the world or no longer runs that job
 setFieldReaper((car, field) => cars.includes(car) && car.rescue?.flow === field);
@@ -20,6 +21,13 @@ const pick = (a) => a[Math.floor(simRand() * a.length)];
 const AMBULANCE_SPEED = 260 * 1.15; // reckless: 1.15x traffic pace
 const FIRETRUCK_SPEED = 260 * 1.1;
 const SPRAY_RANGE = 260;
+
+// A casualty lying inside a shuttered (or still-hostile) enterable shop can never be reached: medics must skip it, and
+// one already walking to it turns back to the rig so nobody stalls against a locked steel shutter.
+function casualtyBlocked(q) {
+    const shop = shopAt(q.x, q.y);
+    return !!shop && (shop.state === 'robbed' || shop.hostile);
+}
 
 function puff(x, y, color, n = 1, rise = 40) {
     for (let i = 0; i < n; i++) {
@@ -66,7 +74,7 @@ function finishRescue(c) {
 
 // --- DISPATCH ---
 function dispatchAmbulance() {
-    const live = emergency.casualties.filter((q) => !q.claimed);
+    const live = emergency.casualties.filter((q) => !q.claimed && !casualtyBlocked(q));
     for (let i = 0; i < live.length; i++) {
         for (let j = i + 1; j < live.length; j++) {
             const a = live[i];
@@ -104,7 +112,7 @@ function dispatchAmbulance() {
     // corpses do not pile up over a long session and the victim gets back on their feet.
     if (player.wanted >= 1 || emergency.singleCd > 0) return;
     for (const a of emergency.casualties) {
-        if (a.claimed || Math.hypot(a.x - player.x, a.y - player.y) > 1800) continue;
+        if (a.claimed || casualtyBlocked(a) || Math.hypot(a.x - player.x, a.y - player.y) > 1800) continue;
         if (rollOutRig('hospital', a.x, a.y, { targets: [a] })) {
             a.claimed = true;
             emergency.ambulanceCd = 35;
@@ -318,6 +326,10 @@ export function updateMedic(p, dt) {
         return;
     }
     const t = j.target;
+    if (j.state !== 'return' && casualtyBlocked(t)) {
+        j.state = 'return'; // shuttered / hostile shop: walk back to the rig and let it roll home
+        return;
+    }
     if (j.state === 'walk') {
         walkToward(p, t.x, t.y, dt);
         if (Math.hypot(t.x - p.x, t.y - p.y) < 16) {

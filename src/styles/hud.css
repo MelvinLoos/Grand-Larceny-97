@@ -732,3 +732,27 @@ body.touch-ui #btn-weapon {
     font-size: 18px;
     color: var(--silver);
 }
+
+/* Contextual indoor action prompt (PR 18 cutaway interiors) */
+.shop-prompt {
+    position: fixed;
+    left: 50%;
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 30;
+    padding: 6px 14px;
+    background: rgba(20, 19, 15, 0.82);
+    color: #ffd400;
+    border: 2px solid #ffd400;
+    border-radius: 4px;
+    font:
+        700 15px 'Barlow Condensed',
+        sans-serif;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    pointer-events: none;
+    white-space: nowrap;
+}
+body.touch-ui .shop-prompt {
+    bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+}

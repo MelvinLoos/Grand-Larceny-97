@@ -191,6 +191,12 @@ export function drawTileBarriers(g, tx, ty) {
             drawFence(g, b, w, h);
         } else if (b.kind === 'gate') {
             drawGate(g, b, w, h);
+        } else if (b.kind === 'glass') {
+            drawGlass(g, b, w, h);
+        } else if (b.kind === 'atrium') {
+            drawGlass(g, b, w, h); // the mall's 68 px smashable atrium glazing
+        } else if (b.kind === 'counter') {
+            drawCounter(g, b, w, h);
         }
     }
 }
@@ -255,6 +261,37 @@ function drawGate(g, b, w, h) {
         g.fillRect(b.x0 - 3, b.y0 - 2, w + 6, 5);
         g.fillRect(b.x0 - 3, b.y1 - 3, w + 6, 5);
     }
+}
+
+// Floor-to-ceiling plate glass: a faint cyan pane in an ink frame with a specular streak. Broken panes are skipped
+// upstream (the `b.broken` guard), so only intact windows are drawn.
+function drawGlass(g, b, w, h) {
+    g.fillStyle = 'rgba(150,224,255,0.26)';
+    g.fillRect(b.x0, b.y0, w, h);
+    g.strokeStyle = INK;
+    g.lineWidth = 2;
+    g.strokeRect(b.x0 + 1, b.y0 + 1, w - 2, h - 2);
+    g.strokeStyle = 'rgba(20,19,15,0.4)';
+    g.lineWidth = 1;
+    if (w >= h) for (let x = b.x0 + 12; x < b.x1 - 4; x += 14) g.strokeRect(x, b.y0 + 2, 1, h - 4);
+    else for (let y = b.y0 + 12; y < b.y1 - 4; y += 14) g.strokeRect(b.x0 + 2, y, w - 4, 1);
+    g.strokeStyle = 'rgba(255,255,255,0.55)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(b.x0 + w * 0.2, b.y0 + h * 0.85);
+    g.lineTo(b.x0 + w * 0.55, b.y0 + h * 0.15);
+    g.stroke();
+}
+
+// Waist-high shop counter: a dark body with a lit top lip.
+function drawCounter(g, b, w, h) {
+    g.fillStyle = INK;
+    g.fillRect(b.x0 - 1, b.y0 - 1, w + 2, h + 2);
+    g.fillStyle = '#5a3d2c';
+    g.fillRect(b.x0, b.y0, w, h);
+    g.fillStyle = 'rgba(236,230,210,0.35)';
+    if (w >= h) g.fillRect(b.x0 + 2, b.y0 + 2, w - 4, 3);
+    else g.fillRect(b.x0 + 2, b.y0 + 2, 3, h - 4);
 }
 
 function drawLadder(g, b) {

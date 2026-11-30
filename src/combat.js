@@ -18,8 +18,13 @@ import { spawnBullet } from './ecs/world.js';
 import { addCorpse } from './world/decals.js';
 import { simRand } from './sim/rng.js';
 import { after } from './sim/timers.js';
+import { simClock } from './sim/clock.js';
+import { shatterGlassAt } from './world/glass.js';
+import { sweepInteriorWall, breachVaultDoorAt, breachBankVaultAt, markShopDirty } from './interiors.js';
 
 // --- AIM ASSIST (touch) ---
+// True while the player is Wasted/Busted (both set deadTimer) or at 0 HP: every hostile AI must hold fire.
+export const playerIsDown = () => player.deadTimer > 0 || player.hp <= 0;
 export function findAimTarget(x, y, facing) {
     let best = null;
     let bestScore = Infinity;
@@ -207,7 +212,10 @@ function bailOutOfSinking(car) {
 export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
     const w = WEAPONS[weaponIdx];
     audio.shoot(weaponIdx, x, y);
-    if (fromPlayer) buzz(weaponIdx === 3 ? 30 : 10);
+    if (fromPlayer) {
+        buzz(weaponIdx === 3 ? 30 : 10);
+        player.lastFireAt = simClock.now; // indoor low-ready clears the instant you fire
+    }
 
     if (weaponIdx === 0) {
         // Melee Punch
@@ -218,6 +226,7 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
                 damagePed(p, w.damage, fromPlayer);
             }
         }
+        shatterGlassAt(hitX, hitY); // a punch shatters a storefront pane
         return;
     }
 
@@ -225,29 +234,46 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
     const finalAng = angle + spread;
     // A shot from on top of a barge container roof rides above the steel and must not self-block at the muzzle.
     const elevated = !!surfaceAt(x, y).container;
-    spawnBullet(
-        x + Math.cos(finalAng) * 20,
-        y + Math.sin(finalAng) * 20,
-        Math.cos(finalAng) * w.speed,
-        Math.sin(finalAng) * w.speed,
-        w.damage,
-        !!w.explosive,
-        fromPlayer,
-        w.range / w.speed,
-        weaponIdx,
-        elevated
-    );
-
-    // Muzzle flash particle
-    particles.spawn(
-        x + Math.cos(finalAng) * 22,
-        y + Math.sin(finalAng) * 22,
-        0,
-        0,
-        weaponIdx === 3 ? 12 : 7,
-        '#fef08a',
-        0.07
-    );
+    const mx = x + Math.cos(finalAng) * 20;
+    const my = y + Math.sin(finalAng) * 20;
+    // Never spawn the round on the far side of a 12 px shop shell: sweep the shooter->muzzle segment. A wall consumes the
+    // shot at the wall face; an intact glass pane shatters instead of letting the round appear outside.
+    const blocked = sweepInteriorWall(x, y, mx, my);
+    if (blocked) {
+        if (blocked.kind === 'glass') shatterGlassAt(blocked.x, blocked.y);
+        else audio.impact(blocked.x, blocked.y, 'wall');
+        particles.spawn(
+            x + Math.cos(finalAng) * 10,
+            y + Math.sin(finalAng) * 10,
+            0,
+            0,
+            weaponIdx === 3 ? 9 : 5,
+            '#fef08a',
+            0.07
+        );
+    } else {
+        spawnBullet(
+            mx,
+            my,
+            Math.cos(finalAng) * w.speed,
+            Math.sin(finalAng) * w.speed,
+            w.damage,
+            !!w.explosive,
+            fromPlayer,
+            w.range / w.speed,
+            weaponIdx,
+            elevated
+        );
+        particles.spawn(
+            x + Math.cos(finalAng) * 22,
+            y + Math.sin(finalAng) * 22,
+            0,
+            0,
+            weaponIdx === 3 ? 12 : 7,
+            '#fef08a',
+            0.07
+        );
+    }
 
     if (fromPlayer) {
         addCrime('shots', { x, y });
@@ -267,8 +293,22 @@ export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul =
     audio.explosion(x, y, dmgMul > 1);
     blasts.add(x, y, radius, dmgMul > 1 ? 1.5 : 1); // the renderer's shockwave
     blastLamps(x, y, radius * 1.2);
+    shatterGlassAt(x, y, 2); // a blast blows every storefront pane in reach
     camera.shake = Math.max(camera.shake, 18);
     addDecal('crater', x, y, simRand() * 6.28, radius * 0.42, 'rgba(15, 15, 15, 0.72)');
+
+    // PR 19: a blast that lands on the bank vault door, or in the rear alley within 110 px of the vault's rear wall,
+    // breaches the vault instantly (blast path -> 3 stars SWAT). Disjoint from the drill's 2-star start, so no 4-star stack.
+    const breached = breachVaultDoorAt(x, y) || breachBankVaultAt(x, y);
+    if (breached) {
+        breached.hostile = true;
+        breached.alarmT = 3.6;
+        audio.vaultOpen(x, y);
+        audio.klaxon(x, y);
+        addCrime('scripted', { amount: Math.max(1.0, 3.0 - player.wanted), x, y });
+        showBigBanner('VAULT BREACHED!', 'GRAB THE PALLETS AND RUN', '#ffd400');
+        markShopDirty(breached);
+    }
 
     // Fireball particles
     for (let i = 0; i < 32; i++) {
@@ -333,8 +373,10 @@ export function damagePed(ped, amount, byPlayer = true) {
     if (byPlayer && isLaw(ped)) ped.provoked = true;
     if (ped.hp <= 0) {
         const corpse = addCorpse(ped.x, ped.y, simRand() * 6.28, (simRand() * 3) | 0, ped.color, ped.skin || '#fed7aa');
-        // Casualties are logged for the paramedics (2+ nearby sends an ambulance)
-        if (ped.role !== 'medic' && ped.role !== 'boss') {
+        // Casualties are logged for the paramedics (2+ nearby sends an ambulance). Shop staff (`ped.store`) are
+        // deliberately excluded: they die inside an enterable interior that can shutter, so medics must never be
+        // dispatched to walk into a locked storefront.
+        if (ped.role !== 'medic' && ped.role !== 'boss' && !ped.store) {
             emergency.casualties.push({ x: ped.x, y: ped.y, age: 0, decal: corpse, claimed: false });
         }
     }

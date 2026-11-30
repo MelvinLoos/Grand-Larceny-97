@@ -3,7 +3,19 @@ import { MAP_SIZE } from '../config.js';
 // BarrierTable: low barriers (seawalls, ladders, bollards, bridge rails, sawhorses) as typed columns, indexed per
 // tile by a CSR (tileStart / order). Callers still get a barrier object with the old field names: a cached handle
 // whose getters read the columns, so `b.broken = true` writes the flag bit.
-export const BKIND = ['wall', 'ladder', 'bollard', 'rail', 'sawhorse', 'fence', 'gate'];
+export const BKIND = [
+    'wall',
+    'ladder',
+    'bollard',
+    'rail',
+    'sawhorse',
+    'fence',
+    'gate',
+    'glass',
+    'counter',
+    'atrium',
+    'vault_door'
+];
 export const F_BREAKABLE = 1;
 export const F_CLIMB = 2;
 export const F_BROKEN = 4;
@@ -35,6 +47,12 @@ export const barrierDirty = { tiles: new Uint16Array(DIRTY_MAX), n: 0, version: 
 function markDirty(tile) {
     if (barrierDirty.n < DIRTY_MAX) barrierDirty.tiles[barrierDirty.n++] = tile; // drained every frame
     barrierDirty.version++;
+}
+
+// Public form for callers that change baked ground art without touching a barrier (a shop's steel shutter rolling
+// down/up). Same dirty list / version handshake the Pixi ground pass already drains.
+export function markDirtyTile(tile) {
+    markDirty(tile);
 }
 
 class Barrier {

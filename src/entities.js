@@ -14,6 +14,7 @@ import { getState as simRandState, setState as setSimRandState } from './sim/rng
 import { clearTimers } from './sim/timers.js';
 import { clearTiers } from './sim/tiers.js';
 import { initCitizens } from './sim/citizens.js';
+import { resetInteriorRuntime } from './interiors.js';
 import { buildFleet, linkStationCars } from './sim/fleet.js';
 import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
@@ -152,6 +153,7 @@ export function populateWorld() {
     emergency.scanT = 0;
     impact.nudges = impact.knockdowns = impact.plows = impact.nearMisses = 0;
     initCitizens();
+    resetInteriorRuntime(); // shops back to 'open', glass unbroken, roster staffed (no simRand draws)
 
     // Spawn Player on Central Park's north plaza
     player.x = LANDMARKS.playerSpawn.x;
@@ -224,7 +226,15 @@ export function populateWorld() {
     // restored around the loop: initCar() draws from simRand, and a deterministic rig must not shift the stream the
     // ambient world (or the golden run) replays from.
     const rngState = simRandState();
-    for (const pc of LANDMARKS.lotCars) addCar(createCar(pc.type, pc.x, pc.y, pc.angle, 'parked'));
+    for (const pc of LANDMARKS.lotCars) {
+        const c = createCar(pc.type, pc.x, pc.y, pc.angle, 'parked');
+        if (pc.hp) c.hp = c.maxHp = pc.hp; // armoured van: 260 hp
+        if (pc.color) {
+            c.color = pc.color; // fixed livery (no RNG draw)
+            c.paletteID = null;
+        }
+        addCar(c);
+    }
     setSimRandState(rngState);
     // Build the six-slot fleet table and attach each station to the rig that just parked in its bay.
     buildFleet();

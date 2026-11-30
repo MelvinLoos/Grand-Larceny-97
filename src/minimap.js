@@ -19,6 +19,8 @@ import { QUAYS, barge } from './sim/barge.js';
 import { bays, bldgMeta, game, mapGrid, mission, payphones, player } from './state.js';
 import { APRON, apron } from './world/grid.js';
 import { BAY_INFO } from './shops.js';
+import { INTERIORS, LANDMARK_INTERIORS } from './interiors.js';
+import { simClock } from './sim/clock.js';
 
 // --- RADAR + FOLD-OUT CITY MAP ---
 const PX = 4; // baked pixels per tile
@@ -82,6 +84,21 @@ const ICONS = () => [
     ...LANDMARKS.hospitals.map((h) => ({ x: h.x, y: h.y, kind: 'hospital' })),
     ...LANDMARKS.precincts.map((p) => ({ x: p.x, y: p.y, kind: 'precinct' })),
     ...LANDMARKS.firehouses.map((f) => ({ x: f.x, y: f.y, kind: 'firehouse' })),
+    ...INTERIORS.map((s) => ({
+        x: (s.rect.x0 + s.rect.x1) / 2,
+        y: (s.rect.y0 + s.rect.y1) / 2,
+        kind: s.kind === 'gun_shop' ? 'gunshop' : s.state === 'robbed' ? 'storeoff' : 'store'
+    })),
+    ...LANDMARK_INTERIORS.filter((i) => i.kind === 'mall').map((i) => ({
+        x: (i.rect.x0 + i.rect.x1) / 2,
+        y: (i.rect.y0 + i.rect.y1) / 2,
+        kind: 'mall'
+    })),
+    ...LANDMARK_INTERIORS.filter((i) => i.kind === 'bank').map((i) => ({
+        x: (i.rect.x0 + i.rect.x1) / 2,
+        y: (i.rect.y0 + i.rect.y1) / 2,
+        kind: i.lockdownUntil > 0 && simClock.now < i.lockdownUntil ? 'bankoff' : 'bank'
+    })),
     { x: RIVER.star.x, y: RIVER.star.y, kind: 'stunt' },
     { x: barge.x, y: barge.y, kind: 'barge' },
     ...(mission.active ? [{ x: mission.targetX, y: mission.targetY, kind: 'target' }] : [])
@@ -198,6 +215,71 @@ function drawIcon(g, kind, x, y, r, t) {
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillText('F', x, y + rr * 0.1);
+        return;
+    }
+    if (kind === 'gunshop') {
+        // amber/brass ammo box with a crosshair: the two AMMO-RAMA '97 shops
+        const rr = r * pulse;
+        g.fillStyle = INK;
+        g.fillRect(x - rr - 1.5, y - rr - 1.5, rr * 2 + 3, rr * 2 + 3);
+        g.fillStyle = '#d9a21f';
+        g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+        g.strokeStyle = INK;
+        g.lineWidth = 1.4;
+        g.beginPath();
+        g.arc(x, y, rr * 0.6, 0, Math.PI * 2);
+        g.moveTo(x - rr * 0.9, y);
+        g.lineTo(x + rr * 0.9, y);
+        g.moveTo(x, y - rr * 0.9);
+        g.lineTo(x, y + rr * 0.9);
+        g.stroke();
+        return;
+    }
+    if (kind === 'store' || kind === 'storeoff') {
+        // green/teal $ tag; dims to dark grey while shuttered on its 24h cooldown
+        const rr = r * pulse;
+        const col = kind === 'storeoff' ? '#5b5b5b' : '#19c39a';
+        g.fillStyle = INK;
+        g.fillRect(x - rr - 1.5, y - rr - 1.5, rr * 2 + 3, rr * 2 + 3);
+        g.fillStyle = col;
+        g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+        g.fillStyle = kind === 'storeoff' ? '#c9c9c9' : INK;
+        g.font = `900 ${Math.round(rr * 1.8)}px "Archivo", sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('$', x, y + 0.5);
+        return;
+    }
+    if (kind === 'mall') {
+        // bright cyan plate with a bold M: the Neon Galleria never dims
+        const rr = r * pulse;
+        g.fillStyle = INK;
+        g.fillRect(x - rr - 1.5, y - rr - 1.5, rr * 2 + 3, rr * 2 + 3);
+        g.fillStyle = '#22e5ff';
+        g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+        g.fillStyle = INK;
+        g.font = `900 ${Math.round(rr * 1.8)}px "Archivo", sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('M', x, y + 0.5);
+        return;
+    }
+    if (kind === 'bank' || kind === 'bankoff') {
+        // gold-rimmed navy vault plate (dims to dark grey while on its 2-day lockdown)
+        const rr = r * pulse;
+        const off = kind === 'bankoff';
+        g.fillStyle = HAZARD;
+        g.fillRect(x - rr - 2, y - rr - 2, rr * 2 + 4, rr * 2 + 4);
+        g.fillStyle = off ? '#4a4a4a' : '#31465f';
+        g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+        g.fillStyle = off ? '#8f8f8f' : '#c9c3b2';
+        g.fillRect(x - rr * 0.72, y - rr * 0.7, rr * 0.24, rr * 1.4);
+        g.fillRect(x + rr * 0.48, y - rr * 0.7, rr * 0.24, rr * 1.4);
+        g.fillStyle = off ? '#c9c9c9' : '#ffd400';
+        g.font = `900 ${Math.round(rr * 1.05)}px "Archivo", sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('$', x, y + 0.5);
         return;
     }
     const col = BAY_INFO[kind].color;

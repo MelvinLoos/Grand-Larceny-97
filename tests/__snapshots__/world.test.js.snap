@@ -1,3 +1,3 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`seeded city > builds the same city for the same seed (hash snapshot) 1`] = `"e6700ebc"`;
+exports[`seeded city > builds the same city for the same seed (hash snapshot) 1`] = `"fbaf7d31"`;
