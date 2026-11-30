@@ -692,14 +692,28 @@ function landmarkAI(i, slot, p, dt) {
 
 function updateLandmarkCutaway(i, dt) {
     const r = i.rect;
-    const th = 14;
-    const near =
-        !player.inCar &&
-        player.x >= r.x0 - th &&
-        player.x <= r.x1 + th &&
-        player.y >= r.y0 - th &&
-        player.y <= r.y1 + th;
+    const th = i.cutPad ?? 14;
+    let near;
+    if (player.inCar) {
+        // Driving: only the Galleria's smashable N/S atrium bays unfold the roof (plus the whole concourse once the
+        // compact is through the glass), so a pass on the avenue never strips the block bare.
+        const inside = player.x >= r.x0 && player.x <= r.x1 && player.y >= r.y0 && player.y <= r.y1;
+        near = inside || (i.cutPadCar ? inMallCarLane(i) : false);
+    } else near = player.x >= r.x0 - th && player.x <= r.x1 + th && player.y >= r.y0 - th && player.y <= r.y1 + th;
     i.cutA += ((near ? 0.06 : 1) - i.cutA) * Math.min(1, dt / 0.18);
+}
+
+// Is the player's car lined up with a smashable grand atrium bay, within a car length of that shell wall?
+function inMallCarLane(i) {
+    const r = i.rect;
+    for (const p of i.portals) {
+        if (p.car !== 'compact-smash') continue; // the 34 px flanking foot gates and the E/W doors stay roofed
+        const half = (p.open.x1 - p.open.x0) / 2 + 30; // the 136 px portal plus a lane of run-up either side
+        if (Math.abs(player.x - (p.open.x0 + p.open.x1) / 2) > half) continue;
+        if (p.dir === 3 && player.y <= r.y0 && player.y >= r.y0 - i.cutPadCar) return true;
+        if (p.dir === 1 && player.y >= r.y1 && player.y <= r.y1 + i.cutPadCar) return true;
+    }
+    return false;
 }
 function updateMall(i) {
     const now = simClock.now;

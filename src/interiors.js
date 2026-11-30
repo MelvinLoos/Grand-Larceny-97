@@ -556,6 +556,10 @@ function buildMall(def) {
         state: 'open', // the Galleria never shutters its concourse
         hostile: false,
         cutA: 1,
+        // Reveal the concourse from the outer edge of the perimeter sidewalk (rect + 48 px), not just from a walker
+        // pressed against the shell; a compact lining up a grand atrium bay gets its own approach lane in cutPadCar.
+        cutPad: SIDEWALK_WIDE + 16,
+        cutPadCar: 170,
         alarmT: 0,
         glass: [],
         atrium: [],

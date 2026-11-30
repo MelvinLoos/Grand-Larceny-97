@@ -534,7 +534,78 @@ function drawMallFloor(g, mall, tx, ty) {
     g.fillStyle = '#ffd400';
     g.font = '700 9px "Barlow Condensed", sans-serif';
     g.fillText('SNACKS', (sc.x0 + sc.x1) / 2, (sc.y0 + sc.y1) / 2 + 1);
+    drawMallEntrances(g, mall);
     g.restore();
+}
+
+// The Galleria's four doorways, stamped onto the baked floor plan so the shell stops reading as one dark ring: the
+// concourse floor runs out through the 12 px band, both cut ends catch the neon trim, and a lit ENTER mat sits on the
+// apron outside. Mirrors drawShopFloor's awning + entrance mat.
+function drawMallEntrances(g, mall) {
+    if (mall.state === 'robbed') return; // sealed: the shell is solid again and shellCuts() yields no openings
+    const NEON = '#22e5ff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (const p of mall.portals) {
+        const o = p.open;
+        const w = o.x1 - o.x0;
+        const h = o.y1 - o.y0;
+        const ns = p.dir === 3 || p.dir === 1; // N/S portal: the opening spans x, the shell band is 12 px tall
+        // 1. the floor flows out through the shell band, treaded like a threshold
+        g.fillStyle = '#e2ebf1';
+        g.fillRect(o.x0, o.y0, w, h);
+        g.fillStyle = '#c3cdd5';
+        for (let k = 0; k < 2; k++) {
+            if (ns) g.fillRect(o.x0, o.y0 + 3 + k * 5, w, 2);
+            else g.fillRect(o.x0 + 3 + k * 5, o.y0, 2, h);
+        }
+        // 2. neon jamb at both cut ends of the band: a soft halo, then the hot tube
+        g.globalAlpha = 0.3;
+        g.fillStyle = NEON;
+        if (ns) {
+            g.fillRect(o.x0 - 4, o.y0, 11, h);
+            g.fillRect(o.x1 - 7, o.y0, 11, h);
+        } else {
+            g.fillRect(o.x0, o.y0 - 4, w, 11);
+            g.fillRect(o.x0, o.y1 - 7, w, 11);
+        }
+        g.globalAlpha = 1;
+        g.fillStyle = NEON;
+        if (ns) {
+            g.fillRect(o.x0, o.y0, 3, h);
+            g.fillRect(o.x1 - 3, o.y0, 3, h);
+        } else {
+            g.fillRect(o.x0, o.y0, w, 3);
+            g.fillRect(o.x0, o.y1 - 3, w, 3);
+        }
+        // 3. entrance mat on the apron, captioned ENTER and read along the direction of travel
+        const mat = ns
+            ? {
+                  x0: o.x0 + 10,
+                  y0: p.dir === 3 ? o.y0 - 20 : o.y1 + 4,
+                  x1: o.x1 - 10,
+                  y1: p.dir === 3 ? o.y0 - 4 : o.y1 + 20
+              }
+            : {
+                  x0: p.dir === 2 ? o.x0 - 20 : o.x1 + 4,
+                  y0: o.y0 + 8,
+                  x1: p.dir === 2 ? o.x0 - 4 : o.x1 + 20,
+                  y1: o.y1 - 8
+              };
+        g.fillStyle = 'rgba(20, 19, 15, 0.35)';
+        g.fillRect(mat.x0 - 1, mat.y0 - 1, mat.x1 - mat.x0 + 2, mat.y1 - mat.y0 + 2);
+        g.globalAlpha = 0.5;
+        g.fillStyle = NEON;
+        g.fillRect(mat.x0, mat.y0, mat.x1 - mat.x0, mat.y1 - mat.y0);
+        g.globalAlpha = 1;
+        g.save();
+        g.translate((mat.x0 + mat.x1) / 2, (mat.y0 + mat.y1) / 2);
+        if (!ns) g.rotate(-Math.PI / 2);
+        g.fillStyle = INK;
+        g.font = '700 9px "Barlow Condensed", sans-serif';
+        g.fillText('ENTER', 0, 0.5);
+        g.restore();
+    }
 }
 
 // PR 19: the Neon Bay Reserve's baked marble hall, teller line, vault room, vault door and (when blown) rear breach.
@@ -926,10 +997,156 @@ export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
     if (b.meta.canopy) drawCanopyBand(b.meta.canopy, x0, y0, rw, rh);
     if (b.meta.roofDetail) drawRoofDetail(b.meta.roofDetail, x0, y0, rw, rh);
     if (b.meta.curb) drawRoofCurb(b.meta.curb, x0, y0, rw, rh);
+    // The Galleria's roof plate spans the whole block, so it also covers its own sidewalk ring: the doorways must be
+    // painted up here as well or they are invisible from the street (and from behind the wheel).
+    if (b.meta.kind === 'mall') drawMallRoofEntrances(b.meta.interior, b.fp || b.meta.fp, x0, y0, rw, rh);
     // Emblems LAST, on top of the rooftop plant / vents / bay headers, so the station mark is never obscured
     if (b.meta.emblem === 'cross') drawCrossEmblem(x0, y0, rw, rh);
     else if (b.meta.emblem === 'helipad') drawHelipad(x0, y0, rw, rh);
     else if (b.meta.emblem === 'firehouse') drawFireShield(x0, y0, rw, rh);
+}
+
+// The Galleria's roofline entrances. The roof plate spans meta.fp (the whole 1008 px block, 48 px wider than the
+// building rect), so a doorway cut in the shell is covered from above. Each portal therefore gets: a recessed opening
+// on the shell edge, a bright cyan canopy projecting over the pavement and an ink arrow aimed at the concourse. Baked
+// into the roof texture, so it costs nothing per frame.
+function drawMallRoofEntrances(mall, fp, x0, y0, rw, rh) {
+    if (!mall || !fp || mall.state === 'robbed') return;
+    const kx = rw / (fp.x1 - fp.x0);
+    const ky = rh / (fp.y1 - fp.y0);
+    const NEON = '#22e5ff';
+    for (const p of mall.portals) {
+        const o = p.open;
+        const ns = p.dir === 3 || p.dir === 1;
+        const bx0 = x0 + (o.x0 - fp.x0) * kx;
+        const by0 = y0 + (o.y0 - fp.y0) * ky;
+        const bw = (o.x1 - o.x0) * kx;
+        const bh = (o.y1 - o.y0) * ky;
+        // 1. the opening: dark throat with the pale door leaves standing in it
+        ctx.fillStyle = '#0d1a22';
+        ctx.fillRect(bx0, by0, bw, bh);
+        const leaf = p.glassRect
+            ? {
+                  x0: x0 + (p.glassRect.x0 - fp.x0) * kx,
+                  x1: x0 + (p.glassRect.x1 - fp.x0) * kx,
+                  y0: by0,
+                  y1: by0 + bh
+              }
+            : ns
+              ? { x0: bx0 + 6, x1: bx0 + bw - 6, y0: by0 + 1, y1: by0 + bh - 1 }
+              : { x0: bx0 + 1, x1: bx0 + bw - 1, y0: by0 + 6, y1: by0 + bh - 6 };
+        ctx.fillStyle = '#bfe9f4';
+        ctx.fillRect(leaf.x0, leaf.y0, leaf.x1 - leaf.x0, leaf.y1 - leaf.y0);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let k = 1; k < 4; k++) {
+            if (ns) {
+                const sx = leaf.x0 + ((leaf.x1 - leaf.x0) * k) / 4;
+                ctx.moveTo(sx, leaf.y0);
+                ctx.lineTo(sx, leaf.y1);
+            } else {
+                const sy = leaf.y0 + ((leaf.y1 - leaf.y0) * k) / 4;
+                ctx.moveTo(leaf.x0, sy);
+                ctx.lineTo(leaf.x1, sy);
+            }
+        }
+        ctx.stroke();
+        ctx.strokeStyle = NEON;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx0 + 1, by0 + 1, bw - 2, bh - 2);
+        // 2. entrance porch: a lit glazed hall reached through the door, wide enough to read at street zoom
+        const dp = ns ? 72 : 44;
+        const porch = ns
+            ? {
+                  x0: bx0 - 20,
+                  x1: bx0 + bw + 20,
+                  y0: p.dir === 3 ? by0 + bh : by0 - dp,
+                  y1: p.dir === 3 ? by0 + bh + dp : by0
+              }
+            : {
+                  x0: p.dir === 2 ? bx0 + bw : bx0 - dp,
+                  x1: p.dir === 2 ? bx0 + bw + dp : bx0,
+                  y0: by0 - 10,
+                  y1: by0 + bh + 10
+              };
+        ctx.fillStyle = 'rgba(34,229,255,0.16)';
+        ctx.fillRect(porch.x0, porch.y0, porch.x1 - porch.x0, porch.y1 - porch.y0);
+        ctx.strokeStyle = 'rgba(160,240,255,0.75)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(porch.x0, porch.y0, porch.x1 - porch.x0, porch.y1 - porch.y0);
+        ctx.strokeStyle = 'rgba(160,240,255,0.35)';
+        ctx.lineWidth = 1;
+        if (ns)
+            for (let k = 1; k < 5; k++) {
+                const gx = porch.x0 + ((porch.x1 - porch.x0) * k) / 5;
+                ctx.beginPath();
+                ctx.moveTo(gx, porch.y0);
+                ctx.lineTo(gx, porch.y1);
+                ctx.stroke();
+            }
+        else
+            for (let k = 1; k < 3; k++) {
+                const gy = porch.y0 + ((porch.y1 - porch.y0) * k) / 3;
+                ctx.beginPath();
+                ctx.moveTo(porch.x0, gy);
+                ctx.lineTo(porch.x1, gy);
+                ctx.stroke();
+            }
+        // 3. canopy over the pavement, cyan so the entrance is the brightest thing on the dark roof plate
+        const dep = ns ? 24 : 18;
+        const inset = 8;
+        const can = ns
+            ? {
+                  x0: bx0 + inset,
+                  y0: p.dir === 3 ? by0 - dep : by0 + bh,
+                  x1: bx0 + bw - inset,
+                  y1: p.dir === 3 ? by0 : by0 + bh + dep
+              }
+            : {
+                  x0: p.dir === 2 ? bx0 - dep : bx0 + bw,
+                  y0: by0 + inset,
+                  x1: p.dir === 2 ? bx0 : bx0 + bw + dep,
+                  y1: by0 + bh - inset
+              };
+        ctx.fillStyle = NEON;
+        ctx.fillRect(can.x0, can.y0, can.x1 - can.x0, can.y1 - can.y0);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(can.x0, can.y0, can.x1 - can.x0, can.y1 - can.y0);
+        // 4. a chunky ink arrow on the canopy, aimed through the door at the concourse
+        ctx.save();
+        ctx.translate((can.x0 + can.x1) / 2, (can.y0 + can.y1) / 2);
+        ctx.rotate(p.dir === 3 ? Math.PI / 2 : p.dir === 1 ? -Math.PI / 2 : p.dir === 2 ? 0 : Math.PI);
+        ctx.fillStyle = INK;
+        ctx.beginPath();
+        ctx.moveTo(7, 0);
+        ctx.lineTo(0.5, -3.4);
+        ctx.lineTo(0.5, -1.4);
+        ctx.lineTo(-7, -1.4);
+        ctx.lineTo(-7, 1.4);
+        ctx.lineTo(0.5, 1.4);
+        ctx.lineTo(0.5, 3.4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        // 5. ENTRANCE lettering inside the porch: the word does the work a 24 px awning cannot. Only the two grand
+        // N/S bays are captioned — an E/W porch would crowd the roof title, and a side door is told by its canopy.
+        if (ns) {
+            ctx.save();
+            ctx.translate((porch.x0 + porch.x1) / 2, p.dir === 3 ? porch.y0 + dp - 16 : porch.y1 - dp + 16);
+            ctx.font = '900 20px "Archivo", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = INK;
+            ctx.strokeText('ENTRANCE', 0, 0);
+            ctx.fillStyle = '#eafcff';
+            ctx.fillText('ENTRANCE', 0, 0);
+            ctx.restore();
+        }
+    }
 }
 
 // Warm ambulance-bay canopy: a solid band along the apron-facing (south + east) roof edges, chevroned in white so it
