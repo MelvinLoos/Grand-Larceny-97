@@ -329,15 +329,34 @@
             </div>
         </section>
 
-        <!-- Fold-out city map (M) -->
+        <!-- Fullscreen city map (M): pan, pinch-zoom, floating legend -->
         <div id="map-overlay" hidden role="dialog" aria-modal="true" aria-label="City map">
-            <button id="btn-map-x" class="map-x" aria-label="Close map">
-                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-            </button>
+            <canvas id="citymap" width="844" height="390"></canvas>
             <div class="map-head" id="records-map"></div>
-            <div class="map-wrap">
-                <canvas id="citymap" width="640" height="640"></canvas>
-                <ul class="map-key">
+            <div class="map-controls">
+                <button class="map-btn" id="btn-map-recenter" aria-label="Recenter on player" title="Recenter on you">
+                    <span aria-hidden="true">◎</span>
+                </button>
+                <button class="map-btn" id="btn-map-zoom-in" aria-label="Zoom in" title="Zoom in">
+                    <span aria-hidden="true">＋</span>
+                </button>
+                <button class="map-btn" id="btn-map-zoom-out" aria-label="Zoom out" title="Zoom out">
+                    <span aria-hidden="true">－</span>
+                </button>
+                <button class="map-btn map-close" id="btn-map-x" aria-label="Close map" title="Close map (M)">
+                    <span aria-hidden="true">✕</span>
+                </button>
+            </div>
+            <div class="map-legend-card collapsed" id="map-legend-card">
+                <button
+                    class="map-legend-head"
+                    id="btn-map-legend"
+                    aria-expanded="false"
+                    aria-controls="map-legend-body"
+                >
+                    <span>Legend</span><span class="map-legend-chev" aria-hidden="true">▾</span>
+                </button>
+                <ul class="map-key" id="map-legend-body">
                     <li><canvas class="map-ico" data-kind="spray"></canvas>Spray</li>
                     <li><canvas class="map-ico" data-kind="bomb"></canvas>Bomb</li>
                     <li><canvas class="map-ico" data-kind="export"></canvas>Export</li>
@@ -353,116 +372,153 @@
                     <li><canvas class="map-ico" data-kind="phone"></canvas>Payphone</li>
                     <li><canvas class="map-ico" data-kind="player"></canvas>You</li>
                 </ul>
-                <button class="btn primary" id="btn-close-map">Back to the streets (M)</button>
             </div>
         </div>
 
-        <!-- Pause / help: the manual -->
+        <!-- Zero-scroll pause menu: GAME | GUIDE -->
         <div id="manual" hidden role="dialog" aria-modal="true" aria-labelledby="manual-title">
-            <div class="manual-wrap">
-                <div class="spread">
-                    <section class="page l">
-                        <h2 id="manual-title">How to drive like you stole it</h2>
-                        <dl class="controls">
-                            <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt>
-                            <dd>Walk and steer (arrow keys work too)</dd>
-                            <dt><kbd>Enter</kbd><kbd>F</kbd></dt>
-                            <dd>Jack the nearest car, or bail out</dd>
-                            <dt><kbd>Space</kbd></dt>
-                            <dd>Handbrake drift, or shoot on foot</dd>
-                            <dt><kbd>Click</kbd><kbd>Ctrl</kbd></dt>
-                            <dd>Fire your weapon</dd>
-                            <dt><kbd>Q</kbd><kbd>1</kbd>–<kbd>4</kbd></dt>
-                            <dd>Switch weapon</dd>
-                            <dt><kbd>H</kbd></dt>
-                            <dd>Horn, or siren in a cop car</dd>
-                            <dt><kbd>L</kbd></dt>
-                            <dd>Headlights on or off: cut them at night to stay unseen</dd>
-                            <dt><kbd>R</kbd></dt>
-                            <dd>Next radio station, or radio off (tap the radio on a phone)</dd>
-                            <dt><kbd>N</kbd></dt>
-                            <dd>Mute or unmute all sound</dd>
-                            <dt><kbd>B</kbd></dt>
-                            <dd>Arm a fitted car bomb: 5 seconds, then bail out</dd>
-                            <dt><kbd>M</kbd></dt>
-                            <dd>Fold-out city map</dd>
-                            <dt><kbd>Esc</kbd><kbd>P</kbd></dt>
-                            <dd>Pause and open this manual</dd>
-                        </dl>
-                        <p class="manual-note">
-                            On a phone, drag anywhere on the left half to walk or drive. The car heads where you point.
-                            The buttons on the right jack cars, fire, brake and honk. Hold HORN in a civilian car to cut
-                            the headlights at night.
-                        </p>
-                        <p class="manual-note">
-                            The river is deadly: take the bridges, or hit the broken drawbridge ramps flat out for a
-                            stunt jump. In a sinking car, press <kbd>F</kbd> to bail out and swim for a ladder.
-                        </p>
-                        <div class="folio">2</div>
-                    </section>
-                    <section class="page r">
-                        <h2>The streets of Neon Bay</h2>
-                        <ul class="legend">
-                            <li>
-                                <svg class="icon solid c-hazard" aria-hidden="true"><use href="#i-arrow" /></svg
-                                ><span
-                                    ><b>Gold arrow:</b> go there. Meters count down as you close in. Between jobs the
-                                    arrow turns cyan and points at the nearest ringing payphone booth; answer it on
-                                    foot.</span
-                                >
-                            </li>
-                            <li>
-                                <svg class="icon solid c-route" aria-hidden="true"><use href="#i-arrow" /></svg
-                                ><span><b>Red arrow:</b> kill or destroy it. Jobs raise your cash multiplier.</span>
-                            </li>
-                            <li>
-                                <svg class="icon solid c-water" aria-hidden="true"><use href="#i-arrow" /></svg
-                                ><span
-                                    ><b>Blue arrow:</b> the nearest Spray-B-Gone. Drive into the garage bay for $1,000:
-                                    full repairs, new paint and five seconds of probation. No cop cars or tanks.</span
-                                >
-                            </li>
-                            <li>
-                                <svg class="icon solid c-route" aria-hidden="true"><use href="#i-bomb" /></svg
-                                ><span><b>Fuse Box Bombs</b> (Harbor, $5,000) fits a car bomb. Press B to arm it.</span>
-                            </li>
-                            <li>
-                                <svg class="icon solid c-hazard" aria-hidden="true"><use href="#i-car" /></svg
-                                ><span
-                                    ><b>Harbor Export:</b> sell cars by condition. Tick all four on the order board for
-                                    a $25,000 bonus.</span
-                                >
-                            </li>
-                            <li>
-                                <svg class="icon solid c-hazard" aria-hidden="true"><use href="#i-badge" /></svg
-                                ><span
-                                    ><b>Heat badges:</b> one cools off if you lie low. Two or more and they won't stop
-                                    coming.</span
-                                >
-                            </li>
-                        </ul>
-                        <div class="secrets">
-                            <h3>Secrets</h3>
-                            <p>Clear out the joggers' conga line in Central Park for a HALLELUJAH! bonus.</p>
-                            <p>Something with treads is parked in the Southeast Dockyard.</p>
+            <div class="manual-card" id="manual-card">
+                <header class="manual-head">
+                    <h2 class="manual-title" id="manual-title">Paused</h2>
+                    <div class="manual-tabs" role="tablist" aria-label="Pause menu">
+                        <button
+                            class="manual-tab is-on"
+                            id="tab-game"
+                            role="tab"
+                            aria-selected="true"
+                            aria-controls="pane-game"
+                        >
+                            Game
+                        </button>
+                        <button
+                            class="manual-tab"
+                            id="tab-guide"
+                            role="tab"
+                            aria-selected="false"
+                            aria-controls="pane-guide"
+                            tabindex="-1"
+                        >
+                            Guide
+                        </button>
+                    </div>
+                    <button class="manual-x" id="btn-resume-x" aria-label="Resume">✕</button>
+                </header>
+                <div class="manual-panes">
+                    <section
+                        class="manual-pane manual-game-pane"
+                        id="pane-game"
+                        role="tabpanel"
+                        aria-labelledby="tab-game"
+                    >
+                        <div class="manual-stats">
+                            <div class="ms-cell"><span>Cash</span><b id="manual-cash">$0</b></div>
+                            <div class="ms-cell"><span>Score</span><b id="manual-score">0</b></div>
+                            <div class="ms-cell"><span>High score</span><b id="manual-high">0</b></div>
+                            <div class="ms-cell"><span>Best wallet</span><b id="manual-best">$0</b></div>
                         </div>
-                        <div class="folio">3</div>
+                        <div class="manual-actions">
+                            <button class="m-btn primary" id="btn-resume">
+                                <svg class="icon solid" aria-hidden="true"><use href="#i-play" /></svg>
+                                <span id="resume-lbl">Back to the streets</span>
+                            </button>
+                            <button class="m-btn" id="btn-sound-manual" aria-pressed="true">
+                                <svg class="icon" aria-hidden="true"><use href="#i-sound" /></svg>
+                                <span>Sound: on</span>
+                            </button>
+                            <button class="m-btn" id="btn-open-map">
+                                <svg class="icon" aria-hidden="true"><use href="#i-map" /></svg>
+                                <span>Open map</span>
+                            </button>
+                            <button class="m-btn danger" id="btn-restart">
+                                <svg class="icon" aria-hidden="true"><use href="#i-restart" /></svg>
+                                <span>Restart run</span>
+                            </button>
+                        </div>
+                        <p class="manual-records" id="records-manual" hidden></p>
+                    </section>
+                    <section
+                        class="manual-pane manual-guide-pane"
+                        id="pane-guide"
+                        role="tabpanel"
+                        aria-labelledby="tab-guide"
+                        hidden
+                    >
+                        <div class="guide-touch">
+                            <h3>Touch controls</h3>
+                            <ul>
+                                <li>
+                                    Drag anywhere on the <b>left half</b> to walk or drive. The car heads where you
+                                    point.
+                                </li>
+                                <li>The buttons on the right <b>jack cars, fire, brake and honk</b>.</li>
+                                <li>
+                                    Hold <b>HORN</b> in a civilian car to cut the headlights at night; tap it to honk.
+                                </li>
+                                <li>Map: <b>drag</b> to pan, <b>pinch</b> to zoom, tap <b>◎</b> to find yourself.</li>
+                            </ul>
+                            <button class="link-btn" id="btn-show-keys">Show keyboard keys</button>
+                        </div>
+                        <div class="guide-keys">
+                            <dl class="keys-grid">
+                                <div>
+                                    <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt>
+                                    <dd>Walk and steer</dd>
+                                </div>
+                                <div>
+                                    <dt><kbd>Enter</kbd><kbd>F</kbd></dt>
+                                    <dd>Jack a car / bail out</dd>
+                                </div>
+                                <div>
+                                    <dt><kbd>Space</kbd></dt>
+                                    <dd>Handbrake / shoot</dd>
+                                </div>
+                                <div>
+                                    <dt><kbd>Click</kbd><kbd>Ctrl</kbd></dt>
+                                    <dd>Fire</dd>
+                                </div>
+                                <div>
+                                    <dt><kbd>Q</kbd><kbd>1</kbd>–<kbd>4</kbd></dt>
+                                    <dd>Switch weapon</dd>
+                                </div>
+                                <div>
+                                    <dt><kbd>H</kbd></dt>
+                                    <dd>Horn / siren</dd>
+                                </div>
+                                <div>
+                                    <dt><kbd>L</kbd></dt>
+                                    <dd>Headlights</dd>
+                                </div>
+                                <div>
+                                    <dt><kbd>R</kbd></dt>
+                                    <dd>Radio station</dd>
+                                </div>
+                                <div>
+                                    <dt><kbd>N</kbd></dt>
+                                    <dd>Mute sound</dd>
+                                </div>
+                                <div>
+                                    <dt><kbd>B</kbd></dt>
+                                    <dd>Arm a car bomb</dd>
+                                </div>
+                                <div>
+                                    <dt><kbd>M</kbd></dt>
+                                    <dd>City map</dd>
+                                </div>
+                                <div>
+                                    <dt><kbd>Esc</kbd><kbd>P</kbd></dt>
+                                    <dd>Pause / this menu</dd>
+                                </div>
+                            </dl>
+                        </div>
+                        <ul class="guide-tips">
+                            <li>Rob stores with <kbd>F</kbd> / Action — follow the green $ tags on the map.</li>
+                            <li>Crack the Bank vault: breach the door, grab the bundles, then lose the heat.</li>
+                            <li>Export cars at the Harbor order board — condition pays.</li>
+                            <li>Take the bridges. The broken drawbridge ramps are stunt jumps; the river is deadly.</li>
+                        </ul>
                     </section>
                 </div>
                 <p class="build-line" id="build-line">Build %BUILD%</p>
-                <p class="manual-records" id="records-manual"></p>
-                <div class="manual-actions">
-                    <button class="btn ghost" id="btn-restart">
-                        <svg class="icon" aria-hidden="true"><use href="#i-restart" /></svg>Restart city
-                    </button>
-                    <button class="btn ghost" id="btn-sound-manual" aria-pressed="true">
-                        <svg class="icon" aria-hidden="true"><use href="#i-sound" /></svg><span>Sound on</span>
-                    </button>
-                    <button class="btn primary" id="btn-resume">
-                        <svg class="icon solid" aria-hidden="true"><use href="#i-play" /></svg
-                        ><span id="resume-lbl">Back to the streets</span>
-                    </button>
-                </div>
             </div>
         </div>
 

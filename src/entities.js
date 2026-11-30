@@ -1,10 +1,11 @@
 import { LANDMARKS, angleToRoadDir, isSidewalkAt, isSolidAt, pickRoadSpawnAnywhere } from './city.js';
 import { CAR_TYPES, MAP_SIZE, SWIM_TIME, TILE, pickStation } from './config.js';
+import { footZoomTarget } from './camera-zoom.js';
 import { DISTRICTS, getDistrictAt, pickWeighted } from './districts.js';
 import { surfaceAt } from './river.js';
 import { PUNK_HAIR, ROLE_COLORS, pedLook, SHIRT_COLORS, VEHICLE_PALETTE } from './palette.js';
 import { showPager, updateHUD } from './feedback.js';
-import { camera, cars, emergency, floatingTexts, impact, particles, peds, pickups, player } from './state.js';
+import { camera, cars, emergency, floatingTexts, impact, particles, peds, pickups, player, view } from './state.js';
 import { clearBullets } from './ecs/world.js';
 import { allocCar, freeCar } from './ecs/cars.js';
 import { freePed, newPed } from './ecs/peds.js';
@@ -247,6 +248,13 @@ export function populateWorld() {
 
     camera.x = player.x;
     camera.y = player.y;
+    // A fresh run starts at the idle framing, never zoomed out from the drive that just ended.
+    camera.zoom = camera.targetZoom = footZoomTarget(view.short, 0, false);
+    camera.zoomHold = 0;
+    camera.footSpeed = 0;
+    camera.footX = player.x;
+    camera.footY = player.y;
+    camera.prevInCar = false;
     updateHUD();
     showPager('RINGING PAYPHONES HAVE JOBS! PRESS [ENTER] NEAR A CAR TO STEAL IT!');
 }

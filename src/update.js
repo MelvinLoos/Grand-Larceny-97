@@ -35,11 +35,9 @@ import {
     CAR_MAX_IMPACT,
     CAR_NUDGE_SPEED,
     CONTAINER_Z,
+    DRIVE_ABS_MIN,
     DRIVE_LOOKAHEAD_PAD,
     DRIVE_LOOKAHEAD_S,
-    FOOT_ZOOM,
-    MIN_DRIVE_ZOOM,
-    MIN_SPAN_FOOT,
     PED_HURT_CD,
     PED_KNOCKDOWN_T,
     PICKUP_RESPAWN,
@@ -52,6 +50,7 @@ import {
     isSolidTile
 } from './config.js';
 import { getDistrictAt } from './districts.js';
+import { driveZoomTarget, footZoomTarget, nextZoom } from './camera-zoom.js';
 import { PUNK_HAIR, pedLook } from './palette.js';
 import { addDecal, initCar, pickCarType, spawnRandomPed } from './entities.js';
 import { buzz } from './feedback.js';
@@ -70,7 +69,7 @@ import {
 import { updateMission } from './missions.js';
 import { updateBays } from './shops.js';
 import { updateInteriors } from './interiors-update.js';
-import { depenetrateInterior, nearInterior, sealActiveHeistsOnDefeat } from './interiors.js';
+import { depenetrateInterior, inShopRectAt, nearInterior, sealActiveHeistsOnDefeat } from './interiors.js';
 import { applyRespawn } from './respawn.js';
 import { updateRiver, surfaceAt } from './river.js';
 import { barge, bargeContainerResolve, onPier, stepRiver } from './sim/barge.js';
@@ -417,19 +416,41 @@ function touchTurretAngle(c) {
 }
 
 // --- DYNAMIC SPEED-ZOOM CAMERA ---
-// On foot: at least MIN_SPAN_FOOT world px along the short screen axis (desktop keeps FOOT_ZOOM).
-// Driving: zooms out with speed and leads the car, always keeping ~DRIVE_LOOKAHEAD_S of road in view ahead
-// along the actual direction of travel; the lead is capped per axis so tall/wide screens are treated alike.
+// On foot: close idle framing, opening out smoothly with real displacement speed (player.vx/vy are not written on foot,
+// so the camera measures the step itself). Shops / gun stores / the Bank bias slightly closer; the big Galleria concourse
+// does NOT (inShopRectAt returns false for the mall), so sprinting through it still gets run sightlines.
+// Driving: a parked car starts close (DRIVE_IDLE_ZOOM); zoom opens out toward MIN_DRIVE_ZOOM / the phone short-axis span
+// with speed, always keeping ~DRIVE_LOOKAHEAD_S of road in view ahead along the actual direction of travel. The lead is
+// capped per axis so tall/wide screens are treated alike.
 function updateCamera(dt) {
     const car = player.inCar;
     const sc = view.scale;
-    const leadK = 0.28 + 0.17 * (1 - sc); // desktop 0.28 (unchanged), phones up to 0.45
-    let zoomT = Math.min(FOOT_ZOOM, view.short / MIN_SPAN_FOOT);
+    const leadK = 0.28 + 0.17 * (1 - sc); // desktop 0.28, phones up to 0.45
+    // Foot speed: a decayed displacement estimate. When the player stops, inst becomes 0 and the same damper pulls the
+    // estimate (and therefore the camera) back to the idle framing instead of leaving it stuck at a run.
+    if (!car) {
+        const dx = player.x - (camera.footX ?? player.x);
+        const dy = player.y - (camera.footY ?? player.y);
+        const step = Math.hypot(dx, dy);
+        if (!!car !== camera.prevInCar || step >= 80)
+            camera.footSpeed = 0; // car swap / respawn / barge hop
+        else {
+            const inst = step / Math.max(dt, 1e-4); // exactly 0 when standing still: the damper brings us home
+            camera.footSpeed += (inst - camera.footSpeed) * (1 - Math.exp(-10 * dt));
+            if (camera.footSpeed < 0.5) camera.footSpeed = 0;
+        }
+    }
+    camera.footX = player.x;
+    camera.footY = player.y;
+    camera.prevInCar = !!car;
+
+    let zoomT = car
+        ? driveZoomTarget(view.short, car.speed)
+        : footZoomTarget(view.short, camera.footSpeed, inShopRectAt(player.x, player.y));
     let leadX = 0;
     let leadY = 0;
     if (car) {
         const speed = Math.hypot(car.vx, car.vy);
-        zoomT = Math.max(0.6, 0.94 - (car.speed / 560) * 0.34) * sc;
         if (speed > 1) {
             const dx = Math.abs(car.vx / speed) || 1e-6;
             const dy = Math.abs(car.vy / speed) || 1e-6;
@@ -440,14 +461,16 @@ function updateCamera(dt) {
             const zReq = leadK * speed * zUnclamped <= 0.35 * edge ? zUnclamped : (1.35 * edge) / need;
             zoomT = Math.min(zoomT, zReq);
         }
-        zoomT = Math.max(MIN_DRIVE_ZOOM, zoomT);
+        zoomT = Math.max(DRIVE_ABS_MIN, zoomT);
         const maxX = (0.35 * view.w * 0.5) / camera.zoom;
         const maxY = (0.35 * view.h * 0.5) / camera.zoom;
         leadX = Math.max(-maxX, Math.min(maxX, car.vx * leadK));
         leadY = Math.max(-maxY, Math.min(maxY, car.vy * leadK));
     }
     camera.targetZoom = zoomT;
-    camera.zoom += (zoomT - camera.zoom) * 3.5 * dt;
+    const eased = nextZoom(camera.zoom, zoomT, dt, camera.zoomHold);
+    camera.zoom = eased.zoom;
+    camera.zoomHold = eased.hold;
     // view.shiftY lowers the player on screen when the HUD covers the top (camera centre stays the screen centre)
     camera.x += (player.x + leadX - camera.x) * 6.5 * dt;
     camera.y += (player.y + leadY - view.shiftY / camera.zoom - camera.y) * 6.5 * dt;

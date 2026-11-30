@@ -1,18 +1,39 @@
 import { audio } from './audio.js';
 import { triggerContextAction } from './interiors-update.js';
-import { CIVIL_STATIONS, FOOT_ZOOM, MIN_SPAN_FOOT, WEAPONS } from './config.js';
+import { CIVIL_STATIONS, FOOT_RUN_ZOOM, MIN_SPAN_FOOT_RUN, WEAPONS } from './config.js';
 import { populateWorld } from './entities.js';
 import { hideRadio, showBigBanner, showPager, showRadio, updateClock, updateHUD } from './hud.js';
 import { spawnFloatingText } from './feedback.js';
 import { HAZARD } from './palette.js';
 import { canvas } from './canvas.js';
 import { simClock } from './sim/clock.js';
-import { game, keys, mission, mouse, player, view } from './state.js';
-import { closeCityMap, fitCityMap, openCityMap } from './minimap.js';
+import { game, keys, mission, mouse, player, view, camera } from './state.js';
+import { closeCityMap, openCityMap, resizeCityMap, setupCityMap, stepCityMapZoom } from './minimap.js';
+import { footZoomTarget } from './camera-zoom.js';
 import { beginRun, loadRecords, persist, refreshSurfaces } from './records.js';
 import { clearStick, setupTouch } from './touch.js';
 
 const manualEl = document.getElementById('manual');
+const MANUAL_TABS = {
+    game: { tab: 'tab-game', pane: 'pane-game' },
+    guide: { tab: 'tab-guide', pane: 'pane-guide' }
+};
+
+// GAME is the default tab every time the menu opens: stats + actions need zero scrolling on any viewport.
+function setManualTab(name) {
+    const on = MANUAL_TABS[name] ? name : 'game';
+    for (const [key, ids] of Object.entries(MANUAL_TABS)) {
+        const tab = document.getElementById(ids.tab);
+        const pane = document.getElementById(ids.pane);
+        const active = key === on;
+        if (tab) {
+            tab.classList.toggle('is-on', active);
+            tab.setAttribute('aria-selected', String(active));
+            tab.tabIndex = active ? 0 : -1;
+        }
+        if (pane) pane.hidden = !active;
+    }
+}
 
 // --- RESIZING & EVENT BINDINGS ---
 export function handleResize() {
@@ -22,11 +43,12 @@ export function handleResize() {
     view.dpr = Math.min(window.devicePixelRatio || 1, game.dprCap);
     // Phones see a wider slice of the street
     view.fit = Math.min(1, Math.max(0.7, Math.min(view.w, view.h) / 720));
-    // Camera scale: phones see at least MIN_SPAN_FOOT world px along the short axis (zoom = FOOT_ZOOM * scale on foot)
+    // Camera scale: phones see at least MIN_SPAN_FOOT_RUN world px along the short axis while running (drives leadK and
+    // the drive branch), while the idle/run/indoor targets themselves live in camera-zoom.js.
     view.short = Math.min(view.w, view.h);
-    view.scale = Math.min(1, view.short / (MIN_SPAN_FOOT * FOOT_ZOOM));
+    view.scale = Math.min(1, view.short / (MIN_SPAN_FOOT_RUN * FOOT_RUN_ZOOM));
     measureHud();
-    if (game.mapOpen) fitCityMap(); // keep the fold-out map inside the new window with zero scroll
+    if (game.mapOpen) resizeCityMap(); // keep the fullscreen map's camera clamped to the new viewport
 }
 
 // Frames the player in the strip the top HUD leaves clear (touch layouts only) and publishes the status box height to CSS
@@ -113,6 +135,13 @@ export function startGame() {
     game.state = 'play';
     player.currentDistrict = -1;
     game.districtCooldown = 0;
+    // The title attract mode drives the camera far out; snap back to the close idle framing for the first step.
+    camera.zoom = camera.targetZoom = footZoomTarget(view.short, 0, false);
+    camera.zoomHold = 0;
+    camera.footSpeed = 0;
+    camera.prevInCar = false;
+    camera.footX = player.x;
+    camera.footY = player.y;
     beginRun(); // measure this run against the stored high score
     const box = document.getElementById('box');
     box.classList.add('opening');
@@ -148,6 +177,10 @@ export function openManual() {
     document.getElementById('resume-lbl').textContent =
         game.manualFrom === 'title' ? 'Back to the box' : 'Back to the streets';
     document.getElementById('btn-restart').hidden = game.manualFrom === 'title';
+    const openMap = document.getElementById('btn-open-map');
+    if (openMap) openMap.hidden = game.manualFrom === 'title'; // the map needs a live run
+    document.getElementById('manual-card')?.classList.remove('show-keys');
+    setManualTab('game'); // always land on the zero-scroll GAME tab
     manualEl.hidden = false;
     refreshSurfaces(); // current SCORE / CASH + persisted records in the pause menu
     document.getElementById('btn-resume').focus();
@@ -174,7 +207,7 @@ export function toggleSound() {
     const mBtn = document.getElementById('btn-sound-manual');
     mBtn.setAttribute('aria-pressed', on);
     mBtn.querySelector('use').setAttribute('href', on ? '#i-sound' : '#i-mute');
-    mBtn.querySelector('span').textContent = on ? 'Sound on' : 'Sound off';
+    mBtn.querySelector('span').textContent = on ? 'Sound: on' : 'Sound: off';
 }
 
 export function setupEvents() {
@@ -208,7 +241,13 @@ export function setupEvents() {
             return;
         }
         if (game.mapOpen) {
-            if (e.code === 'Escape' || e.code === 'KeyM' || e.code === 'KeyP') {
+            if (e.code === 'Equal' || e.code === 'NumpadAdd') {
+                e.preventDefault();
+                stepCityMapZoom(1);
+            } else if (e.code === 'Minus' || e.code === 'NumpadSubtract') {
+                e.preventDefault();
+                stepCityMapZoom(-1);
+            } else if (e.code === 'Escape' || e.code === 'KeyM' || e.code === 'KeyP') {
                 e.preventDefault();
                 closeCityMap();
             }
@@ -292,17 +331,31 @@ export function setupEvents() {
         clearInputs();
         openCityMap();
     });
-    document.getElementById('btn-close-map').addEventListener('click', closeCityMap);
     document.getElementById('btn-map-x').addEventListener('click', closeCityMap);
-    // Tap the dark backdrop (anywhere but the map, key and buttons) to close the map
-    document.getElementById('map-overlay').addEventListener('click', (e) => {
-        if (e.target.id === 'map-overlay' || e.target.classList.contains('map-wrap')) closeCityMap();
+    setupCityMap(); // fullscreen map: pan / pinch / wheel / floating legend / resize
+    document.getElementById('btn-open-map')?.addEventListener('click', () => {
+        closeManual(); // resume first, so the map treats this as a play-state pause and closing resumes play
+        openCityMap();
     });
     document.getElementById('btn-rotate-x').addEventListener('click', () => {
         document.getElementById('rotate-hint').hidden = true;
     });
     document.getElementById('btn-open-manual').addEventListener('click', openManual);
     document.getElementById('btn-resume').addEventListener('click', closeManual);
+    document.getElementById('btn-resume-x')?.addEventListener('click', closeManual);
+    document.getElementById('tab-game')?.addEventListener('click', () => setManualTab('game'));
+    document.getElementById('tab-guide')?.addEventListener('click', () => setManualTab('guide'));
+    document.querySelector('.manual-tabs')?.addEventListener('keydown', (e) => {
+        if (manualEl.hidden || (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight')) return;
+        e.preventDefault();
+        const next = document.getElementById('tab-game')?.classList.contains('is-on') ? 'guide' : 'game';
+        setManualTab(next);
+        document.getElementById(MANUAL_TABS[next].tab)?.focus();
+    });
+    // Hybrid touch laptops: the GUIDE tab can still reveal the keyboard table.
+    document.getElementById('btn-show-keys')?.addEventListener('click', () => {
+        document.getElementById('manual-card')?.classList.toggle('show-keys');
+    });
     document.getElementById('btn-start-game').addEventListener('click', startGame);
     document.getElementById('btn-restart').addEventListener('click', () => {
         audio.init();
