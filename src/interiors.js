@@ -1,4 +1,4 @@
-import { MAP_SIZE, TILE, T_BLDG } from './config.js';
+import { MAP_SIZE, SHOP_ITEMS, TILE, T_BLDG } from './config.js';
 import { audio } from './sim/audio.js';
 import { BF, BK, buildings } from './world/buildings.js';
 import { addBarrier, barrierDirty } from './world/barriers.js';
@@ -6,7 +6,7 @@ import { bldgMeta, buildingId, mapGrid } from './world/grid.js';
 import { simClock } from './sim/clock.js';
 import { worldClock } from './sim/worldclock.js';
 import { clearDecalsInRect } from './world/decals.js';
-import { sweepCashInRect } from './loot.js';
+import { sweepCashInRect, sweepTransientDrops } from './loot.js';
 
 // --- CUTAWAY INTERIORS (BF.ENTERABLE) ---
 // One reusable top-down interior primitive powers every enterable shop: a walkable floor inside a ~12 px brick shell,
@@ -277,30 +277,19 @@ function buildGeometry(shop) {
     shop.guard = { a: L - SHELL - 18, d: backMax };
     shop.registerA = (shop.counter.a0 + shop.counter.a1) * 0.5;
     shop.registerD = shop.counter.d0;
-    // Buy racks fill the open customer floor (front, and the left half of a liquor store).
-    const custA0 = SHELL + 16;
-    const custA1 = smallStore ? L * 0.5 - 6 : L - SHELL - 16;
-    const custD0 = SHELL + 14;
-    const custD1 = shop.counter.d0 - 14;
+    // Buy racks fill the open customer floor (gun shops only: liquor stores have no purchase pads).
     shop.racks = [];
     if (shop.kind === 'gun_shop') {
-        const items = [
-            { key: 'pistol', price: 300, label: 'PISTOL' },
-            { key: 'uzi', price: 1200, label: 'UZI SMG' },
-            { key: 'rocket', price: 4500, label: 'ROCKET' },
-            { key: 'vest', price: 800, label: 'KEVLAR VEST' },
-            { key: 'bail', price: 2500, label: 'BAIL BOND CARD' },
-            { key: 'shotgun', price: 0, label: 'SHOTGUN' }
-        ];
-        const rows = custD1 - custD0 > 44 ? 2 : 1;
-        const perRow = Math.ceil(items.length / rows);
-        items.forEach((it, i) => {
-            const row = Math.floor(i / perRow);
-            const col = i % perRow;
-            const n = row === rows - 1 ? items.length - row * perRow : perRow;
-            const a = custA0 + (col + 0.5) * ((custA1 - custA0) / n);
-            const d = rows === 1 ? (custD0 + custD1) / 2 : custD0 + row * ((custD1 - custD0) / (rows - 1 || 1));
-            shop.racks.push({ ...it, a, d });
+        // PR 21: a clean 3x3 showroom grid of nine purchase pads. Columns run 40 .. L-40, rows 40 .. counter face - 14:
+        // every pad clears the 12 px shell (15 px), the doorway band (19 px) and the counter (14 px). See the layout
+        // proof in tests/weapons.test.js.
+        const aStep = (L - 80) / 2;
+        const dMax = shop.counter.d0 - 14;
+        const dStep = (dMax - 40) / 2;
+        SHOP_ITEMS.forEach((it, i) => {
+            const row = Math.floor(i / 3);
+            const col = i % 3;
+            shop.racks.push({ ...it, a: 40 + col * aStep, d: 40 + row * dStep });
         });
     }
     // Facade / rooftop sign text (baked into the roof plate + awning).
@@ -400,7 +389,17 @@ export function stampInteriors() {
         // Interactive zones: buy racks (gun shops) + the register (rob / loot).
         for (const rk of shop.racks) {
             const p = toWorld(shop, rk.a, rk.d);
-            shop.zones.push({ kind: 'buy', key: rk.key, price: rk.price, label: rk.label, x: p.x, y: p.y, r: 34 });
+            shop.zones.push({
+                kind: 'buy',
+                key: rk.key,
+                slot: rk.slot,
+                grant: rk.grant,
+                price: rk.price,
+                label: rk.label,
+                x: p.x,
+                y: p.y,
+                r: 20
+            });
         }
         const regP = toWorld(shop, shop.registerA, shop.registerD - 16);
         shop.zones.push({ kind: 'rob', x: regP.x, y: regP.y, r: 40 });
@@ -424,8 +423,12 @@ export function stampInteriors() {
             };
         };
         shop.roster.push(mk('clerk', shop.clerk, 70, pal.shirt, 1));
-        if (def.kind === 'gun_shop') shop.roster.push(mk('guard', shop.guard, 160, '#7f1d1d', 2));
-        else if (shop.jeweler) shop.roster.push(mk('guard', shop.guard, 120, '#1e293b', 2));
+        if (def.kind === 'gun_shop') {
+            // The gun-shop guard carries the pump shotgun they are selling (close-range showroom defence + a real drop).
+            const guard = mk('guard', shop.guard, 160, '#7f1d1d', 2);
+            guard.weapon = 'shotgun';
+            shop.roster.push(guard);
+        } else if (shop.jeweler) shop.roster.push(mk('guard', shop.guard, 120, '#1e293b', 2));
 
         INTERIORS.push(shop);
     }
@@ -855,6 +858,7 @@ function buildBank(def) {
     bank.roster.push(mkSlot(base, 0, 'teller', cx - 120, rect.y0 + 148, 60, '#6b2b2b'));
     bank.roster.push(mkSlot(base, 1, 'teller', cx + 120, rect.y0 + 148, 60, '#6b2b2b'));
     bank.roster.push(mkSlot(base, 2, 'guard', rect.x0 + 80, rect.y1 - 70, 110, '#25334a'));
+    bank.roster[bank.roster.length - 1].weapon = 'shotgun'; // one of the three carries a pump gun
     bank.roster.push(mkSlot(base, 3, 'guard', cx, rect.y1 - 96, 110, '#25334a'));
     bank.roster.push(mkSlot(base, 4, 'guard', rect.x1 - 80, rect.y1 - 70, 110, '#25334a'));
 
@@ -1351,6 +1355,7 @@ export function sealActiveHeistsOnDefeat() {
             i.lockdownUntil = now + 2 * worldClock.daySec;
             clearDecalsInRect(i.rect.x0, i.rect.y0, i.rect.x1, i.rect.y1);
             sweepCashInRect(i.rect);
+            sweepTransientDrops();
             markShopDirty(i);
         } else if (i.kind === 'mall') {
             i.hostile = false;
@@ -1371,6 +1376,7 @@ export function sealActiveHeistsOnDefeat() {
         shop.bundles.length = 0;
         shop.alarmT = 0;
         sweepCashInRect(shop.rect);
+        sweepTransientDrops();
         markShopDirty(shop);
     }
 }

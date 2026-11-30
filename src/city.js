@@ -12,6 +12,7 @@ import {
     T_ROAD_V,
     T_ROAD_X,
     T_WATER,
+    WIDX,
     WORLD_SIZE,
     isSidewalkTile,
     isSolidTile
@@ -45,6 +46,7 @@ import {
     stampLandmarkInteriors
 } from './interiors.js';
 import { buildRoadGraph, buildWalkGraph } from './world/roadgraph.js';
+import { buildSignals } from './world/signals.js';
 import { simRand } from './sim/rng.js';
 
 // --- CITY GENERATION ---
@@ -213,6 +215,9 @@ export const LANDMARKS = {
     parkedCars: [],
     tank: { x: 0, y: 0, angle: 0 },
     pickups: [],
+    // PR 21: keep-out anchors for the three free street caches that became hidden stashes. Foliage reads these instead of
+    // the (now different) pickup list, so the seeded city's tree layout — and every seeded run — stays identical.
+    foliageClear: [],
     gangTurfs: [],
     missions: {
         hotCar: { x: 0, y: 0 },
@@ -234,7 +239,11 @@ export const LANDMARKS = {
     banks: [],
     lotCars: [],
     compoundLots: [],
-    firehouseLots: []
+    firehouseLots: [],
+    // PR 22: open-air surface lots (rect, stalls, booth, lights, cars) and the parked cars seeded into them. Purely
+    // pavement + APRON ground art: no tile type changes, so walkGraph / roadGraph / pedestrian spawns keep their shape.
+    parkingLots: [],
+    parkingCars: []
 };
 
 function rngFor(seed) {
@@ -691,6 +700,136 @@ function stampLandmarkBlocks() {
         for (let i = 0; i < 3; i++) setTile(btx + i, bty + j, T_BLDG, buildingMeta(btx + i, bty + j, r));
 }
 
+// --- PR 22: FOUR DISTRICT SURFACE PARKING LOTS ---
+// Seed-1997 verified: every tile below is plain pavement with zero shop / payphone / stash / landmark overlap.
+// `stampParkingLots()` runs BEFORE applySetbacks(): regular blocks may still hold T_BLDG tiles from their template, so
+// each lot tile is forced to T_PAVEMENT with no building meta. walkGraph then sees the whole lot + driveway mouth as
+// open asphalt, and isWallPoint never treats a lot tile as a wall.
+const PARKING_LOTS = [
+    {
+        id: 'downtown-financial',
+        district: 0,
+        apron: APRON.LOT_DOWNTOWN,
+        bx: 3,
+        by: 4,
+        tiles: [15, 19, 17, 21], // south of the Financial Plaza, west of the Reserve Bank
+        drive: [],
+        mouth: [16.5, 22],
+        cars: ['blitz', 'hellcrab', 'blitz', 'hellcrab', 'cabbie', 'blitz']
+    },
+    {
+        id: 'parkside-park',
+        district: 1,
+        apron: APRON.LOT_PARKSIDE,
+        bx: 8,
+        by: 5,
+        tiles: [35, 23, 37, 25], // one block south-west of Central Park
+        drive: [],
+        mouth: [36.5, 26],
+        cars: ['blitz', 'hellcrab', 'bumbler', 'blitz', 'hellcrab', 'cabbie']
+    },
+    {
+        id: 'midtown-galleria',
+        district: 2,
+        apron: APRON.LOT_MIDTOWN,
+        bx: 4,
+        by: 7,
+        tiles: [19, 31, 21, 32], // directly north of the Galleria Mall
+        drive: [
+            [20, 33],
+            [21, 33]
+        ], // driveway across the sidewalk row; (19,33) is the Midtown payphone and stays untouched
+        mouth: [20.5, 34],
+        cars: ['bumbler', 'cabbie', 'bumbler', 'cabbie', 'bumbler', 'cabbie']
+    },
+    {
+        id: 'harbor-yard',
+        district: 3,
+        apron: APRON.LOT_HARBOR,
+        bx: 11,
+        by: 11,
+        tiles: [47, 47, 49, 49], // directly north of the container yard
+        drive: [],
+        mouth: [48.5, 50],
+        cars: ['van', 'hauler', 'van', 'hauler', 'van', 'hauler']
+    }
+];
+
+function stampParkingLots() {
+    for (const def of PARKING_LOTS) {
+        const [tx0, ty0, tx1, ty1] = def.tiles;
+        for (let ty = ty0; ty <= ty1; ty++)
+            for (let tx = tx0; tx <= tx1; tx++) {
+                setTile(tx, ty, T_PAVEMENT, null);
+                const i = ty * MAP_SIZE + tx;
+                apron[i] = def.apron;
+                apronSide[i] = 1; // drive-in from the south avenue
+            }
+        for (const [tx, ty] of def.drive) {
+            setTile(tx, ty, T_PAVEMENT, null);
+            const i = ty * MAP_SIZE + tx;
+            apron[i] = def.apron;
+            apronSide[i] = 1;
+        }
+        const x0 = tx0 * TILE;
+        const x1 = (tx1 + 1) * TILE;
+        const y0 = ty0 * TILE;
+        const y1 = (ty1 + 1) * TILE;
+        const cy = (y0 + y1) / 2;
+        const xs = [x0 + 72, x0 + 216, x0 + 360];
+        const stalls = [];
+        for (const x of xs) {
+            stalls.push({ x, y: y0 + 52, angle: Math.PI * 0.5 }); // north bank, nose toward the aisle
+            stalls.push({ x, y: y1 - 52, angle: -Math.PI * 0.5 }); // south bank, nose toward the aisle
+        }
+        // concrete wheel stops at the far end of every stall (one tiny non-breakable barrier per stall). The bottom
+        // centre stall's stop is omitted: that is the lot's drive lane to the avenue mouth, and a stop there would
+        // physically wall off every car pulling out.
+        const centerX = (x0 + x1) / 2;
+        for (let i = 0; i < stalls.length; i++) {
+            const s = stalls[i];
+            const top = i % 2 === 0;
+            if (!top && s.x === centerX) continue;
+            const sy = top ? y0 + 8 : y1 - 14;
+            addBarrier(Math.floor(s.x / TILE), Math.floor(sy / TILE), s.x - 30, sy, s.x + 30, sy + 8, 'wheelstop', 10);
+        }
+        // striped attendant booth at the aisle edge, filed under the east lot column
+        const bx0 = x1 - 54;
+        const by0 = cy - 18;
+        addBarrier(Math.floor((bx0 + 22) / TILE), Math.floor(cy / TILE), bx0, by0, bx0 + 44, by0 + 36, 'counter', 22);
+        const lot = {
+            id: def.id,
+            district: def.district,
+            apron: def.apron,
+            bx: def.bx,
+            by: def.by,
+            rect: { x0: tx0, y0: ty0, x1: tx1, y1: ty1 },
+            world: { x0, y0, x1, y1 },
+            mouth: { x: def.mouth[0] * TILE, y: def.mouth[1] * TILE, tx: def.mouth[0], ty: def.mouth[1] },
+            stalls,
+            cars: def.cars.map((type, i) => ({
+                type,
+                lot: def.id,
+                stall: i,
+                x: stalls[i].x,
+                y: stalls[i].y,
+                angle: stalls[i].angle
+            })),
+            lights: [
+                { x: x0 + 16, y: cy },
+                { x: x1 - 16, y: cy }
+            ]
+        };
+        LANDMARKS.parkingLots.push(lot);
+        for (const c of lot.cars) LANDMARKS.parkingCars.push(c);
+        // no foliage inside a lot or on its driveway mouth
+        for (const s of lot.stalls) LANDMARKS.keepClear.push({ x: s.x, y: s.y });
+        LANDMARKS.keepClear.push({ x: bx0 + 22, y: cy });
+        LANDMARKS.foliageClear.push({ x: (x0 + x1) / 2, y: cy });
+        for (const [tx, ty] of def.drive) LANDMARKS.keepClear.push({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE });
+    }
+}
+
 export function buildCity() {
     resetLamps();
     bays.length = 0;
@@ -700,6 +839,7 @@ export function buildCity() {
     LANDMARKS.gangTurfs.length = 0;
     LANDMARKS.parkedCars.length = 0;
     LANDMARKS.pickups.length = 0;
+    LANDMARKS.foliageClear.length = 0;
     LANDMARKS.keepClear.length = 0;
     LANDMARKS.hospitals.length = 0;
     LANDMARKS.precincts.length = 0;
@@ -710,6 +850,8 @@ export function buildCity() {
     LANDMARKS.lotCars.length = 0;
     LANDMARKS.compoundLots.length = 0;
     LANDMARKS.firehouseLots.length = 0;
+    LANDMARKS.parkingLots.length = 0;
+    LANDMARKS.parkingCars.length = 0;
     resetInteriorsData();
 
     // 1. Base grid: sea, promenade strip, avenues, bare block interiors
@@ -835,6 +977,9 @@ export function buildCity() {
     stampCompounds();
     // 3e2. PR 19 landmark blocks: the Galleria (full 3x3 concourse) and the Reserve Bank (3x2 hall + north rear alley).
     stampLandmarkBlocks();
+    // 3e3. PR 22 district surface lots: force their tiles back to open pavement BEFORE applySetbacks() so no building
+    // footprint, wall point or walk-node hole survives inside a lot.
+    stampParkingLots();
     // 3f. Their fences, pedestrian wickets, breakable gate arms and bollards. Barrier indexing is finalised after
     // this, because carveRiver() alone cannot know about barriers that only exist once the compounds are stamped.
     stampCompoundBarriers();
@@ -845,6 +990,16 @@ export function buildCity() {
     stampInteriors();
     // PR 19: turn the landmark blocks into walkable interiors (shell portals, atrium glass, vault room, kiosk bases).
     stampLandmarkInteriors();
+    // PR 22: signal poles stand on the 32-48 px sidewalk setback of an avenue-adjacent corner tile, never in the road.
+    // The predicate is evaluated AFTER setbacks/interiors, so a building footprint or shop shell is known exactly.
+    buildSignals((x, y, ntx, nty) => {
+        const t = mapGrid[nty][ntx];
+        if (t === T_ROAD_H || t === T_ROAD_V || t === T_ROAD_X || t === T_WATER) return false;
+        const i = nty * MAP_SIZE + ntx;
+        if (apron[i] || curb[i]) return false;
+        for (const dx of [-4, 4]) for (const dy of [-4, 4]) if (isWallPoint(x + dx, y + dy)) return false;
+        return true;
+    });
     sealBarriers();
 
     buildRoadGraph();
@@ -881,11 +1036,59 @@ export function buildCity() {
         const pt = pavementNear(tx, ty, taken);
         LANDMARKS.pickups.push({ kind, color, x: (pt.tx + 0.5) * TILE, y: (pt.ty + 0.5) * TILE });
     };
-    LANDMARKS.pickups.push({ kind: 'uzi', color: '#f59e0b', x: LANDMARKS.parkCenter.x, y: LANDMARKS.parkCenter.y });
+    // PR 21: free curbside Uzis / Rockets are gone. What is left are HIDDEN STASHES: one tucked-away cache per weapon,
+    // each with its own respawn timer (the rocket is the high-risk one). `pavementNear` keeps every stash on walkable
+    // ground and off any tile already claimed by a payphone, bay or shop.
+    // PR 21 removed the three free street caches (park-centre Uzi + two open Rockets). Their spots stay in the foliage
+    // keep-out ring so the seeded city's trees stay byte-identical (see LANDMARKS.foliageClear).
+    LANDMARKS.foliageClear.push({ x: LANDMARKS.parkCenter.x, y: LANDMARKS.parkCenter.y });
+    for (const [ftx, fty] of [
+        [yx0 + 3, yy0 + 2],
+        [50, 18]
+    ]) {
+        const pt = pavementNear(ftx, fty, taken);
+        LANDMARKS.foliageClear.push({ x: (pt.tx + 0.5) * TILE, y: (pt.ty + 0.5) * TILE });
+    }
+
+    const STASH = {
+        pistol: '#9aa4ae',
+        shotgun: '#8fa3b8',
+        molotov: '#ff8a2a',
+        grenade: '#7ea24f',
+        uzi: '#f59e0b',
+        rocket: '#ff6a1f'
+    };
+    const stash = (key, amount, tx, ty, respawn) => {
+        const pt = pavementNear(tx, ty, taken);
+        LANDMARKS.pickups.push({
+            kind: 'weapon',
+            slot: WIDX[key],
+            amount,
+            color: STASH[key],
+            x: (pt.tx + 0.5) * TILE,
+            y: (pt.ty + 0.5) * TILE,
+            respawn,
+            stash: true
+        });
+    };
+    const parkT = { x: Math.floor(LANDMARKS.parkRect.x0), y: Math.floor(LANDMARKS.parkRect.y1) };
+    const yardT = { x: Math.floor(LANDMARKS.yardRect.x0), y: Math.floor(LANDMARKS.yardRect.y0) };
+    const tankT = { x: Math.floor(LANDMARKS.tank.x / TILE), y: Math.floor(LANDMARKS.tank.y / TILE) };
+    const turfHead = LANDMARKS.gangTurfs[0];
+    const turfT = turfHead
+        ? {
+              x: Math.floor((turfHead.x0 + turfHead.x1) / 2 / TILE),
+              y: Math.floor((turfHead.y0 + turfHead.y1) / 2 / TILE)
+          }
+        : { x: 8, y: 46 };
+    stash('pistol', 12, parkT.x, parkT.y, 60); // park service edge
+    stash('shotgun', 8, turfT.x, turfT.y + 1, 120); // Midtown turf courtyard
+    stash('molotov', 3, 26, 33, 90); // behind the liquor row
+    stash('grenade', 2, yardT.x + 1, yardT.y + 1, 120); // harbor container yard
+    stash('uzi', 40, 16, 42, 90); // Midtown back street, clear of the Galleria superblock (x 19..25, y 35..41)
+    stash('rocket', 2, tankT.x + 2, tankT.y + 1, 180); // high-risk: beside the hidden tank
     pk('armor', '#5a8fd6', qx0 + 3, qy0 + 1);
-    pk('rocket', '#ff6a1f', yx0 + 3, yy0 + 2);
     pk('health', '#3fbf5f', 10, 44);
-    pk('rocket', '#ff6a1f', 50, 18);
     pk('bribe', '#ffd400', 20, 10);
     pk('health', '#3fbf5f', 40, 36);
 

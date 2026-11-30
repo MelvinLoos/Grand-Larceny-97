@@ -197,6 +197,63 @@ export function drawTileBarriers(g, tx, ty) {
             drawGlass(g, b, w, h); // the mall's 68 px smashable atrium glazing
         } else if (b.kind === 'counter') {
             drawCounter(g, b, w, h);
+        } else if (b.kind === 'wheelstop') {
+            // PR 22 lot wheel stop: a pale concrete block with a shaded south face
+            g.fillStyle = INK;
+            g.fillRect(b.x0 - 1, b.y0 - 1, w + 2, h + 2);
+            g.fillStyle = '#b9b2a0';
+            g.fillRect(b.x0, b.y0, w, h);
+            g.fillStyle = 'rgba(236, 230, 210, 0.7)';
+            g.fillRect(b.x0, b.y0, w, Math.max(2, h * 0.35));
+        } else if (b.kind === 'signal') {
+            // PR 22.5: the merged dual-lens housing is drawn per frame in the scene pass, so the baked page carries
+            // only its contact shadow; once smashed it also carries the fallen backboard and mast along the approach
+            // it used to face (b.d = the lens nearest the stop line).
+            const cx = (b.x0 + b.x1) / 2;
+            const cy = (b.y0 + b.y1) / 2;
+            const ex = Math.max(10, b.x1 - b.x0);
+            const ey = Math.max(10, b.y1 - b.y0);
+            if (b.broken) {
+                const ang = b.d === 0 ? 0 : b.d === 1 ? Math.PI * 0.5 : b.d === 2 ? Math.PI : -Math.PI * 0.5;
+                const ux = Math.cos(ang);
+                const uy = Math.sin(ang);
+                g.fillStyle = 'rgba(20, 19, 15, 0.22)';
+                g.beginPath();
+                g.arc(cx, cy, Math.max(10, Math.max(ex, ey) * 0.5), 0, Math.PI * 2);
+                g.fill();
+                g.lineCap = 'round';
+                // the mast, snapped off at the kerb
+                g.strokeStyle = 'rgba(20, 19, 15, 0.5)';
+                g.lineWidth = 4;
+                g.beginPath();
+                g.moveTo(cx - ux * 6, cy - uy * 6);
+                g.lineTo(cx + ux * 20, cy + uy * 20);
+                g.stroke();
+                g.strokeStyle = '#5b5f66';
+                g.lineWidth = 2;
+                g.beginPath();
+                g.moveTo(cx - ux * 4, cy - uy * 4);
+                g.lineTo(cx + ux * 18, cy + uy * 18);
+                g.stroke();
+                g.lineCap = 'butt';
+                // the backboard on its side, its two lens wells dead
+                g.save();
+                g.translate(cx + ux * 16, cy + uy * 16);
+                g.rotate(ang);
+                g.fillStyle = '#262a30';
+                g.fillRect(-13, -5, 26, 10);
+                g.fillStyle = '#0d0f12';
+                g.fillRect(-8, -2.5, 5, 5);
+                g.fillRect(3, -2.5, 5, 5);
+                g.restore();
+                g.fillStyle = '#3d4148';
+                g.fillRect(cx - 3, cy - 3, 6, 6);
+            } else {
+                g.fillStyle = 'rgba(20, 19, 15, 0.22)';
+                g.fillRect(b.x0 - 1, b.y0 + 2, ex + 3, ey + 2);
+                g.fillStyle = 'rgba(20, 19, 15, 0.14)';
+                g.fillRect(b.x0 - 2.5, b.y0 + 4, ex + 5, ey + 3);
+            }
         }
     }
 }

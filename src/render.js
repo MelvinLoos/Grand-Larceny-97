@@ -206,8 +206,66 @@ function drawHazardHatch(g, x, y, w, h) {
     g.restore();
 }
 
+// PR 22 open-air parking lot: district-tinted asphalt with crisp white stall separators. Every lot tile draws the same
+// 72 px striping rhythm, so adjacent tiles join seamlessly into one painted pad; only true outer edges get a sidewalk
+// rim, and the avenue-side mouth stays flush.
+function drawParkingLotTile(paint, mouth, tx, ty, x, y, walk) {
+    const group = apronGroup(paint);
+    const seal = [
+        apronNeighbourGroup(tx + 1, ty) === group,
+        apronNeighbourGroup(tx, ty + 1) === group,
+        apronNeighbourGroup(tx - 1, ty) === group,
+        apronNeighbourGroup(tx, ty - 1) === group
+    ];
+    const open = (d) => seal[d] || d === mouth;
+    const ix0 = open(2) ? 0 : APRON_RIM;
+    const iy0 = open(3) ? 0 : APRON_RIM;
+    const ix1 = open(0) ? TILE + 1 : TILE - APRON_RIM;
+    const iy1 = open(1) ? TILE + 1 : TILE - APRON_RIM;
+    const harbor = paint === APRON.LOT_HARBOR;
+    const base = harbor ? '#4a4740' : '#34373d';
+    if (ix0 || iy0 || ix1 <= TILE || iy1 <= TILE) {
+        ctx.fillStyle = walk;
+        ctx.fillRect(x, y, TILE + 1, TILE + 1);
+    }
+    const px = x + ix0;
+    const py = y + iy0;
+    const w = ix1 - ix0;
+    const h = iy1 - iy0;
+    ctx.fillStyle = base;
+    ctx.fillRect(px, py, w, h);
+    ctx.drawImage(GRIME[harbor ? 'concrete' : 'road'][(tx * 5 + ty * 11) & 3], px, py, w, h);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px, py, w, h);
+    ctx.clip();
+    // stall separators every 72 px, aligned to absolute world x so tile joins stay continuous
+    ctx.fillStyle = 'rgba(240, 240, 232, 0.82)';
+    for (let gx = Math.ceil(px / 72) * 72; gx <= px + w; gx += 72) ctx.fillRect(gx, py + 12, 3, h - 24);
+    // drive aisle: a faint white dashed centre line through the lot's mid row
+    ctx.fillStyle = 'rgba(240, 240, 232, 0.32)';
+    for (let k = 10; k < w; k += 30) ctx.fillRect(px + k, py + h * 0.5 - 1, 16, 3);
+    // mouth: a white drive-out arrow toward the avenue
+    if (mouth === 1) {
+        const cx = px + w / 2;
+        ctx.fillStyle = 'rgba(240, 240, 232, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(cx, py + h - 12);
+        ctx.lineTo(cx - 13, py + h - 36);
+        ctx.lineTo(cx - 4, py + h - 36);
+        ctx.lineTo(cx - 4, py + h - 58);
+        ctx.lineTo(cx + 4, py + h - 58);
+        ctx.lineTo(cx + 4, py + h - 36);
+        ctx.lineTo(cx + 13, py + h - 36);
+        ctx.closePath();
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
 // One layered tile of the ER forecourt / impound yard. `walk` is the district pavement colour used for the rim.
 function drawApronTile(paint, mouth, tx, ty, x, y, walk) {
+    if (paint >= APRON.LOT_DOWNTOWN) return drawParkingLotTile(paint, mouth, tx, ty, x, y, walk);
     const group = apronGroup(paint);
     const seal = [
         apronNeighbourGroup(tx + 1, ty) === group, // E
@@ -430,7 +488,7 @@ function drawShopFloor(g, shop, tx, ty) {
             g.fillRect(p.x - 9, p.y - 5, 18, 10);
             g.fillStyle = '#8f9aa6';
             g.fillRect(p.x - 7, p.y - 3, 14, 6);
-            g.fillStyle = rk.key === 'shotgun' ? '#8fa3b8' : '#ffd400';
+            g.fillStyle = rk.accent || '#ffd400';
             g.fillRect(p.x - 6, p.y - 2, 12, 2);
         }
     const dr = shopRectAW(shop, shop.door.a0, 0, shop.door.a1, SHELL);
@@ -792,8 +850,10 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
                 if (inr.kind === 'mall') drawMallFloor(ctx, inr, tx, ty);
                 else if (inr.kind === 'bank') drawBankFloor(ctx, inr, tx, ty);
                 else drawShopFloor(ctx, inr, tx, ty);
-                drawTileBarriers(ctx, tx, ty); // glass panes + counter kiosks live on the building tile
             }
+            // glass panes + counter kiosks live on the building tile, and so do the PR 22.4 signal posts standing on
+            // any building's sidewalk strip (plain buildings included)
+            drawTileBarriers(ctx, tx, ty);
         } else {
             // purpose-built compound lot art, then the ER / motor-pool kerb band on the building-facing edge
             const lot = apronKind[ty * MAP_SIZE + tx];
@@ -1416,7 +1476,8 @@ export function drawPayphone(ph, nowSec) {
 // Floating arcade pickup: color-coded pulsing ground ring, hover bob and an occasional glint
 export function drawPickup(pk, nowSec) {
     const seed = pk.seed || 0;
-    if (pk.kind === 'cash' && pk.ttl <= 4 && Math.sin(nowSec * 20) < 0) return; // blink during the final 4 s
+    // A temporary drop (enemy weapon) blinks out over its last 4 s, exactly like a cash wad.
+    if (pk.ttl !== undefined && pk.ttl <= 4 && Math.sin(nowSec * 20) < 0) return;
     if (pk.timer > 0) {
         // collected: only a faint dashed mark shows the spot will come back
         ctx.save();
@@ -1463,7 +1524,11 @@ export function drawPickup(pk, nowSec) {
     ctx.font = '700 13px "Barlow Condensed", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(PICKUP_LABEL[pk.kind] || '?', pk.x, pk.y + bounce + 1);
+    ctx.fillText(
+        pk.kind === 'weapon' ? WEAPON_TAG[pk.slot] || 'GUN' : PICKUP_LABEL[pk.kind] || '?',
+        pk.x,
+        pk.y + bounce + 1
+    );
 
     // glint: a 4-point sparkle for ~0.25s every 2.4s
     const gp = (nowSec + seed) % 2.4;
@@ -1489,7 +1554,36 @@ export function drawPickup(pk, nowSec) {
     }
 }
 
-const PICKUP_LABEL = { uzi: 'SMG', rocket: 'RKT', armor: 'ARM', health: 'HP', bribe: '$', cash: '$' };
+const PICKUP_LABEL = { armor: 'ARM', health: 'HP', bribe: '$', cash: '$' };
+// Three-letter badges for weapon drops / stashes, indexed by weapon slot.
+const WEAPON_TAG = ['FST', 'PST', 'SHG', 'SMG', 'MOL', 'GRN', 'FLM', 'RKT'];
+
+// Flickering burning-ground patch (molotov puddle / flamethrower embers). Purely decorative, bounded to 24 pools.
+export function drawFirePool(pool, nowSec) {
+    const t = nowSec * 7 + (pool.seq || 0) * 1.7;
+    const r = pool.r;
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = '#1c1611';
+    ctx.beginPath();
+    ctx.arc(pool.x, pool.y, r * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + Math.sin(t * 0.6 + i) * 0.4;
+        const rr = r * (0.35 + 0.35 * (0.5 + 0.5 * Math.sin(t + i * 2.1)));
+        const fx = pool.x + Math.cos(a) * r * 0.42;
+        const fy = pool.y + Math.sin(a) * r * 0.42;
+        const h = 10 + 8 * (0.5 + 0.5 * Math.sin(t * 1.3 + i * 1.7));
+        ctx.globalAlpha = 0.75;
+        ctx.fillStyle = i % 3 === 0 ? '#ffd400' : i % 2 ? '#ff8a2a' : '#ff5a1f';
+        ctx.beginPath();
+        ctx.moveTo(fx - rr * 0.35, fy + rr * 0.25);
+        ctx.quadraticCurveTo(fx, fy - h, fx + rr * 0.35, fy + rr * 0.25);
+        ctx.closePath();
+        ctx.fill();
+    }
+    ctx.restore();
+}
 
 // Persistent wanted-car checklist beside the export bay
 const BOARD_ROWS = [

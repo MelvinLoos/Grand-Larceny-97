@@ -18,6 +18,9 @@ export const cars = [];
 export const peds = [];
 export { bullets } from './ecs/world.js'; // LegacyView over the bullet entities (see ecs/world.js)
 export const pickups = [];
+// PR 21: bounded burning ground patches (max 24, 6 s TTL). Sim-owned; the renderer, the fire truck dispatch and the
+// player self-hazard test all read this one array. See src/fire.js.
+export const firePools = [];
 // Render-only pools (world/pools.js) and the chunked decal rings (world/decals.js)
 export { particles, texts as floatingTexts } from './world/pools.js';
 export const roadblocks = []; // level 3+ tactical blocks (see lawforce.js)
@@ -64,7 +67,8 @@ export const emergency = {
     ambulanceCd: 0,
     fireCd: 0,
     singleCd: 0, // longer throttle for answering one lone street casualty (PR 15)
-    medics: []
+    medics: [],
+    fires: [] // PR 21: active NBFD blaze records (fire pools share the reference with state.firePools)
 };
 
 // Ambient-safety telemetry (PR 15): how the street treats its pedestrians. Counted, never drawn from.

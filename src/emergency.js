@@ -5,7 +5,7 @@ import { addCar, createCar, spawnLawPed } from './entities.js';
 import { PUNK_HAIR, SHIRT_COLORS, pedLook } from './palette.js';
 import { acquireField, releaseField, setFieldReaper } from './world/flow.js';
 import { beginReturnHome, nearestStation, wakeRig } from './sim/fleet.js';
-import { camera, cars, emergency, particles, peds, player } from './state.js';
+import { camera, cars, emergency, firePools, particles, peds, player } from './state.js';
 import { freeCar } from './ecs/cars.js';
 import { newPed } from './ecs/peds.js';
 import { removeCorpse } from './world/decals.js';
@@ -177,6 +177,17 @@ function dispatchFireTruck() {
             best = w;
         }
     }
+    // PR 21: a burning patch of street (molotov puddle / flame embers) is a blaze the NBFD answers too.
+    if (!best) {
+        for (const f of firePools) {
+            if (f.burnT < 2) continue;
+            const d = Math.hypot(f.x - player.x, f.y - player.y);
+            if (d < bestD) {
+                bestD = d;
+                best = f;
+            }
+        }
+    }
     if (!best) return;
     // Live station rollout: wake the nearest firehouse's parked engine before conjuring one.
     if (rollOutRig('firehouse', best.x, best.y, { target: best })) {
@@ -285,8 +296,10 @@ function ambulanceAI(c, r, dt) {
 function fireAI(c, r, dt) {
     const w = r.target;
     if (!w || w.burnT <= 0 || w.sunk) {
-        // Fire is out: roll on to a neighbouring blaze, otherwise head home
-        const next = cars.find((o) => o.hp <= 0 && !o.sunk && o.burnT > 2 && Math.hypot(o.x - c.x, o.y - c.y) < 600);
+        // Fire is out: roll on to a neighbouring blaze (wreck or burning ground), otherwise head home
+        const next =
+            cars.find((o) => o.hp <= 0 && !o.sunk && o.burnT > 2 && Math.hypot(o.x - c.x, o.y - c.y) < 600) ||
+            firePools.find((f) => f.burnT > 2 && Math.hypot(f.x - c.x, f.y - c.y) < 600);
         if (!next) return finishRescue(c);
         r.target = next;
         r.state = 'drive';
@@ -422,5 +435,12 @@ export function sprayWater(c, dt) {
             o.vy += sa * 520 * dt;
             o.angle += Math.sign(-(o.x - tx) * sa + (o.y - ty) * ca) * 2.2 * dt;
         }
+    }
+    // Burning ground: the jet douses a molotov puddle the same way it drowns a wreck fire.
+    for (const f of firePools) {
+        const al = along(f.x, f.y);
+        if (al < 0 || al > SPRAY_RANGE || across(f.x, f.y) > f.r + al * 0.05) continue;
+        f.burnT -= 3 * dt;
+        if (f.burnT <= 0) puff(f.x, f.y, '#f4f4f5', 8, 50);
     }
 }

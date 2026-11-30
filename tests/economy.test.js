@@ -202,7 +202,8 @@ describe('stores spend cash, larceny earns cash AND PTS', () => {
         player.x = zone.x;
         player.y = zone.y;
         ix.triggerContextAction();
-        expect(player.cash).toBe(4700); // -$300
+        expect(player.cash).toBe(4750); // -$250 (PR 21 pistol pad price)
+        expect(player.ammo[1]).toBe(36); // a full pistol pack
         expect(player.score).toBe(0); // no PTS for spending
     });
 });

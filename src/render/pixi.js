@@ -10,6 +10,7 @@ import {
     drawCharacter,
     drawDangerChevrons,
     drawExportBoard,
+    drawFirePool,
     drawGroundTile,
     drawLawProps,
     drawNavigationArrows,
@@ -20,6 +21,7 @@ import { drawBridgeRails, overlayTiles } from '../render-river.js';
 import {
     camera,
     exportBoard,
+    firePools,
     floatingTexts,
     foliageGrid,
     mapGrid,
@@ -182,7 +184,7 @@ export async function initPixi(wrapper, gameCanvas) {
     missionRing = layers.groundProps.addChild(new Graphics());
     lighting = new Lighting(app.renderer, layers.light, world);
     rainfx = new Weather(layers);
-    scene = new Scene(layers.screen, lighting.glowRoot);
+    scene = new Scene(layers.screen, lighting.glowRoot, layers.decals);
     hud = new Hud(layers.uiWorld);
     cctv = new Cctv(layers.uiWorld, app.renderer, world);
 
@@ -450,6 +452,7 @@ function updateItems(nowSec, halfW, halfH) {
     const near = (o) => (Math.abs(o.x - camera.x) < halfW && Math.abs(o.y - camera.y) < halfH) || inCctv(o.x, o.y, 48);
     for (const ph of payphones) if (near(ph)) itemMini.draw(ph.x, ph.y, () => drawPayphone(ph, nowSec));
     for (const pk of pickups) if (near(pk)) itemMini.draw(pk.x, pk.y, () => drawPickup(pk, nowSec), 96);
+    for (const f of firePools) if (near(f)) itemMini.draw(f.x, f.y, () => drawFirePool(f, nowSec), 110);
     const eb = LANDMARKS.exportBoard;
     if (eb && exportBoard && near(eb)) bigMini.draw(eb.x, eb.y, () => drawExportBoard());
     itemMini.end();
@@ -581,6 +584,18 @@ export function renderPixi() {
 
     bulletPool.begin();
     for (const b of bullets) {
+        if (b.lob) {
+            // thrown weapon: a dark disc lifted by its arc height, with a burning / olive core
+            const lift = b.y - (b.z || 0) * 0.6;
+            const k = (5 * (1 + (b.z || 0) / 70)) / SHAPE.discR;
+            bulletPool.put(b.x, lift, k, k, 0x14130f, 1);
+            bulletPool.put(b.x, lift, k * 0.7, k * 0.7, b.weapon === 4 ? 0xff8a2a : 0x4d7c0f, 1);
+            continue;
+        }
+        if (b.flame) {
+            bulletPool.put(b.x, b.y, 4 / SHAPE.discR, 4 / SHAPE.discR, b.life > 0.09 ? 0xffd400 : 0xff8a2a, 0.85);
+            continue;
+        }
         if (b.explosive) {
             bulletPool.put(b.x, b.y, 6.5 / SHAPE.discR, 6.5 / SHAPE.discR, 0x14130f, 1);
             bulletPool.put(b.x, b.y, 5.5 / SHAPE.discR, 5.5 / SHAPE.discR, 0xd23a2a, 1);

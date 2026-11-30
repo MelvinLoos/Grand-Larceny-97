@@ -1,5 +1,5 @@
 import { audio } from './audio.js';
-import { STATIONS, WEAPONS, flatCount } from './config.js';
+import { STATIONS, WEAPONS, WIDX, flatCount } from './config.js';
 import { DISTRICTS } from './districts.js';
 import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
@@ -245,11 +245,17 @@ export function updateHUD() {
 // Touch buttons that do something right now: nothing else is drawn
 //   on foot:     CAR · WEAPON (only with something besides fists) · FIRE
 //   any car:     EXIT · HORN (hold = siren in cop / emergency cars) · BRAKE · RADIO · [BOMB]
-//   tank / fire engine: + FIRE
+//   tank / fire engine / armed drive-by (pistol or uzi loaded): + FIRE
 function updateTouchButtons(car, w) {
     const $ = (id) => document.getElementById(id);
     const armed = WEAPONS.filter((_, i) => player.ammo[i] > 0).length > 1;
     const turret = !!(car && (car.spec.isTank || car.spec.turret));
+    const driveBy = !!(
+        car &&
+        !car.spec.isTank &&
+        !car.spec.turret &&
+        (player.ammo[WIDX.pistol] > 0 || player.ammo[WIDX.uzi] > 0)
+    );
     $('touch-controls').classList.toggle('on-foot', !car);
     $('touch-car-lbl').textContent = car ? 'EXIT' : 'CAR';
     $('touch-horn-lbl').textContent = car ? 'HORN' : 'WEAPON';
@@ -258,5 +264,5 @@ function updateTouchButtons(car, w) {
     $('touch-horn').classList.toggle('siren-on', !!(car && car.sirenOn && (car.spec.isPolice || car.spec.isEmergency)));
     $('touch-brake').hidden = !car;
     $('touch-radio').hidden = !car;
-    $('touch-fire').hidden = !!car && !turret;
+    $('touch-fire').hidden = !!car && !turret && !driveBy;
 }

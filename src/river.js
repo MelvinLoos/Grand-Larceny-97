@@ -242,6 +242,9 @@ export function lowBarrierAt(px, py, z, walk = false) {
         // pedestrian wicket), while a chain-link fence, a gate arm, a bollard or a sawhorse stops walkers exactly like
         // cars do - so nobody phases through the yard fence, only through the wicket or a broken gate.
         if (b.broken || b.open || z >= b.top || (walk && b.climb)) continue;
+        // A road-side signal post is a thin street fixture: walkers brush past it (a 32 px sidewalk leaves no room to
+        // squeeze by), while cars still smash it on impact in update.js.
+        if (walk && b.kind === 'signal') continue;
         // Bridge guardrails stand on the elevated deck, not down in the river or on the barge hull passing beneath: a
         // swimmer (open or just-closed span) and a car riding the hull under the bridge both slip underneath at z < deck.
         // Cars and dry walkers ON the deck still hit the rail.

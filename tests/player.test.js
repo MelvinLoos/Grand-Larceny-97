@@ -49,12 +49,12 @@ describe('player entity', () => {
         const { player } = await open();
         expect(player.ammo[0]).toBe(Infinity);
         player.ammo[1]--;
-        expect(player.ammo[1]).toBe(98);
+        expect(player.ammo[1]).toBe(35);
         player.ammo[2] += 50;
-        expect(player.ammo[2]).toBe(200);
-        player.ammo = [Infinity, 99, 150, 8];
-        expect(Array.from(player.ammo)).toEqual([Infinity, 99, 150, 8]);
-        expect(player.ammo.length).toBe(4);
+        expect(player.ammo[2]).toBe(50);
+        player.ammo = [Infinity, 36, 0, 0, 0, 0, 0, 0];
+        expect(Array.from(player.ammo)).toEqual([Infinity, 36, 0, 0, 0, 0, 0, 0]);
+        expect(player.ammo.length).toBe(8); // the full eight-slot weapon bar (PR 21)
     });
 
     it('survives populateWorld (respawn state reset, same entity)', async () => {
@@ -98,6 +98,9 @@ describe('keyboard input', () => {
         sim.tick(1);
         expect(c.handbrake).toBe(true);
         expect(sim.log).not.toContain('shoot');
+        // PR 21: holding Space to drift must NEVER spend pistol / uzi rounds as a drive-by shot
+        expect(sim.state.player.ammo[1]).toBe(36);
+        expect(sim.state.player.ammo[3]).toBe(0);
         keys.Space = false;
         sim.tick(1);
         expect(c.handbrake).toBe(false);
@@ -106,7 +109,7 @@ describe('keyboard input', () => {
         f.player.weaponIdx = 1;
         f.keys.Space = true;
         f.sim.tick(2);
-        expect(f.player.ammo[1]).toBe(98); // one shot on press, cooldown covers the second step
+        expect(f.player.ammo[1]).toBe(35); // one shot on press, cooldown covers the second step
     });
 
     it('in a fire engine Space blasts the jet instead of braking; touch BRAKE only brakes', async () => {
@@ -160,7 +163,7 @@ describe('keyboard input', () => {
         mouse.worldY = player.y + 500;
         sim.tick(1);
         expect(player.angle).toBeCloseTo(Math.PI / 2, 5);
-        expect(player.ammo[1]).toBe(98);
+        expect(player.ammo[1]).toBe(35);
     });
 });
 
@@ -254,7 +257,7 @@ describe('touch input', () => {
         keys.Fire = true;
         sim.tick(1);
         expect(player.angle).toBeGreaterThan(0.1);
-        expect(player.ammo[1]).toBe(98);
+        expect(player.ammo[1]).toBe(35);
         keys.Fire = false;
         mouse.down = true;
         mouse.worldX = player.x + 500;

@@ -172,6 +172,23 @@ describe('BarrierTable', () => {
         expect(fences.filter((h) => h.breakable)).toHaveLength(0);
         expect(gates.every((h) => h.breakable)).toBe(true);
     });
+
+    it('stays well inside the barrier cap after the PR 22.5 merged dual-beacon housings', async () => {
+        await boot(1997, { populate: false });
+        const b = await import('../src/world/barriers.js');
+        const s = await import('../src/world/signals.js');
+        const stats = s.signalStats();
+        expect(stats.housings).toBeGreaterThan(600); // one merged housing per corner group (measured 657)
+        expect(stats.beacons).toBeGreaterThan(1000); // two lenses side by side in most of them (measured 1212)
+        expect(b.barrierTable.count).toBeLessThan(1700); // measured 1314 of MAX 4096
+        const housings = b.allBarriers.filter((h) => h.kind === 'signal');
+        expect(housings.length).toBe(stats.housings);
+        for (const h of housings) {
+            expect(h.d).toBeGreaterThanOrEqual(0); // every housing knows the approach nearest its stop line
+            expect(h.dirs.length).toBeGreaterThanOrEqual(1); // and every lens it carries
+            expect(h.dirs.length).toBeLessThanOrEqual(2); // at most one lens per approach side per corner
+        }
+    });
 });
 
 describe('flow field', () => {

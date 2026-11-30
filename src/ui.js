@@ -1,6 +1,6 @@
 import { audio } from './audio.js';
 import { triggerContextAction } from './interiors-update.js';
-import { CIVIL_STATIONS, FOOT_RUN_ZOOM, MIN_SPAN_FOOT_RUN, WEAPONS } from './config.js';
+import { CIVIL_STATIONS, FOOT_RUN_ZOOM, MIN_SPAN_FOOT_RUN, WEAPONS, WIDX } from './config.js';
 import { populateWorld } from './entities.js';
 import { hideRadio, showBigBanner, showPager, showRadio, updateClock, updateHUD } from './hud.js';
 import { spawnFloatingText } from './feedback.js';
@@ -71,17 +71,32 @@ export function measureHud() {
     view.shiftY = Math.max(-0.1 * view.h, Math.min(0.1 * view.h, (view.insetTop - pad) / 2));
 }
 
-export function cycleWeapon(nextIdx = null) {
+// Cycle the eight-slot bar through weapons you can actually fire (ammo > 0, or fists). In a regular car the bar becomes a
+// pistol <-> uzi toggle, which is exactly what a drive-by can use.
+export function cycleWeapon(nextIdx = null, dir = 1) {
     audio.init();
+    const car = player.inCar;
     if (nextIdx !== null) {
-        if (player.ammo[nextIdx] > 0) player.weaponIdx = nextIdx;
-    } else {
-        for (let i = 1; i <= WEAPONS.length; i++) {
-            const cand = (player.weaponIdx + i) % WEAPONS.length;
-            if (player.ammo[cand] > 0) {
-                player.weaponIdx = cand;
-                break;
-            }
+        if (nextIdx === WIDX.fist || player.ammo[nextIdx] > 0) player.weaponIdx = nextIdx;
+        updateHUD();
+        return;
+    }
+    if (car && !car.spec.isTank && !car.spec.turret) {
+        const p = player.ammo[WIDX.pistol] > 0;
+        const u = player.ammo[WIDX.uzi] > 0;
+        if (p && u) player.weaponIdx = player.weaponIdx === WIDX.uzi ? WIDX.pistol : WIDX.uzi;
+        else if (p) player.weaponIdx = WIDX.pistol;
+        else if (u) player.weaponIdx = WIDX.uzi;
+        updateHUD();
+        return;
+    }
+    const n = WEAPONS.length;
+    const step = dir < 0 ? -1 : 1;
+    for (let k = 1; k <= n; k++) {
+        const cand = (((player.weaponIdx + step * k) % n) + n) % n;
+        if (cand === WIDX.fist || player.ammo[cand] > 0) {
+            player.weaponIdx = cand;
+            break;
         }
     }
     updateHUD();
@@ -282,10 +297,14 @@ export function setupEvents() {
                 triggerContextAction();
             } else if (e.code === 'KeyQ') {
                 cycleWeapon();
-            } else if (e.code === 'Digit1') cycleWeapon(0);
-            else if (e.code === 'Digit2') cycleWeapon(1);
-            else if (e.code === 'Digit3') cycleWeapon(2);
-            else if (e.code === 'Digit4') cycleWeapon(3);
+            } else if (e.code === 'Digit1') cycleWeapon(WIDX.fist);
+            else if (e.code === 'Digit2') cycleWeapon(WIDX.pistol);
+            else if (e.code === 'Digit3') cycleWeapon(WIDX.shotgun);
+            else if (e.code === 'Digit4') cycleWeapon(WIDX.uzi);
+            else if (e.code === 'Digit5') cycleWeapon(WIDX.molotov);
+            else if (e.code === 'Digit6') cycleWeapon(WIDX.grenade);
+            else if (e.code === 'Digit7') cycleWeapon(WIDX.flame);
+            else if (e.code === 'Digit8') cycleWeapon(WIDX.rocket);
             else if (e.code === 'KeyR' && player.inCar) cycleRadio();
             else if (e.code === 'KeyH' && player.inCar) {
                 if (player.inCar.spec.isPolice || player.inCar.spec.isEmergency) {
@@ -318,6 +337,17 @@ export function setupEvents() {
             mouse.movedAt = simClock.now;
         }
     });
+
+    // Desktop mouse wheel cycles the weapon bar (down = next slot), never while the map or the menu is open.
+    canvas.addEventListener(
+        'wheel',
+        (e) => {
+            if (game.state !== 'play' || game.mapOpen || !manualEl.hidden) return;
+            if (!e.deltaY) return;
+            cycleWeapon(null, e.deltaY > 0 ? 1 : -1);
+        },
+        { passive: true }
+    );
 
     window.addEventListener('mouseup', () => {
         mouse.down = false;

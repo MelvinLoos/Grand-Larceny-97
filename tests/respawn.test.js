@@ -297,7 +297,7 @@ describe('respawn consequences', () => {
         expect(player.cash).toBe(1080); // 10% of $1,200 = $120 fee
         expect(player.hp).toBe(100);
         expect(player.armor).toBe(25);
-        expect(Array.from(player.ammo)).toEqual([Infinity, 99, 150, 8]);
+        expect(Array.from(player.ammo)).toEqual([Infinity, 36, 0, 0, 0, 0, 0, 0]);
         expect(player.deadTimer).toBeLessThanOrEqual(0);
         expect(player.px0).toBeUndefined(); // nothing for the interpolator to streak from
         expect(camera.x).toBeCloseTo(player.x, 5);
@@ -334,7 +334,7 @@ describe('respawn consequences', () => {
         expect(precinctAt(sim, player.x, player.y)).toBeTruthy();
         expect(player.cash).toBe(19000); // 10% = $2,000, capped at $1,000
         expect(player.weaponIdx).toBe(0);
-        expect(Array.from(player.ammo)).toEqual([Infinity, 0, 0, 0]);
+        expect(Array.from(player.ammo)).toEqual([Infinity, 0, 0, 0, 0, 0, 0, 0]);
     });
 
     it('BUSTED! with a bail card keeps the guns, waives the fee and spends the card', async () => {
@@ -347,7 +347,7 @@ describe('respawn consequences', () => {
         expect(player.cash).toBe(20000); // bail card waives the fee
         expect(player.jailCards).toBe(1);
         expect(player.weaponIdx).toBe(1);
-        expect(Array.from(player.ammo)).toEqual([Infinity, 99, 150, 8]);
+        expect(Array.from(player.ammo)).toEqual([Infinity, 36, 0, 0, 0, 0, 0, 0]);
     });
 });
 

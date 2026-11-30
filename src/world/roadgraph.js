@@ -87,7 +87,9 @@ export function buildRoadGraph() {
             nodes.tx[id] = tx;
             nodes.ty[id] = ty;
             nodes.level[id] = 0;
-            nodes.flags[id] = roadDegree(tx, ty) >= 3 || mapGrid[ty][tx] === T_ROAD_X ? RN.JUNCTION : 0;
+            nodes.flags[id] =
+                (roadDegree(tx, ty) >= 3 || mapGrid[ty][tx] === T_ROAD_X ? RN.JUNCTION : 0) |
+                (mapGrid[ty][tx] === T_ROAD_X && roadDegree(tx, ty) >= 3 ? RN.SIGNAL : 0);
             nodes.chunk[id] = chunkOfTile(tx, ty);
             roadNodeAt[ty * MAP_SIZE + tx] = id;
         }

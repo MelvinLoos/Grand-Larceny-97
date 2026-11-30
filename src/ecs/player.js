@@ -1,4 +1,5 @@
 import { addComponent, addEntity, removeEntity } from 'bitecs';
+import { START_AMMO } from '../config.js';
 import { installFields, num, bit, en } from './accessors.js';
 import { Anim, HF, Health, Loadout } from './peds.js';
 import { Rotation } from './cars.js';
@@ -8,7 +9,7 @@ import { Identity, KIND, Position, PrevPosition, Velocity, nextSeq, world } from
 // The player is one ECS entity (kind PLAYER) behind the same write-through wrapper the cars and peds use, so the
 // rest of the game keeps saying `player.hp -= 5`. Cold JS references (inCar, render stamps) stay on the wrapper.
 const f64 = () => new Float64Array(MAX_EID);
-export const AMMO_SLOTS = 8; // 4 weapons today; room for the full slot bar
+export const AMMO_SLOTS = 8; // the full eight-slot weapon bar (PR 21)
 export const DEAD_REASONS = ['', 'WASTED!', 'BUSTED!'];
 
 export const PlayerState = {
@@ -68,7 +69,7 @@ class Player {
         this.lowReady = false; // visual-only indoor holstered stance (weaponIdx untouched)
         this.lastFireAt = -9; // sim clock of the last player shot (clears low-ready)
         this._lastWC = undefined;
-        this._ammo = PlayerLoadout.ammo.subarray(eid * AMMO_SLOTS, eid * AMMO_SLOTS + 4);
+        this._ammo = PlayerLoadout.ammo.subarray(eid * AMMO_SLOTS, eid * AMMO_SLOTS + AMMO_SLOTS);
         this.px0 = undefined;
         this.py0 = undefined;
         this.pa0 = undefined;
@@ -77,7 +78,7 @@ class Player {
         return this._ammo;
     }
     set ammo(v) {
-        for (let i = 0; i < 4; i++) this._ammo[i] = v[i];
+        for (let i = 0; i < AMMO_SLOTS; i++) this._ammo[i] = v[i] ?? 0;
     }
 }
 installFields(Player, FIELDS);
@@ -99,7 +100,7 @@ export function createPlayer() {
     p.breath = 3.5;
     p.multiplier = 1;
     p.weaponIdx = 1;
-    p.ammo = [Infinity, 99, 150, 8];
+    p.ammo = START_AMMO.slice();
     p.jailCards = 0;
     p.currentDistrict = -1;
     for (const k of [

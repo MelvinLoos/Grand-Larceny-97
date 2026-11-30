@@ -102,3 +102,50 @@ export function sweepCashInRect(r) {
         if (pk.x >= r.x0 && pk.x <= r.x1 && pk.y >= r.y0 && pk.y <= r.y1) pickups.splice(i, 1);
     }
 }
+
+// --- ENEMY WEAPON DROPS (PR 21, zero simRand() draws) ---
+// An armed NPC that goes down leaves its gun beside the body, offset from any cash wad so both read clearly. These are
+// TEMPORARY (ttl 25 s, no respawn); permanent map stashes live in LANDMARKS.pickups and carry a `respawn` instead.
+export const WEAPON_DROPS = {
+    cop: { slot: 1, amount: 10 }, // pistol
+    fed: { slot: 1, amount: 10 }, // pistol
+    swat: { slot: 2, amount: 6 }, // pump shotgun
+    gangster: { slot: 3, amount: 20 }, // uzi
+    guard: { slot: 3, amount: 20 }, // uzi (a shotgun guard sets ped.weapon below)
+    boss: { slot: 3, amount: 20 }
+};
+const DROP_COLORS = ['#9aa4ae', '#9aa4ae', '#8fa3b8', '#f59e0b', '#ff8a2a', '#7ea24f', '#ff6a1f', '#ff6a1f'];
+
+// Which gun (if any) this corpse leaves behind. `ped.weapon` (set by SWAT / the designated shop & bank guards) wins.
+export function weaponDropFor(ped) {
+    if (ped.weapon === 'shotgun') return { slot: 2, amount: 6 };
+    if (ped.weapon === 'uzi') return { slot: 3, amount: 20 };
+    if (ped.weapon === 'pistol') return { slot: 1, amount: 10 };
+    return WEAPON_DROPS[ped.role] || null;
+}
+
+export function dropPedWeapon(ped) {
+    const d = weaponDropFor(ped);
+    if (!d) return null;
+    const id = Identity.seq[ped.eid] || ped.eid || 1;
+    const a = hash01(id, Math.floor(simClock.now * 60), 11) * 6.28318;
+    const pk = {
+        kind: 'weapon',
+        slot: d.slot,
+        amount: d.amount,
+        x: ped.x + Math.cos(a) * 16,
+        y: ped.y + Math.sin(a) * 16,
+        color: DROP_COLORS[d.slot] || '#f59e0b',
+        seed: a,
+        ttl: 25, // TEMPORARY: expires with the body, never respawns
+        timer: 0,
+        hintT: 0
+    };
+    pickups.push(pk);
+    return pk;
+}
+
+// A heist seal / shop re-open / restart scrubs every transient drop (temporary `ttl` pickups) but keeps the map stashes.
+export function sweepTransientDrops() {
+    for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].ttl !== undefined) pickups.splice(i, 1);
+}
