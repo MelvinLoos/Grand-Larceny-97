@@ -164,6 +164,11 @@ export function populateWorld() {
     player.hpSeen = 100;
     player.armor = 50;
     player.wanted = 0;
+    // A fresh game starts broke and scoreless: go out and physically earn the first dollar.
+    player.score = 0;
+    player.cash = 0;
+    player.multiplier = 1;
+    player.comboTimer = 0;
     player.inCar = null;
     player.lastVehicle = null;
     player.lastDrivenCar = null;

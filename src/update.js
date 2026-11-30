@@ -1318,8 +1318,26 @@ export function update(dt) {
     updateBullets(dt);
 
     // --- PICKUPS ---
-    for (const pk of pickups) {
+    player.comboTimer = Math.max(0, player.comboTimer - dt); // PTS drawer tucks 3.5 s after the last score event
+    for (let i = pickups.length - 1; i >= 0; i--) {
+        const pk = pickups[i];
         pk.hintT = Math.max(0, (pk.hintT || 0) - dt);
+        if (pk.kind === 'cash') {
+            // Physical cash wad: ~22 s lifetime, on-foot-only collection (roadkill from a car = $0 auto-cash), never respawns.
+            pk.ttl = (pk.ttl ?? 22) - dt;
+            if (pk.ttl <= 0) {
+                pickups.splice(i, 1);
+                continue;
+            }
+            if (player.deadTimer > 0 || player.inCar) continue;
+            if (Math.hypot(player.x - pk.x, player.y - pk.y) >= 28) continue;
+            player.cash += pk.amount;
+            audio.cash();
+            spawnFloatingText(`+$${pk.amount.toLocaleString('en-US')}`, pk.x, pk.y - 20, '#3fbf5f');
+            pickups.splice(i, 1);
+            updateHUD();
+            continue;
+        }
         if (pk.timer > 0) {
             pk.timer -= dt;
             continue;

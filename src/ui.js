@@ -9,6 +9,7 @@ import { canvas } from './canvas.js';
 import { simClock } from './sim/clock.js';
 import { game, keys, mission, mouse, player, view } from './state.js';
 import { closeCityMap, fitCityMap, openCityMap } from './minimap.js';
+import { beginRun, loadRecords, persist, refreshSurfaces } from './records.js';
 import { clearStick, setupTouch } from './touch.js';
 
 const manualEl = document.getElementById('manual');
@@ -112,6 +113,7 @@ export function startGame() {
     game.state = 'play';
     player.currentDistrict = -1;
     game.districtCooldown = 0;
+    beginRun(); // measure this run against the stored high score
     const box = document.getElementById('box');
     box.classList.add('opening');
     setTimeout(() => {
@@ -147,6 +149,7 @@ export function openManual() {
         game.manualFrom === 'title' ? 'Back to the box' : 'Back to the streets';
     document.getElementById('btn-restart').hidden = game.manualFrom === 'title';
     manualEl.hidden = false;
+    refreshSurfaces(); // current SCORE / CASH + persisted records in the pause menu
     document.getElementById('btn-resume').focus();
 }
 
@@ -162,9 +165,12 @@ export function closeManual() {
 
 export function toggleSound() {
     const on = audio.toggle();
+    // the standalone HUD sound button is gone (N still mutes; the manual's button remains)
     const hudBtn = document.getElementById('btn-sound');
-    hudBtn.setAttribute('aria-pressed', on);
-    hudBtn.querySelector('use').setAttribute('href', on ? '#i-sound' : '#i-mute');
+    if (hudBtn) {
+        hudBtn.setAttribute('aria-pressed', on);
+        hudBtn.querySelector('use').setAttribute('href', on ? '#i-sound' : '#i-mute');
+    }
     const mBtn = document.getElementById('btn-sound-manual');
     mBtn.setAttribute('aria-pressed', on);
     mBtn.querySelector('use').setAttribute('href', on ? '#i-sound' : '#i-mute');
@@ -280,7 +286,6 @@ export function setupEvents() {
 
     document.getElementById('radio').addEventListener('click', cycleRadio); // tap the readout on touch
     document.getElementById('btn-weapon').addEventListener('click', () => cycleWeapon());
-    document.getElementById('btn-sound').addEventListener('click', toggleSound);
     document.getElementById('btn-sound-manual').addEventListener('click', toggleSound);
     document.getElementById('btn-help').addEventListener('click', openManual);
     document.getElementById('radar').addEventListener('click', () => {
@@ -289,10 +294,6 @@ export function setupEvents() {
     });
     document.getElementById('btn-close-map').addEventListener('click', closeCityMap);
     document.getElementById('btn-map-x').addEventListener('click', closeCityMap);
-    document.getElementById('btn-map').addEventListener('click', () => {
-        clearInputs();
-        openCityMap();
-    });
     // Tap the dark backdrop (anywhere but the map, key and buttons) to close the map
     document.getElementById('map-overlay').addEventListener('click', (e) => {
         if (e.target.id === 'map-overlay' || e.target.classList.contains('map-wrap')) closeCityMap();
@@ -305,14 +306,14 @@ export function setupEvents() {
     document.getElementById('btn-start-game').addEventListener('click', startGame);
     document.getElementById('btn-restart').addEventListener('click', () => {
         audio.init();
-        player.score = 0;
-        player.multiplier = 1;
         mission.active = false;
-        populateWorld();
+        populateWorld(); // resets score, cash, multiplier and comboTimer to a fresh run
+        beginRun();
         hideRadio();
         game.lastWantedLevel = -1;
         closeManual();
         updateHUD();
+        refreshSurfaces();
         showBigBanner('CITY RESET', 'WELCOME BACK TO 1997!', HAZARD);
     });
     document.addEventListener('visibilitychange', () => {
@@ -321,6 +322,9 @@ export function setupEvents() {
     if (window.matchMedia('(pointer: coarse)').matches)
         document.getElementById('start-hint').textContent = 'TAP TO PLAY';
 
+    loadRecords();
+    refreshSurfaces();
+    window.addEventListener('pagehide', persist); // last-chance persistence if the tab is closed mid-run
     setupTouch();
     handleResize(); // DPR cap and touch-ui layout are known now
 }

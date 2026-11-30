@@ -21,11 +21,15 @@ export const showBreath = (frac) => emit(OP.breath, frac === null ? -1 : frac);
 export const setWantedCooling = (on) => emit(OP.wantedCooling, on);
 
 export function addScore(pts, x, y, customLabel = null) {
+    // Arcade Mayhem SCORE (PTS): never decreases. Cash is awarded separately, flat, by physical pickups & payouts.
     const total = Math.round(pts * player.multiplier);
     player.score += total;
+    player.comboTimer = 3.5; // arm the contextual pop-under PTS drawer (tucks after 3.5 s of calm)
     if (x !== undefined && y !== undefined) {
         spawnFloatingText(
-            customLabel ? `${customLabel} +$${total.toLocaleString('en-US')}` : `+$${total.toLocaleString('en-US')}`,
+            customLabel
+                ? `${customLabel} +${total.toLocaleString('en-US')} PTS`
+                : `+${total.toLocaleString('en-US')} PTS`,
             x,
             y,
             HAZARD

@@ -78,12 +78,12 @@ describe('liquor-store stick-up', () => {
         const b = shop.bundles[0];
         expect(b).toBeTruthy();
         expect(b.taken).toBe(false);
-        const before = player.score;
+        const before = player.cash;
         player.x = b.x;
         player.y = b.y;
         sim.tick(1);
         expect(b.taken).toBe(true);
-        expect(player.score).toBe(before + b.amount);
+        expect(player.cash).toBe(before + b.amount);
     });
 
     it('shutters for one full in-game day when you leave, then reopens off-screen', async () => {

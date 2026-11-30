@@ -10,7 +10,8 @@ import {
     showRadio,
     showShopPrompt,
     updateClock,
-    updateHUD
+    updateHUD,
+    updatePtsDrawer
 } from './hud.js';
 import { drain } from './sim/events.js';
 
@@ -46,5 +47,6 @@ function handle(name, a) {
 
 export const drainToShell = () => {
     updateClock(); // 24h time / weather / LIGHTS OFF, DOM writes only on change
+    updatePtsDrawer(); // tuck the PTS drawer 3.5 s after the last score event (runs every frame)
     drain(handle);
 };

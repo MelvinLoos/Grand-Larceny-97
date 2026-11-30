@@ -170,13 +170,17 @@
                 <div class="st-right slap">
                     <div class="score-col">
                         <div class="st-score">
-                            <span id="hud-score" aria-label="Cash">$0,000,000</span>
-                            <span id="hud-multiplier" title="Cash multiplier">×1</span>
+                            <span id="hud-score" aria-label="Cash">$0</span>
+                            <span id="hud-cash-delta" aria-hidden="true"></span>
                             <div id="hud-clock" role="status" aria-live="off" title="16:30 - CLEAR">
                                 <span id="hud-clock-time">16:30</span>
                                 <span id="hud-clock-wx">CLEAR</span>
                                 <span id="hud-clock-glyph" aria-hidden="true">*</span>
                                 <span id="hud-lights" hidden>LIGHTS OFF</span>
+                            </div>
+                            <div class="st-score-pts" id="pts-drawer" aria-live="off">
+                                <span id="hud-pts">0 PTS</span>
+                                <span id="hud-multiplier" title="Score multiplier">×1</span>
                             </div>
                         </div>
                         <div id="hud-mission-timer" hidden>
@@ -191,18 +195,6 @@
                             aria-label="Pause"
                         >
                             <svg class="icon solid" aria-hidden="true"><use href="#i-pause" /></svg>
-                        </button>
-                        <button id="btn-map" class="hud-btn" title="City map (M)" aria-label="City map">
-                            <svg class="icon" aria-hidden="true"><use href="#i-map" /></svg>
-                        </button>
-                        <button
-                            id="btn-sound"
-                            class="hud-btn"
-                            title="Sound on/off"
-                            aria-label="Sound"
-                            aria-pressed="true"
-                        >
-                            <svg class="icon" aria-hidden="true"><use href="#i-sound" /></svg>
                         </button>
                     </div>
                 </div>
@@ -219,6 +211,7 @@
                     height="300"
                     aria-label="Radar. Click or press M for the city map"
                 ></canvas>
+                <span id="radar-hint" aria-hidden="true">M</span>
                 <div id="district-label" aria-live="polite"></div>
 
                 <div id="radio" aria-live="polite">
@@ -309,6 +302,7 @@
                 <div class="box-actions">
                     <button class="link-btn" id="btn-open-manual">Read the manual</button>
                 </div>
+                <div class="records" id="records-title"></div>
             </div>
             <button id="btn-start-game" aria-label="Play">
                 <svg viewBox="0 0 100 100" aria-hidden="true">
@@ -340,21 +334,24 @@
             <button id="btn-map-x" class="map-x" aria-label="Close map">
                 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>
+            <div class="map-head" id="records-map"></div>
             <div class="map-wrap">
                 <canvas id="citymap" width="640" height="640"></canvas>
                 <ul class="map-key">
-                    <li><i style="background: #22e5ff"></i>Spray-B-Gone</li>
-                    <li><i style="background: #ff5a2a"></i>Fuse Box Bombs</li>
-                    <li><i style="background: #ffd400"></i>Harbor Export ($)</li>
-                    <li><i style="background: #d23a2a"></i>Job target</li>
-                    <li><i style="background: #eef2f5"></i>Hospital (WASTED)</li>
-                    <li><i style="background: #31465f"></i>NBPD Precinct (BUSTED)</li>
-                    <li><i style="background: #e5532b"></i>Firehouse</li>
-                    <li><i style="background: #c9c3b2"></i>Barge Pier</li>
-                    <li><i style="background: #d9a21f"></i>Gun Shop</li>
-                    <li><i style="background: #19c39a"></i>Store</li>
-                    <li><i style="background: #22e5ff"></i>Neon Galleria Mall</li>
-                    <li><i style="background: #ffd400"></i>Reserve Bank (Vault)</li>
+                    <li><canvas class="map-ico" data-kind="spray"></canvas>Spray</li>
+                    <li><canvas class="map-ico" data-kind="bomb"></canvas>Bomb</li>
+                    <li><canvas class="map-ico" data-kind="export"></canvas>Export</li>
+                    <li><canvas class="map-ico" data-kind="target"></canvas>Target</li>
+                    <li><canvas class="map-ico" data-kind="hospital"></canvas>Hospital</li>
+                    <li><canvas class="map-ico" data-kind="precinct"></canvas>Precinct</li>
+                    <li><canvas class="map-ico" data-kind="firehouse"></canvas>Firehouse</li>
+                    <li><canvas class="map-ico" data-kind="barge"></canvas>Barge Pier</li>
+                    <li><canvas class="map-ico" data-kind="gunshop"></canvas>Gun Shop</li>
+                    <li><canvas class="map-ico" data-kind="store"></canvas>Store</li>
+                    <li><canvas class="map-ico" data-kind="mall"></canvas>Mall</li>
+                    <li><canvas class="map-ico" data-kind="bank"></canvas>Bank</li>
+                    <li><canvas class="map-ico" data-kind="phone"></canvas>Payphone</li>
+                    <li><canvas class="map-ico" data-kind="player"></canvas>You</li>
                 </ul>
                 <button class="btn primary" id="btn-close-map">Back to the streets (M)</button>
             </div>
@@ -453,6 +450,7 @@
                     </section>
                 </div>
                 <p class="build-line" id="build-line">Build %BUILD%</p>
+                <p class="manual-records" id="records-manual"></p>
                 <div class="manual-actions">
                     <button class="btn ghost" id="btn-restart">
                         <svg class="icon" aria-hidden="true"><use href="#i-restart" /></svg>Restart city

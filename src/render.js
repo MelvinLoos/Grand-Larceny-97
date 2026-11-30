@@ -1199,6 +1199,7 @@ export function drawPayphone(ph, nowSec) {
 // Floating arcade pickup: color-coded pulsing ground ring, hover bob and an occasional glint
 export function drawPickup(pk, nowSec) {
     const seed = pk.seed || 0;
+    if (pk.kind === 'cash' && pk.ttl <= 4 && Math.sin(nowSec * 20) < 0) return; // blink during the final 4 s
     if (pk.timer > 0) {
         // collected: only a faint dashed mark shows the spot will come back
         ctx.save();
@@ -1271,7 +1272,7 @@ export function drawPickup(pk, nowSec) {
     }
 }
 
-const PICKUP_LABEL = { uzi: 'SMG', rocket: 'RKT', armor: 'ARM', health: 'HP', bribe: '$' };
+const PICKUP_LABEL = { uzi: 'SMG', rocket: 'RKT', armor: 'ARM', health: 'HP', bribe: '$', cash: '$' };
 
 // Persistent wanted-car checklist beside the export bay
 const BOARD_ROWS = [

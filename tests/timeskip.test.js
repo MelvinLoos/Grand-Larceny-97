@@ -12,7 +12,7 @@ describe('clock skips', () => {
             const sim = await boot(1997);
             const { worldClock } = await import('../src/sim/worldclock.js');
             const { simClock } = await import('../src/sim/clock.js');
-            sim.state.player.score = 5000;
+            sim.state.player.cash = 5000;
             const now = simClock.now;
             sim.combat.triggerWastedOrBusted(reason);
             sim.tick(200);
@@ -35,11 +35,11 @@ describe('clock skips', () => {
         sim.entities.addCar(car);
         car.driver = true;
         player.inCar = car;
-        player.score = 5000;
+        player.cash = 5000;
         sim.tick(60 * 6);
         expect(bay.state).not.toBe('service');
         expect(worldClock.offsetHours).toBeCloseTo(1, 9);
-        expect(player.score).toBe(4000); // and it still charges for the paint
+        expect(player.cash).toBe(4000); // and it still charges for the paint from the wallet
     });
 
     it('a fresh world reset wipes the offset back to 16:30', async () => {

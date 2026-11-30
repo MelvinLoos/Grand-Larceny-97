@@ -4,6 +4,7 @@ import { DISTRICTS } from './districts.js';
 import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
 import { game, mission, player } from './state.js';
+import { observe, recordRun } from './records.js';
 
 export function showPager(msg) {
     const box = document.getElementById('pager-box');
@@ -27,8 +28,18 @@ export function showBigBanner(title, sub = '', color = '#ffd400', variant = '') 
     const subEl = document.getElementById('big-banner-sub');
     titleEl.textContent = title;
     titleEl.style.color = color;
-    subEl.textContent = sub;
-    subEl.hidden = !sub;
+    // WASTED! / BUSTED! fold the run into the persisted records and stamp a NEW HIGH SCORE! when beaten.
+    let line = sub;
+    let beat = false;
+    if (title === 'WASTED!' || title === 'BUSTED!') {
+        const res = recordRun(player.score, player.cash);
+        beat = res.beatScore;
+        const rec = `SCORE ${player.score.toLocaleString('en-US')} · CASH $${player.cash.toLocaleString('en-US')}${beat ? ' · NEW HIGH SCORE!' : ''}`;
+        line = line ? `${line} — ${rec}` : rec;
+    }
+    subEl.textContent = line;
+    subEl.hidden = !line;
+    subEl.classList.toggle('newhigh', beat);
     wrap.classList.remove('show');
     void wrap.offsetWidth;
     wrap.classList.add('show');
@@ -155,10 +166,43 @@ export function showShopPrompt(text) {
     }
 }
 
+let lastCash = undefined;
+
+// The contextual PTS drawer tucks itself once comboTimer hits 0 and the multiplier is back to 1 (called every frame
+// from the shell, so the 3.5 s tuck needs no coalesced hudDirty event).
+export function updatePtsDrawer() {
+    const drawer = document.getElementById('pts-drawer');
+    if (drawer) drawer.classList.toggle('open', player.comboTimer > 0 || player.multiplier > 1);
+}
+
 export function updateHUD() {
     const $ = (id) => document.getElementById(id);
-    $('hud-score').textContent = '$' + player.score.toLocaleString('en-US', { minimumIntegerDigits: 7 });
-    $('hud-multiplier').textContent = '×' + player.multiplier;
+    const cash = player.cash;
+    const scoreEl = $('hud-score');
+    if (scoreEl) scoreEl.textContent = '$' + cash.toLocaleString('en-US');
+    // Green cash flash + a floating delta chip whenever the wallet grows (pickup / payout / heist).
+    if (lastCash !== undefined && cash > lastCash) {
+        const sticker = scoreEl?.closest('.st-score');
+        if (sticker) {
+            sticker.classList.remove('cash-pop');
+            void sticker.offsetWidth;
+            sticker.classList.add('cash-pop');
+        }
+        const delta = $('hud-cash-delta');
+        if (delta) {
+            delta.textContent = '+$' + (cash - lastCash).toLocaleString('en-US');
+            delta.classList.remove('show');
+            void delta.offsetWidth;
+            delta.classList.add('show');
+        }
+    }
+    lastCash = cash;
+    observe(player.score, cash); // live HIGH SCORE / BEST WALLET peaks, persisted on milestones
+    const multEl = $('hud-multiplier');
+    if (multEl) multEl.textContent = '×' + player.multiplier;
+    const ptsEl = $('hud-pts');
+    if (ptsEl) ptsEl.textContent = player.score.toLocaleString('en-US') + ' PTS';
+    updatePtsDrawer();
     const hp = Math.max(0, Math.round(player.hp));
     $('hud-health-bar').style.width = `${hp}%`;
     $('hud-health-bar').parentElement.setAttribute('aria-valuenow', hp);

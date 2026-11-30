@@ -13,6 +13,7 @@ import { worldClock } from './sim/worldclock.js';
 // AnchorTable by Euclidean distance from where the player fell. Both compounds emit AK.RESPAWN anchors, so the
 // BuildingFlags respawn bit stored in `anchors.arg` is what keeps the two apart. The fallback is today's
 // LANDMARKS.playerSpawn, which keeps the game playable if the compounds are ever missing.
+// Wasted/Busted fee: 10% of spendable cash, capped at $1,000 (see applyRespawn). Kept exported for callers/tests.
 export const HOSPITAL_FEE = 500;
 export const BAIL_FEE = 1000;
 
@@ -124,21 +125,22 @@ export function applyRespawn(busted) {
     camera.y = spot.y - view.shiftY / camera.zoom; // the steady state updateCamera() converges to
     camera.px0 = camera.py0 = undefined;
 
-    const fee = Math.min(Math.max(0, player.score), busted ? BAIL_FEE : HOSPITAL_FEE);
-    player.score -= fee;
-
     let bailUsed = false;
     let confiscated = false;
     if (busted) {
         if (player.jailCards > 0) {
             player.jailCards--;
-            bailUsed = true;
+            bailUsed = true; // a Bail Bond Card waives the fee AND keeps the guns
         } else {
             player.ammo = [Infinity, 0, 0, 0];
             player.weaponIdx = 0;
             confiscated = true;
         }
     }
+
+    // Wasted/Busted fee: 10% of spendable cash, capped at $1,000 and floored at $0 (a broke player can always respawn).
+    const fee = bailUsed ? 0 : Math.min(1000, Math.floor(Math.max(0, player.cash) * 0.1));
+    player.cash = Math.max(0, player.cash - fee);
 
     let impounded = false;
     if (busted) impounded = impoundAt(spot);

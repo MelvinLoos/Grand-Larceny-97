@@ -21,6 +21,7 @@ import { after } from './sim/timers.js';
 import { simClock } from './sim/clock.js';
 import { shatterGlassAt } from './world/glass.js';
 import { sweepInteriorWall, breachVaultDoorAt, breachBankVaultAt, markShopDirty } from './interiors.js';
+import { dropPedCash, spawnCashBags } from './loot.js';
 
 // --- AIM ASSIST (touch) ---
 // True while the player is Wasted/Busted (both set deadTimer) or at 0 HP: every hostile AI must hold fire.
@@ -363,6 +364,8 @@ export function destroyCar(car, byPlayer = true) {
     if (byPlayer) {
         addScore(car.spec.value, car.x, car.y, 'BOOM!');
         addCrime(car.spec.isPolice ? 'copWreck' : 'wreck', { x: car.x, y: car.y });
+        // Armoured van: burst 3-4 $500 cash bags onto the ground around the wreck (physical, on-foot pickup).
+        if (car.armoredLoot) spawnCashBags(car);
     }
     car.burnT = 20 + simRand() * 10; // the wreck burns until a fire truck douses it
     after(0.06, () => triggerExplosion(car.x, car.y, 130, byPlayer));
@@ -388,6 +391,8 @@ export function damagePed(ped, amount, byPlayer = true) {
             const pts = ped.role === 'cop' ? 500 : isLaw(ped) ? 900 : ped.role === 'boss' ? 2500 : 100;
             addScore(pts, ped.x, ped.y);
             addCrime(isLaw(ped) ? 'copKill' : 'assault', { x: ped.x, y: ped.y });
+            // A non-law, non-medic corpse always leaves a physical cash wad (law/medic = PTS only, no cash farming).
+            dropPedCash(ped);
 
             // Check HALLELUJAH! (Did player wipe out all orange joggers?)
             if (ped.role === 'hallelujah') {

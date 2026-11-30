@@ -21,6 +21,7 @@ import { APRON, apron } from './world/grid.js';
 import { BAY_INFO } from './shops.js';
 import { INTERIORS, LANDMARK_INTERIORS } from './interiors.js';
 import { simClock } from './sim/clock.js';
+import { refreshSurfaces } from './records.js';
 
 // --- RADAR + FOLD-OUT CITY MAP ---
 const PX = 4; // baked pixels per tile
@@ -104,8 +105,8 @@ const ICONS = () => [
     ...(mission.active ? [{ x: mission.targetX, y: mission.targetY, kind: 'target' }] : [])
 ];
 
-// Draws one icon at (x, y) in canvas px; size is the icon radius
-function drawIcon(g, kind, x, y, r, t) {
+// Draws one icon at (x, y) in canvas px; size is the icon radius. Shared by the radar, the fold-out map and the legend.
+export function drawIcon(g, kind, x, y, r, t) {
     const pulse = 1 + Math.sin(t * 5 + x) * 0.18;
     if (kind === 'phone') {
         g.fillStyle = mission.active ? 'rgba(20, 19, 15, 0.35)' : '#35c8e0';
@@ -442,6 +443,8 @@ export function openCityMap() {
     game.mapFrom = game.state;
     if (game.state === 'play') game.state = 'paused';
     document.getElementById('map-overlay').hidden = false;
+    stampLegendIcons(); // crisp matching map icons in the legend (HiDPI backing store)
+    refreshSurfaces(); // HIGH SCORE / BEST WALLET header
     fitCityMap();
     drawFullMap();
 }
@@ -456,3 +459,29 @@ export function closeCityMap() {
         game.lastFrameTime = performance.now();
     }
 }
+
+// --- LEGEND ICON STAMPS ---
+// Every .map-key swatch becomes a crisp inline <canvas> drawn once by the SAME drawIcon() the map uses. The backing
+// store is scaled by the device pixel ratio (capped at 2) so vector strokes stay razor-sharp on Retina / mobile.
+let legendStamped = false;
+export function stampLegendIcons() {
+    if (legendStamped || typeof document === 'undefined') return;
+    const list = document.querySelectorAll('#map-overlay .map-key canvas.map-ico');
+    if (!list.length) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    for (const cv of list) {
+        const kind = cv.dataset.kind;
+        cv.width = Math.round(16 * dpr);
+        cv.height = Math.round(16 * dpr);
+        const g = cv.getContext('2d');
+        if (!g) continue;
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        g.clearRect(0, 0, 16, 16);
+        if (kind === 'player') drawPlayer(g, 8, 8, 6);
+        else drawIcon(g, kind, 8, 8, 5.2, 0);
+    }
+    legendStamped = true;
+}
+
+// Stamp at module load (module scripts run after the document is parsed), so the legend is ready before the first M.
+stampLegendIcons();

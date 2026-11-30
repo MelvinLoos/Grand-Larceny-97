@@ -123,11 +123,11 @@ describe('PR 19 — Neon Galleria Mall & Neon Bay Reserve Bank', () => {
         expect(m.bundles.length === 2 || m.bundles.length === 3).toBe(true);
         const { player } = sim.state;
         const b = m.bundles[0];
-        const before = player.score;
+        const before = player.cash;
         player.x = b.x;
         player.y = b.y;
         await sim.tick(1);
-        expect(player.score).toBeGreaterThan(before);
+        expect(player.cash).toBeGreaterThan(before);
     });
 
     it('Bank: the locked vault door blocks walkers and line of sight until it is opened', async () => {
