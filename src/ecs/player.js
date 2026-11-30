@@ -61,6 +61,8 @@ class Player {
         this.inCar = null;
         this.lastVehicle = null; // car to impound if a BUSTED! lands (set by triggerWastedOrBusted)
         this.lastDrivenCar = null; // the last car stepped out of, for the exitGrace arrest window
+        this.lowReady = false; // visual-only indoor holstered stance (weaponIdx untouched)
+        this.lastFireAt = -9; // sim clock of the last player shot (clears low-ready)
         this._lastWC = undefined;
         this._ammo = PlayerLoadout.ammo.subarray(eid * AMMO_SLOTS, eid * AMMO_SLOTS + 4);
         this.px0 = undefined;

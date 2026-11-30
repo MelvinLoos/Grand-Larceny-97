@@ -1,6 +1,6 @@
 import { audio } from './sim/audio.js';
 import { DIR_VECS, applyWallFeelers, isOnScreen, isSolidAt, policeFlowDist, tileAtWorld } from './city.js';
-import { fireWeapon, triggerWastedOrBusted } from './combat.js';
+import { fireWeapon, playerIsDown, triggerWastedOrBusted } from './combat.js';
 import { CAR_H, MAP_SIZE, TILE, T_ROAD_H, T_ROAD_V, WANTED_TIERS } from './config.js';
 import { addCar, addDecal, createCar, spawnLawPed } from './entities.js';
 import { steerAroundTrunks, trunkBlocks } from './foliage.js';
@@ -8,6 +8,7 @@ import { buzz } from './feedback.js';
 import { addCrime } from './heat.js';
 import { showPager, spawnFloatingText, updateHUD } from './feedback.js';
 import { surfaceAt } from './river.js';
+import { entryWaypoint, shopAt } from './interiors.js';
 import { camera, cars, heat, particles, peds, player, roadblocks, spikeStrips } from './state.js';
 import { simRand } from './sim/rng.js';
 import { freeCar } from './ecs/cars.js';
@@ -185,6 +186,10 @@ const PULL_TIME = 0.6;
 const STOPPED = 35; // a car slower than this can be grabbed through its door
 
 export function updateLawPed(p, dt, distP, canSee) {
+    if (playerIsDown()) {
+        p.shootTimer = Math.max(p.shootTimer, 0.2); // never fire at a Wasted/Busted player
+        return;
+    }
     const level = Math.max(1, Math.min(4, Math.floor(player.wanted)));
     const pc = player.inCar;
     const isCop = p.role === 'cop';
@@ -192,8 +197,18 @@ export function updateLawPed(p, dt, distP, canSee) {
     const range = p.role === 'swat' ? 380 : p.role === 'fed' ? 360 : 340;
     // Beat cops head for the driver's door of a halted car; everyone else (and any moving car) is just chased
     const door = isCop && pc && !pc.airborne && pc.sink <= 0 && pc.speed < STOPPED ? driverDoorPoint(pc) : null;
-    const tx = door ? door.x : player.x;
-    const ty = door ? door.y : player.y;
+    let tx = door ? door.x : player.x;
+    let ty = door ? door.y : player.y;
+    // Shop threshold: if the officer and the player are on opposite sides of an entrance, steer via the doorway portal
+    // (both entering AND exiting) instead of walking into unbroken glass or a 12 px shell that LOS sees through.
+    const hereShop = shopAt(p.x, p.y);
+    const targetShop = shopAt(player.x, player.y);
+    let portal = null;
+    if (hereShop !== targetShop) {
+        portal = entryWaypoint(hereShop || targetShop, !hereShop, p.x, p.y);
+        tx = portal.x;
+        ty = portal.y;
+    }
     const distT = Math.hypot(tx - p.x, ty - p.y);
     const closeIn = isCop && level <= 2; // levels 1-2: arrest, don't stand off and shoot
 
@@ -207,7 +222,7 @@ export function updateLawPed(p, dt, distP, canSee) {
         }
     } else {
         let moveAng = Math.atan2(ty - p.y, tx - p.x);
-        if (!canSee) {
+        if (!canSee && !portal) {
             // Follow flow-field around building corners!
             const ptx = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(p.x / TILE)));
             const pty = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(p.y / TILE)));
@@ -223,7 +238,7 @@ export function updateLawPed(p, dt, distP, canSee) {
         }
         p.angle = steerAroundTrunks(p.x, p.y, applyWallFeelers(p.x, p.y, moveAng, 28));
         const holdOff = p.role === 'swat' ? 150 : 135;
-        if (closeIn ? distT > 12 || !canSee : distP > holdOff || !canSee) {
+        if (portal || (closeIn ? distT > 12 || !canSee : distP > holdOff || !canSee)) {
             const nx = p.x + Math.cos(p.angle) * p.speed * dt;
             const ny = p.y + Math.sin(p.angle) * p.speed * dt;
             if (!isSolidAt(nx, ny, 8) && !trunkBlocks(p.x, p.y, nx, ny, 8)) {

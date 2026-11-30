@@ -8,6 +8,7 @@ import {
     showBreath,
     showPager,
     showRadio,
+    showShopPrompt,
     updateClock,
     updateHUD
 } from './hud.js';
@@ -36,6 +37,8 @@ function handle(name, a) {
             return onHpLoss(a[0]);
         case 'district':
             return onDistrict(a[0]);
+        case 'shopPrompt':
+            return showShopPrompt(a[0]);
         default:
             return audio[name](...a); // every remaining op is an audio.* one-shot of the same name
     }

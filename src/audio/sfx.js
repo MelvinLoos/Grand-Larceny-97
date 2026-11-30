@@ -389,5 +389,86 @@ export const sfx = {
             gain: 0.16,
             vowel: [600, 1150]
         });
+    },
+
+    // Storefront plate glass: crisp high-pass crack + twinkling pitched shards
+    glassBreak(x, y) {
+        const v = this.voice(x, y, 1000);
+        this.noise(v, { ftype: 'highpass', freq: 3200, dur: 0.08, gain: 0.26, attack: 0.001 });
+        this.noise(v, { ftype: 'bandpass', freq: 5200, Q: 2, dur: 0.22, at: 0.02, gain: 0.14 });
+        [2600, 3300, 2100, 3900, 1800].forEach((f, i) =>
+            this.tone(v, { type: 'triangle', f0: f, f1: f * 0.8, dur: 0.09, at: 0.03 + i * 0.03, gain: 0.05 })
+        );
+    },
+
+    // Urgent metallic store burglar bell: two clanging strikes with a fast AM trill
+    alarmBell(x, y) {
+        const v = this.voice(x, y, 1500);
+        for (let i = 0; i < 2; i++) {
+            const at = i * 0.18;
+            this.tone(v, {
+                type: 'square',
+                f0: 1180,
+                f1: 1120,
+                dur: 0.16,
+                at,
+                gain: 0.06,
+                freq: 3600,
+                am: { rate: 22, depth: 0.7 }
+            });
+            this.tone(v, { type: 'triangle', f0: 760, f1: 720, dur: 0.2, at, gain: 0.05 });
+            this.noise(v, { ftype: 'bandpass', freq: 2800, Q: 4, dur: 0.05, at, gain: 0.05 });
+        }
+    },
+
+    // Cash register "cha-ching" (shorter than cashRegister, used for a rack purchase)
+    registerBell(x, y) {
+        const v = this.voice(x, y, 900);
+        this.noise(v, { ftype: 'highpass', freq: 3200, dur: 0.06, gain: 0.08 });
+        this.tone(v, { type: 'sine', f0: 1568, dur: 0.3, at: 0.04, gain: 0.06 });
+        this.tone(v, { type: 'square', f0: 2093, dur: 0.1, at: 0.1, gain: 0.035 });
+    },
+
+    // Dry metallic rack clack when a weapon is handed over the counter
+    equip(x, y) {
+        const v = this.voice(x, y, 700);
+        this.noise(v, { ftype: 'bandpass', freq: 1800, Q: 3, dur: 0.05, gain: 0.12 });
+        this.tone(v, { type: 'square', f0: 320, f1: 160, dur: 0.06, gain: 0.05, freq: 1200 });
+    },
+
+    // --- PR 19: MALL / BANK SET-PIECE SFX ---
+    // Bank klaxon: a slow, low, urgent two-tone "bwoo-BWOO" — deeper and more mechanical than a store's alarmBell
+    klaxon(x, y) {
+        const v = this.voice(x, y, 1700);
+        for (let i = 0; i < 2; i++) {
+            const at = i * 0.42;
+            this.tone(v, { type: 'sawtooth', f0: 300, f1: 212, dur: 0.36, at, gain: 0.09, freq: 900, attack: 0.02 });
+            this.tone(v, { type: 'square', f0: 150, f1: 106, dur: 0.36, at, gain: 0.06, freq: 600 });
+        }
+    },
+
+    // Vault bolt: a huge steel thud, then the door grinding open on its hinges
+    vaultOpen(x, y) {
+        const v = this.voice(x, y, 1500);
+        this.tone(v, { type: 'sine', f0: 96, f1: 30, dur: 0.5, gain: 0.42 });
+        this.noise(v, { ftype: 'lowpass', freq: 320, dur: 0.4, gain: 0.24 });
+        this.noise(v, { ftype: 'bandpass', freq: 900, Q: 1.4, dur: 0.7, at: 0.12, gain: 0.12, attack: 0.04 });
+        this.tone(v, { type: 'triangle', f0: 210, f1: 130, dur: 0.6, at: 0.18, gain: 0.08, freq: 1200 });
+    },
+
+    // Thermal lance: a tight welding hiss with a hot tick, one per drill step
+    weld(x, y) {
+        const v = this.voice(x, y, 900);
+        this.noise(v, { ftype: 'highpass', freq: 5200, dur: 0.16, gain: 0.1, attack: 0.005 });
+        this.tone(v, { type: 'sawtooth', f0: 2400, f1: 1800, dur: 0.12, gain: 0.03, freq: 3600 });
+    },
+
+    // Food-court snack: a crisp bite, then a fizzy slurp
+    snack(x, y) {
+        const v = this.voice(x, y, 700);
+        this.noise(v, { ftype: 'bandpass', freq: 2600, Q: 2, dur: 0.05, gain: 0.16 });
+        this.noise(v, { ftype: 'bandpass', freq: 1900, Q: 2, dur: 0.05, at: 0.07, gain: 0.12 });
+        this.noise(v, { ftype: 'highpass', freq: 3800, dur: 0.18, at: 0.16, gain: 0.07, attack: 0.02 });
+        this.tone(v, { type: 'sine', f0: 520, f1: 760, dur: 0.16, at: 0.16, gain: 0.04 });
     }
 };

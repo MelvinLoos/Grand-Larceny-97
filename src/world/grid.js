@@ -80,7 +80,11 @@ export function setMeta(tx, ty, meta) {
         meta.kind === 'container' ||
         meta.kind === 'hospital' ||
         meta.kind === 'precinct' ||
-        meta.kind === 'firehouse'
+        meta.kind === 'firehouse' ||
+        meta.kind === 'gun_shop' ||
+        meta.kind === 'store' ||
+        meta.kind === 'mall' ||
+        meta.kind === 'bank'
     )
         buildingId[i] = addBuilding(meta, tx, ty);
     else if (meta.kind === 'bridge') zProfile[i] = Z.DECK;

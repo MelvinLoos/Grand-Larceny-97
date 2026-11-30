@@ -137,6 +137,24 @@ export function showBreath(frac) {
     if (frac !== null) breathEl.style.width = `${Math.max(0, frac) * 100}%`;
 }
 
+// Contextual indoor prompt ([F] UZI SMG $1,200 / [TAP] STICK UP ...) + a matching badge on the touch CAR button.
+let shopPromptEl = null;
+export function showShopPrompt(text) {
+    shopPromptEl ||= document.getElementById('shop-prompt');
+    if (shopPromptEl) {
+        if (text) {
+            shopPromptEl.textContent = text;
+            shopPromptEl.hidden = false;
+        } else shopPromptEl.hidden = true;
+    }
+    const lbl = document.getElementById('touch-car-lbl');
+    if (lbl && document.body.classList.contains('touch-ui')) {
+        if (text && text.startsWith('[TAP]')) {
+            lbl.textContent = /STICK UP|REGISTER/.test(text) ? 'ROB' : /LOOT/.test(text) ? 'LOOT' : 'BUY';
+        } else if (!text) lbl.textContent = player.inCar ? 'EXIT' : 'CAR';
+    }
+}
+
 export function updateHUD() {
     const $ = (id) => document.getElementById(id);
     $('hud-score').textContent = '$' + player.score.toLocaleString('en-US', { minimumIntegerDigits: 7 });

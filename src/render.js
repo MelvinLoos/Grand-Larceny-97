@@ -35,6 +35,7 @@ export function withCtx(c, fn) {
 }
 import { GRIME } from './grime.js';
 import { drawBridgeDeck, drawRampTile, drawTileBarriers, drawWaterDecor, isRampCell } from './render-river.js';
+import { LANDMARK_INTERIORS, SHELL, shopRectAW, shopToWorld } from './interiors.js';
 import {
     CURB,
     APRON,
@@ -388,6 +389,273 @@ function drawApronTile(paint, mouth, tx, ty, x, y, walk) {
     ctx.strokeRect(px + 1, py + 1, w - 2, h - 2);
 }
 
+// A cutaway shop's baked interior floor plan, clipped to one ground tile so a 2x1 shop bakes correctly even across a
+// 4x4 page boundary. Drawn under the extruded mass; revealed when Scene fades the roof/walls (cutA -> 0.06).
+function drawShopShutter(g, r) {
+    g.fillStyle = '#3a3d43';
+    g.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    g.fillStyle = 'rgba(20, 19, 15, 0.45)';
+    for (let y = r.y0 + 2; y < r.y1 - 1; y += 4) g.fillRect(r.x0 + 1, y, r.x1 - r.x0 - 2, 1.5);
+}
+function drawShopFloor(g, shop, tx, ty) {
+    g.save();
+    g.beginPath();
+    g.rect(tx * TILE, ty * TILE, TILE, TILE);
+    g.clip();
+    const pal = shop.pal;
+    const r = shop.rect;
+    g.fillStyle = pal.shell;
+    g.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    const ix = shopRectAW(shop, SHELL, SHELL, shop.L - SHELL, shop.D - SHELL);
+    g.fillStyle = pal.floor;
+    g.fillRect(ix.x0, ix.y0, ix.x1 - ix.x0, ix.y1 - ix.y0);
+    g.fillStyle = pal.floorAlt;
+    const ch = 16;
+    for (let yy = ix.y0; yy < ix.y1; yy += ch)
+        for (let xx = ix.x0; xx < ix.x1; xx += ch)
+            if (((((xx - ix.x0) / ch) | 0) + (((yy - ix.y0) / ch) | 0)) & 1) g.fillRect(xx, yy, ch, ch);
+    const cr = shopRectAW(shop, shop.counter.a0, shop.counter.d0, shop.counter.a1, shop.counter.d1);
+    g.fillStyle = pal.counter;
+    g.fillRect(cr.x0, cr.y0, cr.x1 - cr.x0, cr.y1 - cr.y0);
+    g.strokeStyle = INK;
+    g.lineWidth = 1.5;
+    g.strokeRect(cr.x0, cr.y0, cr.x1 - cr.x0, cr.y1 - cr.y0);
+    const reg = shopToWorld(shop, shop.registerA, shop.registerD);
+    g.fillStyle = '#ffd400';
+    g.fillRect(reg.x - 4, reg.y - 4, 8, 8);
+    if (shop.racks)
+        for (const rk of shop.racks) {
+            const p = shopToWorld(shop, rk.a, rk.d);
+            g.fillStyle = INK;
+            g.fillRect(p.x - 9, p.y - 5, 18, 10);
+            g.fillStyle = '#8f9aa6';
+            g.fillRect(p.x - 7, p.y - 3, 14, 6);
+            g.fillStyle = rk.key === 'shotgun' ? '#8fa3b8' : '#ffd400';
+            g.fillRect(p.x - 6, p.y - 2, 12, 2);
+        }
+    const dr = shopRectAW(shop, shop.door.a0, 0, shop.door.a1, SHELL);
+    g.fillStyle = pal.floorAlt;
+    g.fillRect(dr.x0, dr.y0, dr.x1 - dr.x0, dr.y1 - dr.y0);
+    // Striped street awning over the doorway + a bright neon entrance mat on the sidewalk.
+    const band = shopRectAW(shop, shop.door.a0 - 6, 0, shop.door.a1 + 6, SHELL);
+    const stripe = 8;
+    for (let sx = band.x0; sx < band.x1; sx += stripe) {
+        g.fillStyle = ((sx / stripe) | 0) % 2 ? pal.neon : '#1f2430';
+        g.fillRect(sx, band.y0, Math.min(stripe, band.x1 - sx), band.y1 - band.y0);
+    }
+    const mat = shopRectAW(shop, shop.door.a0, -16, shop.door.a1, 0);
+    g.fillStyle = 'rgba(20, 19, 15, 0.35)';
+    g.fillRect(mat.x0 - 1, mat.y0 - 1, mat.x1 - mat.x0 + 2, mat.y1 - mat.y0 + 2);
+    g.globalAlpha = 0.5;
+    g.fillStyle = pal.neon;
+    g.fillRect(mat.x0, mat.y0, mat.x1 - mat.x0, mat.y1 - mat.y0);
+    g.globalAlpha = 1;
+    if (shop.state === 'robbed') {
+        drawShopShutter(g, dr);
+        for (const w of shop.windows) drawShopShutter(g, shopRectAW(shop, w.a0, 0, w.a1, SHELL));
+    }
+    g.restore();
+}
+
+// PR 19: the Neon Galleria's baked concourse floor plan (checker tile, central fountain, columns, kiosk bases, snack bar).
+function drawMallFloor(g, mall, tx, ty) {
+    g.save();
+    g.beginPath();
+    g.rect(tx * TILE, ty * TILE, TILE, TILE);
+    g.clip();
+    const r = mall.rect;
+    g.fillStyle = '#2b3550';
+    g.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    const ix = { x0: r.x0 + SHELL, y0: r.y0 + SHELL, x1: r.x1 - SHELL, y1: r.y1 - SHELL };
+    g.fillStyle = '#cdd3d8';
+    g.fillRect(ix.x0, ix.y0, ix.x1 - ix.x0, ix.y1 - ix.y0);
+    g.fillStyle = '#b9c0c7';
+    const ch = 24;
+    for (let yy = ix.y0; yy < ix.y1; yy += ch)
+        for (let xx = ix.x0; xx < ix.x1; xx += ch)
+            if (((((xx - ix.x0) / ch) | 0) + (((yy - ix.y0) / ch) | 0)) & 1) g.fillRect(xx, yy, ch, ch);
+    const cx = (r.x0 + r.x1) / 2;
+    const cy = (r.y0 + r.y1) / 2;
+    g.fillStyle = 'rgba(34,229,255,0.12)';
+    g.beginPath();
+    g.arc(cx, cy, 158, 0, Math.PI * 2);
+    g.fill();
+    // central fountain / planter
+    const f = mall.fountain;
+    g.fillStyle = '#2a5a72';
+    g.fillRect(f.x0, f.y0, f.x1 - f.x0, f.y1 - f.y0);
+    g.strokeStyle = '#9fd6e6';
+    g.lineWidth = 4;
+    g.strokeRect(f.x0 + 2, f.y0 + 2, f.x1 - f.x0 - 4, f.y1 - f.y0 - 4);
+    g.fillStyle = '#7fc4d8';
+    g.beginPath();
+    g.arc((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2, 18, 0, Math.PI * 2);
+    g.fill();
+    // structural columns
+    for (const c of mall.columns) {
+        g.fillStyle = '#3a455e';
+        g.fillRect(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0);
+        g.strokeStyle = INK;
+        g.lineWidth = 1.5;
+        g.strokeRect(c.x0, c.y0, c.x1 - c.x0, c.y1 - c.y0);
+    }
+    // L-shaped concrete planter benches + food-court tables (cover).
+    for (const p of mall.planters || []) {
+        g.fillStyle = '#3f6b4a';
+        g.fillRect(p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0);
+        g.strokeStyle = INK;
+        g.lineWidth = 1.5;
+        g.strokeRect(p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0);
+    }
+    for (const t of mall.tables || []) {
+        g.fillStyle = '#6a4a2a';
+        g.fillRect(t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0);
+        g.strokeStyle = INK;
+        g.lineWidth = 1;
+        g.strokeRect(t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0);
+    }
+    // kiosk bases + labels
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (const k of mall.kiosks) {
+        g.fillStyle = k.atm ? '#7a5a2a' : '#4a5568';
+        g.fillRect(k.base.x0, k.base.y0, k.base.x1 - k.base.x0, k.base.y1 - k.base.y0);
+        g.strokeStyle = INK;
+        g.lineWidth = 1.5;
+        g.strokeRect(k.base.x0, k.base.y0, k.base.x1 - k.base.x0, k.base.y1 - k.base.y0);
+        g.fillStyle = '#ffd400';
+        g.font = '700 9px "Barlow Condensed", sans-serif';
+        g.fillText(k.id === 'atm' ? 'ATM' : k.label, (k.base.x0 + k.base.x1) / 2, (k.base.y0 + k.base.y1) / 2 + 1);
+    }
+    // food-court snack counter
+    const sc = mall.snackCounter;
+    g.fillStyle = '#6a4a2a';
+    g.fillRect(sc.x0, sc.y0, sc.x1 - sc.x0, sc.y1 - sc.y0);
+    g.fillStyle = '#ffd400';
+    g.font = '700 9px "Barlow Condensed", sans-serif';
+    g.fillText('SNACKS', (sc.x0 + sc.x1) / 2, (sc.y0 + sc.y1) / 2 + 1);
+    g.restore();
+}
+
+// PR 19: the Neon Bay Reserve's baked marble hall, teller line, vault room, vault door and (when blown) rear breach.
+function drawBankFloor(g, bank, tx, ty) {
+    g.save();
+    g.beginPath();
+    g.rect(tx * TILE, ty * TILE, TILE, TILE);
+    g.clip();
+    const r = bank.rect;
+    g.fillStyle = '#b8ae98';
+    g.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    g.fillStyle = '#e9e1d0';
+    g.fillRect(r.x0 + SHELL, r.y0 + SHELL, r.x1 - r.x0 - 2 * SHELL, r.y1 - r.y0 - 2 * SHELL);
+    g.fillStyle = '#d8cfbb';
+    const ch = 22;
+    for (let yy = r.y0 + SHELL; yy < r.y1 - SHELL; yy += ch)
+        for (let xx = r.x0 + SHELL; xx < r.x1 - SHELL; xx += ch)
+            if (((((xx - r.x0) / ch) | 0) + (((yy - r.y0) / ch) | 0)) & 1) g.fillRect(xx, yy, ch, ch);
+    const v = bank.vault;
+    g.fillStyle = '#3a3f4a';
+    g.fillRect(v.x0, v.y0, v.x1 - v.x0, v.y1 - v.y0);
+    for (const w of bank.wallRects) {
+        g.fillStyle = '#6a6250';
+        g.fillRect(w[0], w[1], w[2] - w[0], w[3] - w[1]);
+    }
+    const vd = bank.vaultDoorRect;
+    if (bank.vaultState === 'open') {
+        g.fillStyle = '#20242c';
+        g.fillRect(vd.x0, vd.y0, vd.x1 - vd.x0, vd.y1 - vd.y0);
+    } else {
+        g.fillStyle = '#5a6270';
+        g.fillRect(vd.x0, vd.y0, vd.x1 - vd.x0, vd.y1 - vd.y0);
+        g.strokeStyle = INK;
+        g.lineWidth = 2;
+        g.strokeRect(vd.x0 + 1, vd.y0 + 1, vd.x1 - vd.x0 - 2, vd.y1 - vd.y0 - 2);
+        g.fillStyle = '#9aa3b2';
+        g.beginPath();
+        g.arc((vd.x0 + vd.x1) / 2, (vd.y0 + vd.y1) / 2, 4, 0, Math.PI * 2);
+        g.fill();
+    }
+    // South forecourt: granite steps + flanking pillars + a crimson/gold runner from the sidewalk through the brass door.
+    const dcx = (r.x0 + r.x1) / 2;
+    g.fillStyle = '#cfc7b4';
+    g.fillRect(r.x0 + 16, r.y1, r.x1 - r.x0 - 32, 20);
+    g.fillStyle = '#b9b09a';
+    g.fillRect(r.x0 + 24, r.y1 + 20, r.x1 - r.x0 - 48, 16);
+    g.fillStyle = '#d8cfbb';
+    for (const px of [r.x0 + 60, r.x1 - 60]) g.fillRect(px - 8, r.y1 - 8, 16, 34);
+    g.fillStyle = '#7a1620';
+    g.fillRect(dcx - 34, r.y1 + 8, 68, 56);
+    g.fillRect(dcx - 30, r.y1 - 64, 60, 72);
+    g.fillStyle = '#ffd400';
+    g.fillRect(dcx - 34, r.y1 + 8, 4, 56);
+    g.fillRect(dcx + 30, r.y1 + 8, 4, 56);
+    // Police crime-scene shutters across every portal while the bank is sealed for its lockdown.
+    if (bank.state === 'robbed') {
+        for (const p of bank.portals) {
+            g.fillStyle = '#3a3d43';
+            g.fillRect(p.open.x0, p.open.y0, p.open.x1 - p.open.x0, p.open.y1 - p.open.y0);
+            g.fillStyle = 'rgba(20,19,15,0.45)';
+            if (p.open.x1 - p.open.x0 >= p.open.y1 - p.open.y0)
+                for (let yy = p.open.y0 + 2; yy < p.open.y1 - 1; yy += 4)
+                    g.fillRect(p.open.x0 + 1, yy, p.open.x1 - p.open.x0 - 2, 1.5);
+            else
+                for (let xx = p.open.x0 + 2; xx < p.open.x1 - 1; xx += 4)
+                    g.fillRect(xx, p.open.y0 + 1, 1.5, p.open.y1 - p.open.y0 - 2);
+        }
+    }
+    if (bank.rearBreached) {
+        const br = bank.rearBreachRect;
+        g.fillStyle = '#141009';
+        g.fillRect(br.x0, br.y0, br.x1 - br.x0, br.y1 - br.y0);
+        g.fillStyle = 'rgba(120,90,50,0.55)';
+        for (let k = 0; k < 5; k++) g.fillRect(br.x0 + 2 + k * 9, br.y0 + 2, 4, br.y1 - br.y0 - 4);
+    }
+    if (bank.bundles)
+        for (const b of bank.bundles) {
+            if (b.taken) continue;
+            g.fillStyle = b.gold ? '#ffd400' : '#8bd17c';
+            g.fillRect(b.x - 9, b.y - 6, 18, 12);
+            g.strokeStyle = INK;
+            g.lineWidth = 1;
+            g.strokeRect(b.x - 9, b.y - 6, 18, 12);
+        }
+    g.restore();
+}
+
+// Loading-bay markings for the Reserve Bank's rear brick service alley (T_ALLEY tiles in the bank's north row).
+function drawBankAlleyMark(tx, ty) {
+    const bank = LANDMARK_INTERIORS.find((i) => i.kind === 'bank');
+    if (!bank || !bank.blockRect) return;
+    const br = bank.blockRect;
+    const wx = tx * TILE;
+    const wy = ty * TILE;
+    if (wy < br.y0 || wy >= br.y0 + TILE || wx < br.x0 || wx >= br.x1) return; // only the bank's north alley row
+    // hazard chevron band along the vault rear wall (south edge of the alley row)
+    ctx.fillStyle = 'rgba(255,176,32,0.85)';
+    for (let k = 0; k < TILE; k += 22) {
+        ctx.beginPath();
+        ctx.moveTo(wx + k, wy + TILE - 14);
+        ctx.lineTo(wx + k + 11, wy + TILE - 14);
+        ctx.lineTo(wx + k + 22, wy + TILE - 2);
+        ctx.closePath();
+        ctx.fill();
+    }
+    const vs = bank.vanSpot;
+    if (Math.floor(vs.x / TILE) !== tx) return; // stencil + stall only on the loading-bay tile
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,210,0,0.7)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.strokeRect(vs.x - 42, vs.y - 40, 84, 80);
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,210,0,0.92)';
+    ctx.font = '700 11px "Barlow Condensed", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('ARMORED LOADING ONLY', vs.x, wy + 14);
+    ctx.restore();
+}
+
 // One ground tile at world (x, y). Bakers pass `out = null`; the live renderer collects building tiles in `out`.
 export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings) {
     if (t === T_WATER) {
@@ -445,8 +713,17 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
             }
             ctx.stroke();
         }
-        if (t === T_BLDG) visibleBuildings?.push({ tx, ty, meta: bldgMeta[ty][tx] });
-        else {
+        if (t === T_BLDG) {
+            const meta = bldgMeta[ty][tx];
+            visibleBuildings?.push({ tx, ty, meta });
+            if (meta?.interior) {
+                const inr = meta.interior;
+                if (inr.kind === 'mall') drawMallFloor(ctx, inr, tx, ty);
+                else if (inr.kind === 'bank') drawBankFloor(ctx, inr, tx, ty);
+                else drawShopFloor(ctx, inr, tx, ty);
+                drawTileBarriers(ctx, tx, ty); // glass panes + counter kiosks live on the building tile
+            }
+        } else {
             // purpose-built compound lot art, then the ER / motor-pool kerb band on the building-facing edge
             const lot = apronKind[ty * MAP_SIZE + tx];
             if (lot) drawApronTile(lot, apronEdge[ty * MAP_SIZE + tx], tx, ty, x, y, gd.walk);
@@ -456,6 +733,7 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
         }
     } else if (t === T_ALLEY) {
         ctx.drawImage(brickTile(), x, y, TILE + 1, TILE + 1);
+        drawBankAlleyMark(tx, ty);
     } else if (t === T_BAY) {
         const bay = bayByTile.get(ty * MAP_SIZE + tx);
         const lot = apronKind[ty * MAP_SIZE + tx];
@@ -555,6 +833,47 @@ export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2;
     ctx.strokeRect(x0, y0, rw, rh);
+
+    // Cutaway shop / landmark: a big neon sign painted into the roof plate. The font is WIDTH-FITTED so long names
+    // (NEON GALLERIA) never clip off the roof canvas, and the Mall gets a glazed teal skylight cross behind the title.
+    if (b.meta.interior && b.meta.signText) {
+        const cx = x0 + rw * 0.5;
+        const cy = y0 + rh * 0.5;
+        if (b.meta.kind === 'mall') {
+            const bw = rw * 0.82;
+            const bh = rw * 0.16;
+            ctx.save();
+            ctx.fillStyle = 'rgba(34,229,255,0.16)';
+            ctx.fillRect(cx - bw / 2, cy - bh / 2, bw, bh);
+            ctx.fillRect(cx - bh / 2, cy - rw * 0.4, bh, rw * 0.8);
+            ctx.strokeStyle = 'rgba(160,240,255,0.5)';
+            ctx.lineWidth = 2;
+            for (let k = -3; k <= 3; k++) {
+                ctx.beginPath();
+                ctx.moveTo(cx + (bw / 7) * k, cy - bh / 2);
+                ctx.lineTo(cx + (bw / 7) * k, cy + bh / 2);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+        const maxW = rw * 0.82;
+        let fs = Math.round(Math.min(rw, rh) * 0.22);
+        ctx.font = `900 ${fs}px "Archivo", sans-serif`;
+        while (fs > 10 && ctx.measureText(b.meta.signText).width > maxW) {
+            fs--;
+            ctx.font = `900 ${fs}px "Archivo", sans-serif`;
+        }
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = Math.max(3, Math.round(fs * 0.12));
+        ctx.strokeStyle = INK;
+        ctx.strokeText(b.meta.signText, cx, cy);
+        ctx.fillStyle = b.meta.neon || '#ffd400';
+        ctx.fillText(b.meta.signText, cx, cy);
+        ctx.restore();
+    }
 
     if (b.meta.kind === 'container') {
         ctx.strokeStyle = 'rgba(20, 19, 15, 0.38)';
@@ -1100,7 +1419,7 @@ export function drawCharacter(
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
-    const armed = isPlayer && player.weaponIdx > 0;
+    const armed = isPlayer && player.weaponIdx > 0 && !player.lowReady;
     if (isPlayer && GRIME.drawPlayer(ctx, cycle, moving, armed)) {
         // gun drawn in the sprite's hand
     } else if (hair && GRIME.drawNpc(ctx, cycle, moving, shirtColor, hair, headColor)) {

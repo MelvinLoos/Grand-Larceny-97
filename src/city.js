@@ -27,6 +27,23 @@ import { AK, addAnchor, anchors, resetAnchors } from './world/anchors.js';
 import { addBarrier, linkBarriers } from './world/barriers.js';
 import { APRON, CURB, apron, apronSide, buildingId, curb, curbSide, resetGrid, setMeta } from './world/grid.js';
 import { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType } from './world/lanes.js';
+import {
+    BANK_DEF,
+    INTERIORS,
+    LANDMARK_INTERIORS,
+    MALL_DEF,
+    inInteriorRectAt,
+    inShopRectAt,
+    interiorBlocksCircle,
+    interiorWallAt,
+    landmarkAt,
+    mallBlocksCircle,
+    mallCarRuleBox,
+    resetInteriorsData,
+    shopCenter,
+    stampInteriors,
+    stampLandmarkInteriors
+} from './interiors.js';
 import { buildRoadGraph, buildWalkGraph } from './world/roadgraph.js';
 import { simRand } from './sim/rng.js';
 
@@ -212,6 +229,9 @@ export const LANDMARKS = {
     hospitals: [],
     precincts: [],
     firehouses: [],
+    shops: [],
+    malls: [],
+    banks: [],
     lotCars: [],
     compoundLots: [],
     firehouseLots: []
@@ -647,6 +667,30 @@ function placeCompoundAnchors() {
     }
 }
 
+// PR 19: stamp the two landmark blocks (skipped by the random template loop) so their tiles are the right types before
+// applySetbacks()/stampLandmarkInteriors(). The mall is a full 3x3 of building tiles; the bank is a 3x2 building with a
+// 1-row T_ALLEY service lane behind the vault (the armoured van parks there).
+function stampLandmarkBlocks() {
+    const r = rngFor(0x9a11 + 1997);
+    // Galleria Mall: a 2x2 superblock -> a 7x7 building footprint (its interior cross-avenue is swallowed here, exactly
+    // like Central Park; the roof footprint is inset 48 px by buildMall's rect).
+    const mx0 = blockOrigin(MALL_DEF.bx0);
+    const my0 = blockOrigin(MALL_DEF.by0);
+    const mw = blockOrigin(MALL_DEF.bx1) + 2 - mx0 + 1; // 7 tiles
+    const mh = blockOrigin(MALL_DEF.by1) + 2 - my0 + 1; // 7 tiles
+    for (let j = 0; j < mh; j++)
+        for (let i = 0; i < mw; i++) setTile(mx0 + i, my0 + j, T_BLDG, buildingMeta(mx0 + i, my0 + j, r));
+    // Reserve Bank: south 2 rows are the building; the north row is a 2-tile brick service alley (west entrance +
+    // armoured loading bay) closed on the east by one masonry corner wing.
+    const btx = blockOrigin(BANK_DEF.bx);
+    const bty = blockOrigin(BANK_DEF.by);
+    setTile(btx, bty, T_ALLEY); // 288 px alley: entrance + rear service door
+    setTile(btx + 1, bty, T_ALLEY); // armoured loading bay against the vault rear wall
+    setTile(btx + 2, bty, T_BLDG, buildingMeta(btx + 2, bty, r)); // masonry corner wing (east)
+    for (let j = 1; j <= 2; j++)
+        for (let i = 0; i < 3; i++) setTile(btx + i, bty + j, T_BLDG, buildingMeta(btx + i, bty + j, r));
+}
+
 export function buildCity() {
     resetLamps();
     bays.length = 0;
@@ -660,9 +704,13 @@ export function buildCity() {
     LANDMARKS.hospitals.length = 0;
     LANDMARKS.precincts.length = 0;
     LANDMARKS.firehouses.length = 0;
+    LANDMARKS.shops.length = 0;
+    LANDMARKS.malls.length = 0;
+    LANDMARKS.banks.length = 0;
     LANDMARKS.lotCars.length = 0;
     LANDMARKS.compoundLots.length = 0;
     LANDMARKS.firehouseLots.length = 0;
+    resetInteriorsData();
 
     // 1. Base grid: sea, promenade strip, avenues, bare block interiors
     resetGrid();
@@ -687,7 +735,9 @@ export function buildCity() {
     for (let by = 0; by < BLOCKS; by++) {
         for (let bx = 0; bx < BLOCKS; bx++) {
             if (inSuper(bx, by, PARK) || inSuper(bx, by, PLAZA) || inSuper(bx, by, YARD)) continue;
+            if (inSuper(bx, by, MALL_DEF)) continue; // PR 19 Galleria: a 2x2 superblock swallowed below
             if (COMPOUND_BLOCKS.has(`${bx},${by}`)) continue; // hospitals / police precincts (stamped below)
+            if (bx === BANK_DEF.bx && by === BANK_DEF.by) continue; // PR 19 Bank (stamped explicitly)
             const x0 = blockOrigin(bx);
             const y0 = blockOrigin(by);
             const d = districtAtTile(x0 + 1, y0 + 1);
@@ -783,12 +833,20 @@ export function buildCity() {
 
     // 3e. Hospitals and police precincts: one of each on every river bank (L-shaped building + apron / impound yard)
     stampCompounds();
+    // 3e2. PR 19 landmark blocks: the Galleria (full 3x3 concourse) and the Reserve Bank (3x2 hall + north rear alley).
+    stampLandmarkBlocks();
     // 3f. Their fences, pedestrian wickets, breakable gate arms and bollards. Barrier indexing is finalised after
     // this, because carveRiver() alone cannot know about barriers that only exist once the compounds are stamped.
     stampCompoundBarriers();
+    // PR 18 (cutaway interiors): applySetbacks() runs FIRST so every shop reuses the real, already-computed fp of its
+    // building tile. stampInteriors() then carves the shell / doorway / glass / counter barriers before sealBarriers()
+    // finalises the per-tile CSR + the breakable heal list (so glass heals by the 1800 px rule for free).
+    applySetbacks();
+    stampInteriors();
+    // PR 19: turn the landmark blocks into walkable interiors (shell portals, atrium glass, vault room, kiosk bases).
+    stampLandmarkInteriors();
     sealBarriers();
 
-    applySetbacks();
     buildRoadGraph();
     buildWalkGraph();
 
@@ -854,6 +912,28 @@ export function buildCity() {
 
     // 5. Compound anchors last: every payphone and pickup above already claimed its tile
     placeCompoundAnchors();
+
+    for (const s of INTERIORS) {
+        const c = shopCenter(s);
+        LANDMARKS.shops.push({
+            id: s.id,
+            kind: s.kind,
+            name: s.name,
+            jeweler: s.jeweler,
+            x: c.x,
+            y: c.y,
+            rect: s.rect,
+            shop: s
+        });
+    }
+    // PR 19: the two set-pieces are surfaced for the minimap (mall always bright, bank dims while locked down).
+    LANDMARKS.malls.length = 0;
+    LANDMARKS.banks.length = 0;
+    for (const i of LANDMARK_INTERIORS) {
+        const c = shopCenter(i);
+        const entry = { id: i.id, kind: i.kind, name: i.name, x: c.x, y: c.y, rect: i.rect };
+        (i.kind === 'mall' ? LANDMARKS.malls : LANDMARKS.banks).push(entry);
+    }
 
     if (import.meta.env?.DEV) {
         const v = validateRoadNetwork();
@@ -933,11 +1013,15 @@ function isBayShutAt(wx, wy) {
     return isBayShut(Math.floor(wx / TILE), Math.floor(wy / TILE));
 }
 
-// Hard walls at a world point: building tiles are only solid inside their setback footprint, shut bays are solid
+// Hard walls at a world point: building tiles are only solid inside their setback footprint, shut bays are solid.
+// An ENTERABLE shop (BF.ENTERABLE) is solid only on its ~12 px shell band, so the floor, doorway and glass openings
+// pass here; a robbed shop's steel shutter closes the front band again.
 export function isWallPoint(wx, wy) {
     const t = tileAtWorld(wx, wy);
     if (t === T_BLDG) {
-        const fp = bldgMeta[Math.floor(wy / TILE)][Math.floor(wx / TILE)]?.fp;
+        const meta = bldgMeta[Math.floor(wy / TILE)][Math.floor(wx / TILE)];
+        if (meta?.interior) return interiorWallAt(meta.interior, wx, wy);
+        const fp = meta?.fp;
         if (fp) return wx >= fp.x0 && wx < fp.x1 && wy >= fp.y0 && wy < fp.y1;
         return true;
     }
@@ -951,13 +1035,21 @@ export function isSolidPoint(wx, wy) {
     return isSolidTile(t) || isBayShutAt(wx, wy);
 }
 
-// Pedestrian-walkable ground: pavement/grass tiles plus the sidewalk strip in front of a building
+// Pedestrian-walkable ground: pavement/grass tiles plus the sidewalk strip in front of a building.
+// Inside an ENTERABLE shop's mass it is never "sidewalk" (the floor is interior, not a commuter path), which keeps the
+// ambient spawner's accept/reject decision for a shop tile bit-identical to the plain building it replaced.
 export function isSidewalkAt(wx, wy) {
     const t = tileAtWorld(wx, wy);
-    return isSidewalkTile(t) || (t === T_BLDG && !isSolidPoint(wx, wy));
+    if (t === T_BLDG) {
+        const meta = bldgMeta[Math.floor(wy / TILE)][Math.floor(wx / TILE)];
+        if (meta?.interior) return !inInteriorRectAt(wx, wy);
+        return !isSolidPoint(wx, wy);
+    }
+    return isSidewalkTile(t);
 }
 
 export function isSolidAt(wx, wy, radius = 12) {
+    if (interiorBlocksCircle(wx, wy, radius, true)) return true; // exact circle-vs-AABB for enterable shell/counter/glass
     const pts = [
         [wx - radius, wy - radius],
         [wx + radius, wy - radius],
@@ -977,29 +1069,52 @@ const cornersHit = (wx, wy, radius, fn) =>
     fn(wx + radius, wy + radius);
 const offWorld = (px, py) => px < 0 || py < 0 || px >= WORLD_SIZE || py >= WORLD_SIZE;
 
-// Hard walls only (bullets pass over rails and water)
+// Hard walls only (bullets pass over rails and water, and shatter glass rather than stopping dead on it)
 export function isWallAt(wx, wy, radius = 3) {
+    if (interiorBlocksCircle(wx, wy, radius, false)) return true; // exact shell/shutter test for thin interior walls
     return cornersHit(wx, wy, radius, isWallPoint);
 }
 
 // What stops a car of radius `radius` at height z: true (hard wall / world edge), a low barrier object, or null.
 // Open water does not stop a car: it falls in.
+// PR 19: the mall's concourse is drive-through-able. Its doorway rules are applied per corner BEFORE the generic wall
+// test: E/W foot portals stop every vehicle, N/S atrium portals stop heavy rigs (radius >= 17) but let a compact car
+// reach the breakable atrium glass, and once inside the concourse the fountain / columns / kiosks / shell all collide.
 export function blockerAt(wx, wy, radius, z) {
     let low = null;
+    if (typeof radius === 'number' && radius > 0) {
+        const lm = landmarkAt(wx, wy, radius + 12);
+        if (lm && lm.kind === 'mall') {
+            const mb = mallCarRuleBox(lm, wx, wy, radius);
+            if (mb === true) return true;
+            if (mb) low ||= mb;
+            if (
+                wx >= lm.rect.x0 &&
+                wx <= lm.rect.x1 &&
+                wy >= lm.rect.y0 &&
+                wy <= lm.rect.y1 &&
+                mallBlocksCircle(lm, wx, wy, radius)
+            )
+                return true;
+        }
+    }
     for (const [px, py] of [
         [wx - radius, wy - radius],
         [wx + radius, wy - radius],
         [wx - radius, wy + radius],
         [wx + radius, wy + radius]
     ]) {
-        if (offWorld(px, py) || isWallPoint(px, py)) return true;
-        low ||= lowBarrierAt(px, py, z, false);
+        if (offWorld(px, py)) return true;
+        if (isWallPoint(px, py) || inShopRectAt(px, py)) return true;
+        const b = lowBarrierAt(px, py, z, false);
+        if (b && !low) low = b;
     }
     return low;
 }
 
 // On foot (or swimming): walls, the world edge and non-climbable barriers stop you; water does not
 export function walkBlockedAt(wx, wy, radius) {
+    if (interiorBlocksCircle(wx, wy, radius, true)) return true; // exact circle-vs-AABB: thin shell / jamb can never wedge
     return cornersHit(
         wx,
         wy,

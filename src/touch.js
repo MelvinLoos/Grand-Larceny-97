@@ -1,5 +1,5 @@
 import { audio } from './audio.js';
-import { toggleEnterExitVehicle } from './combat.js';
+import { triggerContextAction } from './interiors-update.js';
 import { buzz } from './haptics.js';
 import { safeInsets } from './safe.js';
 import { game, keys, player, stick } from './state.js';
@@ -142,7 +142,7 @@ function setupButtons() {
             () => (keys[k] = false)
         );
     });
-    held(document.getElementById('touch-car'), toggleEnterExitVehicle, () => {});
+    held(document.getElementById('touch-car'), triggerContextAction, () => {});
     held(document.getElementById('touch-radio'), cycleRadio, () => {});
 
     // HORN: honk on release in a civilian car; hold >= LIGHTS_HOLD_MS cuts the headlamps there instead.

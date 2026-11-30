@@ -1,4 +1,15 @@
-import { MAP_SIZE, TILE, T_ALLEY, T_BLDG, T_GRASS, T_PAVEMENT, T_RAMP, T_ROAD_X } from '../config.js';
+import {
+    MAP_SIZE,
+    TILE,
+    T_ALLEY,
+    T_BLDG,
+    T_GRASS,
+    T_PAVEMENT,
+    T_RAMP,
+    T_ROAD_H,
+    T_ROAD_V,
+    T_ROAD_X
+} from '../config.js';
 import { chunkOfTile } from './chunks.js';
 import { Z, bldgMeta, mapGrid, tileType, zProfile } from './grid.js';
 import { DIR_VECS, getLaneCoord, isRoadCell } from './lanes.js';
@@ -185,7 +196,25 @@ export const walkNodeAt = new Int32Array(N).fill(-1);
 // walkable, so a block's perimeter is one connected loop. Interior building tiles are not.
 const walkable = (i) => {
     const t = tileType[i];
-    if (t === T_BLDG) return !!bldgMeta[(i / MAP_SIZE) | 0][i % MAP_SIZE]?.fp;
+    if (t === T_BLDG) {
+        const ty = (i / MAP_SIZE) | 0;
+        const tx = i % MAP_SIZE;
+        const meta = bldgMeta[ty][tx];
+        if (!meta) return false;
+        if (meta.mallBlock) {
+            // A 7x7 Mall shares one meta: only the tiles facing an exterior avenue/alley (the perimeter ring) become walk
+            // nodes, so macro A-Life commuters loop the 48 px sidewalk and never route through the concourse interior.
+            for (const dv of DIR_VECS) {
+                const nx = tx + dv.dx;
+                const ny = ty + dv.dy;
+                if (nx < 0 || ny < 0 || nx >= MAP_SIZE || ny >= MAP_SIZE) continue;
+                const nt = tileType[ny * MAP_SIZE + nx];
+                if (nt === T_ROAD_H || nt === T_ROAD_V || nt === T_ROAD_X || nt === T_ALLEY) return true;
+            }
+            return false;
+        }
+        return !!meta.fp;
+    }
     return t === T_PAVEMENT || t === T_GRASS || t === T_ALLEY || t === T_ROAD_X;
 };
 

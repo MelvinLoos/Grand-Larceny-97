@@ -432,7 +432,7 @@ function updateWalkers(halfW, halfH) {
         const moving = player.walkCycle !== player._lastWC;
         player._lastWC = player.walkCycle;
         const b = bucket(player.walkCycle);
-        const armed = player.weaponIdx > 0;
+        const armed = player.weaponIdx > 0 && !player.lowReady; // visual-only: holstered indoors, weaponIdx untouched
         drawWalker(player.x, player.y, player.angle, `p|${moving ? b : -1}|${armed}`, () =>
             drawCharacter(0, 0, 0, HAZARD, '#f1c9a0', (b / FRAMES) * 6.28318, true, moving)
         );

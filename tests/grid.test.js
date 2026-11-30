@@ -36,7 +36,19 @@ describe('flat tile storage', () => {
                 const i = y * N + x;
                 const m = state.bldgMeta[y][x];
                 const id = g.buildingId[i];
-                const registered = m && ['building', 'container', 'hospital', 'precinct', 'firehouse'].includes(m.kind);
+                const registered =
+                    m &&
+                    [
+                        'building',
+                        'container',
+                        'hospital',
+                        'precinct',
+                        'firehouse',
+                        'gun_shop',
+                        'store',
+                        'mall',
+                        'bank'
+                    ].includes(m.kind);
                 if (registered) {
                     rows++;
                     expect(id).toBeGreaterThan(0);
@@ -45,7 +57,11 @@ describe('flat tile storage', () => {
                         container: BK.CONTAINER,
                         hospital: BK.HOSPITAL,
                         precinct: BK.PRECINCT,
-                        firehouse: BK.FIREHOUSE
+                        firehouse: BK.FIREHOUSE,
+                        gun_shop: BK.GUN_SHOP,
+                        store: BK.STORE,
+                        mall: BK.MALL,
+                        bank: BK.BANK
                     };
                     expect(buildings.kind[id]).toBe(kindOf[m.kind] ?? BK.GENERIC);
                     expect([buildings.tx[id], buildings.ty[id]]).toEqual([x, y]);

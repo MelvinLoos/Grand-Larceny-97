@@ -24,6 +24,9 @@ const CRIMES = {
     copJack: { amt: 1.2, db: 1 },
     copKill: { amt: 1.1, db: 0, slaughter: true },
     copWreck: { amt: 1.5, db: 0, slaughter: true },
+    robbery: { amt: 1.2, db: 0 }, // corner/liquor/jeweler stick-up (+1.2 stars); opts.amount overrides for a gun-shop hit
+    heist: { amt: 1.8, db: 0 }, // high-end jeweler: +1.8 stars
+    vandalism: { amt: 0.6, db: 0.5 }, // smashing the Galleria's atrium glass with a car (+0.6 stars)
     scripted: { amt: 0, db: 0 }
 };
 
@@ -137,7 +140,7 @@ export function addCrime(cat, opts = {}) {
     }
 
     const curve = missionCurve();
-    let amount = cat === 'scripted' ? opts.amount : def.amt * curve.mult;
+    let amount = opts.amount != null ? opts.amount : def.amt * curve.mult;
 
     if (player.probation > 0) {
         // Crime during probation: the cops get their heat back, plus this crime

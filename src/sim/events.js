@@ -38,9 +38,20 @@ export const OPS = {
     bridgeBell: 'audio.bridgeBell:nn', // the crossing bell under a dropping bascule arm
     puddleSplash: 'audio.puddleSplash:nn', // a player car hammering a gutter puddle
     click: 'audio.click:',
+    // PR 18 (cutaway interiors): storefront glass, burglar alarm, register chime, rack clack
+    glassBreak: 'audio.glassBreak:nn',
+    alarmBell: 'audio.alarmBell:nn',
+    registerBell: 'audio.registerBell:nn',
+    equip: 'audio.equip:nn',
+    // PR 19 (Mall / Bank set-pieces): bank klaxon, vault bolt, thermal-lance sizzle, snack crunch
+    klaxon: 'audio.klaxon:nn',
+    vaultOpen: 'audio.vaultOpen:nn',
+    weld: 'audio.weld:nn',
+    snack: 'audio.snack:nn',
     // DOM / HUD
     pager: 'pager:o',
     banner: 'banner:oooo',
+    shopPrompt: 'shopPrompt:o',
     radioShow: 'radioShow:o',
     radioHide: 'radioHide:',
     hudDirty: 'hudDirty:',

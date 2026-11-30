@@ -18,7 +18,15 @@ import {
     updatePoliceFlowField,
     walkBlockedAt
 } from './city.js';
-import { damagePed, damagePlayer, destroyCar, findAimTarget, fireWeapon, triggerExplosion } from './combat.js';
+import {
+    damagePed,
+    damagePlayer,
+    destroyCar,
+    findAimTarget,
+    fireWeapon,
+    playerIsDown,
+    triggerExplosion
+} from './combat.js';
 import { collideCarFoliage, steerAroundTrunks, trunkBlocks, updateFoliage } from './foliage.js';
 import {
     CAR_H,
@@ -61,6 +69,8 @@ import {
 } from './lawforce.js';
 import { updateMission } from './missions.js';
 import { updateBays } from './shops.js';
+import { updateInteriors } from './interiors-update.js';
+import { depenetrateInterior, nearInterior, sealActiveHeistsOnDefeat } from './interiors.js';
 import { applyRespawn } from './respawn.js';
 import { updateRiver, surfaceAt } from './river.js';
 import { barge, bargeContainerResolve, onPier, stepRiver } from './sim/barge.js';
@@ -102,6 +112,38 @@ function bump(c, force) {
     if (now - (c.crashAt ?? -1) < 0.25) return;
     c.crashAt = now;
     audio.crash(c.x, c.y, force);
+}
+
+// PR 19: does this low barrier yield to the car this step? A normal breakable goes down above 140 px/s; the mall's
+// atrium glass only yields to the PLAYER's compact car above 240 px/s (a wide rig never reaches it — blockerAt stops it).
+function carBreaks(c, hx) {
+    if (hx === true || !hx.breakable) return false;
+    if (hx.kind === 'atrium') return c === player.inCar && c.speed > 240 && c.spec.w <= 31;
+    return Math.hypot(c.vx, c.vy) > 140;
+}
+
+// Shatter a mall atrium pane: a fixed shard fan + the glass crack + a vandalism star. Heals via updateRiver's 1800 px rule.
+function smashAtrium(c, b) {
+    b.broken = true;
+    const cx = (b.x0 + b.x1) / 2;
+    const cy = (b.y0 + b.y1) / 2;
+    audio.glassBreak(cx, cy);
+    for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        const sp = 70 + (i % 4) * 34;
+        particles.spawn(
+            cx,
+            cy,
+            Math.cos(a) * sp + c.vx * 0.2,
+            Math.sin(a) * sp + c.vy * 0.2,
+            2 + (i % 3),
+            i % 2 ? '#bfefff' : '#eaffff',
+            0.5,
+            0.5
+        );
+    }
+    camera.shake = Math.max(camera.shake, 6);
+    addCrime('vandalism', { x: cx, y: cy });
 }
 
 // --- CAR BOMBS: B arms a fitted bomb, 5s of beeping, then a huge blast ---
@@ -435,6 +477,9 @@ export function update(dt) {
         player.deadTimer -= dt;
         if (player.deadTimer <= 0) {
             applyRespawn(player.deadReason === 'BUSTED!');
+            // The 3.2 s death camera is over: NOW lock down any crime scene the player left behind (bank vault seized,
+            // shop shutters down, loot confiscated) so it is closed when the player walks back from the hospital/precinct.
+            sealActiveHeistsOnDefeat();
             resetSwim();
             updateHUD();
         }
@@ -629,6 +674,7 @@ export function update(dt) {
             }
 
             updateSwim(dt);
+            if (nearInterior(player.x, player.y)) depenetrateInterior(player, 11); // never wedge on a shop jamb
 
             // Aim toward mouse when firing with mouse
             if (mouse.down) {
@@ -743,9 +789,12 @@ export function update(dt) {
             const hx = blockerAt(nx, c.y, rad, c.z);
             if (!hx) {
                 c.x = nx;
-            } else if (hx !== true && hx.breakable && Math.hypot(c.vx, c.vy) > 140) {
-                breakBarrier(hx);
-                if (c === player.inCar) addCrime('prop', { x: c.x, y: c.y });
+            } else if (carBreaks(c, hx)) {
+                if (hx.kind === 'atrium') smashAtrium(c, hx);
+                else {
+                    breakBarrier(hx);
+                    if (c === player.inCar) addCrime('prop', { x: c.x, y: c.y });
+                }
                 c.vx *= 0.82;
                 c.vy *= 0.82;
                 c.x = nx;
@@ -765,9 +814,12 @@ export function update(dt) {
             const hy = blockerAt(c.x, ny, rad, c.z);
             if (!hy) {
                 c.y = ny;
-            } else if (hy !== true && hy.breakable && Math.hypot(c.vx, c.vy) > 140) {
-                breakBarrier(hy);
-                if (c === player.inCar) addCrime('prop', { x: c.x, y: c.y });
+            } else if (carBreaks(c, hy)) {
+                if (hy.kind === 'atrium') smashAtrium(c, hy);
+                else {
+                    breakBarrier(hy);
+                    if (c === player.inCar) addCrime('prop', { x: c.x, y: c.y });
+                }
                 c.vx *= 0.82;
                 c.vy *= 0.82;
                 c.y = ny;
@@ -973,6 +1025,8 @@ export function update(dt) {
 
     // --- UPDATE PEDESTRIANS ---
     drownPeds();
+    // Cutaway shop crews hydrate/dehydrate and run their own (counter-aware) AI before the pedestrian pass owns each ped.
+    updateInteriors(dt);
     const parkLoop = LANDMARKS.parkLoop;
     const pedDensity = life.enabled ? citizenDensity() : 1; // one clock read for the whole pass
 
@@ -982,6 +1036,7 @@ export function update(dt) {
             freePed(peds.splice(i, 1)[0]);
             continue;
         }
+        if (p.store) continue; // shop crew: owned by updateInteriors (below), not the generic street AI
 
         // Knocked back by a water cannon blast
         if (p.kbx || p.kby) {
@@ -1064,11 +1119,11 @@ export function update(dt) {
             }
         } else if (p.role === 'medic') {
             updateMedic(p, dt);
-        } else if (isLaw(p) && Math.floor(player.wanted) >= 1 && distP < 520 && player.deadTimer <= 0) {
+        } else if (isLaw(p) && Math.floor(player.wanted) >= 1 && distP < 520 && !playerIsDown()) {
             updateLawPed(p, dt, distP, canSeePlayer);
         } else if (p.cover) {
             p.angle = Math.atan2(player.y - p.y, player.x - p.x); // roadblock officer holding the line
-        } else if ((p.role === 'boss' || p.role === 'guard') && distP < 400 && player.deadTimer <= 0) {
+        } else if ((p.role === 'boss' || p.role === 'guard') && distP < 400 && !playerIsDown()) {
             const aimAng = Math.atan2(player.y - p.y, player.x - p.x);
             p.angle = steerAroundTrunks(p.x, p.y, canSeePlayer ? aimAng : applyWallFeelers(p.x, p.y, aimAng, 30));
             if (!canSeePlayer || distP > 190) {
@@ -1084,7 +1139,7 @@ export function update(dt) {
                 p.shootTimer = 0.55;
                 fireWeapon(p.x, p.y, aimAng, 2, false);
             }
-        } else if (p.role === 'gangster' && player.deadTimer <= 0) {
+        } else if (p.role === 'gangster' && !playerIsDown()) {
             p.hostileTimer = Math.max(0, (p.hostileTimer || 0) - dt);
             if (p.hostileTimer > 0 && distP < 420) {
                 // Provoked: pull a pistol and chase
@@ -1217,6 +1272,7 @@ export function update(dt) {
                 p.angle = normalizeAngle(heading + Math.PI);
             }
         }
+        if (nearInterior(p.x, p.y)) depenetrateInterior(p, 8); // every walker near an interior (incl. pursuing cops)
     }
 
     // Anything else standing on the deck (a walker who bailed onto it, the player on foot) rides along too, and the

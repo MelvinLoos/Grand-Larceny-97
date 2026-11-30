@@ -1,5 +1,5 @@
 import { audio } from './audio.js';
-import { toggleEnterExitVehicle } from './combat.js';
+import { triggerContextAction } from './interiors-update.js';
 import { CIVIL_STATIONS, FOOT_ZOOM, MIN_SPAN_FOOT, WEAPONS } from './config.js';
 import { populateWorld } from './entities.js';
 import { hideRadio, showBigBanner, showPager, showRadio, updateClock, updateHUD } from './hud.js';
@@ -234,7 +234,7 @@ export function setupEvents() {
 
         if (!e.repeat) {
             if (e.code === 'Enter' || e.code === 'KeyF' || e.code === 'KeyE') {
-                toggleEnterExitVehicle();
+                triggerContextAction();
             } else if (e.code === 'KeyQ') {
                 cycleWeapon();
             } else if (e.code === 'Digit1') cycleWeapon(0);

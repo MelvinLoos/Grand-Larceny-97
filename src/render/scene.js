@@ -369,7 +369,8 @@ export class Scene {
     }
     building(v, b, hMul, vpSx, vpSy, S) {
         v.root.visible = true;
-        v.root.alpha = b.bay ? b.bay.roofAlpha : 1; // a bay's walls and roof fade so you can watch the car pull in
+        const alpha = b.bay ? b.bay.roofAlpha : b.meta.interior ? b.meta.interior.cutA : 1;
+        v.root.alpha = alpha; // a bay fades to watch the car pull in; a cutaway shop fades to reveal its interior
         const { fp, meta } = b;
         if (worldClock.glow01 > 0.02 && !b.bay && (meta.winAlpha ?? 0.5) > 0) {
             // lit windows spill a warm pool onto the pavement around the building
@@ -385,7 +386,7 @@ export class Scene {
                 0.28 * lit * worldClock.glow01
             );
         }
-        if (meta.neon && worldClock.dark)
+        if (meta.neon && worldClock.dark && (!meta.interior || meta.interior.cutA > 0.5))
             lights.add(KIND.RADIAL, (fp.x0 + fp.x1) / 2, (fp.y0 + fp.y1) / 2, 0, 300, cssTint(meta.neon), 0.7);
         const s00 = S(fp.x0, fp.y0);
         const s10 = S(fp.x1, fp.y0);
@@ -443,6 +444,7 @@ export class Scene {
         v.roof.width = (r10.x - r00.x) * ((roof.w + 4) / roof.w);
         v.roof.height = (r01.y - r00.y) * ((roof.h + 4) / roof.h);
         this.buildingGlow(v, b);
+        if (v.gv) v.gv.alpha = alpha; // the night window/roof glow fades with the cutaway so it never washes the interior
         if (b.bay) {
             if (!v.bayCanvas) {
                 v.bayCanvas = makeCanvas(360, 360);
