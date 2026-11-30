@@ -521,7 +521,7 @@ describe('drive-in bays on ECS data', () => {
 
     it('Spray-B-Gone: $1,000 buys full HP, fresh tires, a new colour and 5 s probation off the heat', async () => {
         const { sim, bay, c, player } = await inBay('spray');
-        player.score = 5000;
+        player.cash = 5000;
         player.wanted = 2;
         c.hp = 40;
         c.poppedTires = 0b0110;
@@ -531,7 +531,7 @@ describe('drive-in bays on ECS data', () => {
         expect(c.hp).toBe(c.maxHp);
         expect(c.poppedTires).toBe(0);
         expect(c.color).not.toBe(colour);
-        expect(player.score).toBe(4000);
+        expect(player.cash).toBe(4000);
         expect(player.wanted).toBe(0);
         expect(player.probation).toBeGreaterThan(2); // 5 s, already ticking down through the roll-out
         expect(player.probation).toBeLessThanOrEqual(5);
@@ -541,22 +541,22 @@ describe('drive-in bays on ECS data', () => {
 
     it('Fuse Box Bombs: $5,000 fits a bomb exactly once', async () => {
         const { sim, bay, c, player } = await inBay('bomb');
-        player.score = 5000;
+        player.cash = 5000;
         expect(until(sim, () => bay.state === 'service')).toBe(true);
         expect(c.serviceLock).toBe(true);
         expect(until(sim, () => bay.state !== 'service')).toBe(true);
         expect(c.hasBomb).toBe(true);
         expect(c.bombArmed).toBe(false);
-        expect(player.score).toBe(0);
+        expect(player.cash).toBe(0);
     });
 
     it('Harbor Export pays by condition, removes the car (and its entity), and the 4-model board pays the bonus', async () => {
         const { sim, bay, c, player } = await inBay('export', 'hellcrab');
-        player.score = 0;
+        player.cash = 0;
         c.hp = c.maxHp / 2;
         const eid = c.eid;
         expect(until(sim, () => !sim.state.cars.includes(c))).toBe(true);
-        expect(player.score).toBe(4000); // 8000 x 50% health
+        expect(player.cash).toBe(4000); // 8000 exportValue x 50% health -> flat cash
         expect(player.inCar).toBeNull();
         expect(sim.state.exportBoard.hellcrab).toBe(true);
         expect(c.eid).toBe(0); // entity freed
@@ -576,10 +576,10 @@ describe('drive-in bays on ECS data', () => {
         player.inCar = last;
         player.x = last.x;
         player.y = last.y;
-        const before = player.score;
+        const before = player.cash;
         bay.cooldown = 0;
         expect(until(sim, () => !sim.state.cars.includes(last), 600)).toBe(true);
-        expect(player.score - before).toBe(2500 + 25000);
+        expect(player.cash - before).toBe(2500 + 25000);
         expect(Object.values(sim.state.exportBoard).every((v) => v === false)).toBe(true); // board resets
     });
 });

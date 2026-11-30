@@ -38,15 +38,15 @@ describe('AMMO-RAMA gun store', () => {
         const shop = gun(interiors);
         const { player } = sim.state;
         const zone = (k) => shop.zones.find((z) => z.key === k);
-        player.score = 20000;
+        player.cash = 20000;
         player.weaponIdx = 0;
         player.ammo[1] = player.ammo[2] = player.ammo[3] = 0;
 
         standAt(player, zone('pistol'));
-        const s0 = player.score;
+        const s0 = player.cash;
         ix.triggerContextAction();
         expect(player.ammo[1]).toBe(45);
-        expect(player.score).toBe(s0 - 300);
+        expect(player.cash).toBe(s0 - 300);
 
         standAt(player, zone('uzi'));
         ix.triggerContextAction();
@@ -59,10 +59,10 @@ describe('AMMO-RAMA gun store', () => {
 
         player.armor = 100;
         standAt(player, zone('vest'));
-        const s1 = player.score;
+        const s1 = player.cash;
         ix.triggerContextAction();
         expect(player.armor).toBe(100);
-        expect(player.score).toBe(s1); // ARMOR FULL: no charge
+        expect(player.cash).toBe(s1); // ARMOR FULL: no charge
 
         player.jailCards = 0;
         standAt(player, zone('bail'));
@@ -70,9 +70,9 @@ describe('AMMO-RAMA gun store', () => {
         expect(player.jailCards).toBe(1);
 
         standAt(player, zone('shotgun'));
-        const s2 = player.score;
+        const s2 = player.cash;
         ix.triggerContextAction();
-        expect(player.score).toBe(s2); // OUT OF STOCK
+        expect(player.cash).toBe(s2); // OUT OF STOCK
     });
 
     it('goes hostile at 2 stars if you fire inside, and drops the lowered stance', async () => {
@@ -116,11 +116,13 @@ describe('AMMO-RAMA gun store', () => {
         const rob = shop.zones.find((z) => z.kind === 'rob');
         standAt(player, rob);
         player.weaponIdx = 1;
-        const before = player.score;
+        const before = player.cash;
+        const scoreBefore = player.score;
         const ammo = player.ammo[2];
         ix.triggerContextAction();
         expect(shop.looted).toBe(true);
-        expect(player.score).toBe(before + shop.take);
+        expect(player.cash).toBe(before + shop.take);
+        expect(player.score).toBe(scoreBefore + shop.take); // larceny also awards PTS
         expect(player.ammo[2]).toBe(ammo + 120);
 
         player.x = shop.rect.x1 + 80; // step out: the shutter comes down

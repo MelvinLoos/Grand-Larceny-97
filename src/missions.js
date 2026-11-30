@@ -98,6 +98,7 @@ export function startPayphoneMission(phone) {
         armored.hp = 260;
         armored.maxHp = 260;
         armored.missionCar = true;
+        armored.armoredLoot = true; // wrecking it bursts $500 cash bags, not just PTS
         addCar(armored);
         mission.targetEntity = armored;
         mission.targetX = armored.x;
@@ -193,10 +194,12 @@ export function completeMission(reward) {
     spawnFloatingText('HEAT CLEARED!', player.x, player.y - 56, '#7fb2f0', 1.3);
     player.multiplier = Math.min(9, player.multiplier + 1);
     addScore(reward, player.x, player.y - 30, 'MISSION');
+    player.cash += reward; // flat payphone payout ($), NOT multiplied by the mayhem combo
+    spawnFloatingText(`+$${reward.toLocaleString('en-US')}`, player.x, player.y - 52, '#ffd400', 1.2);
     audio.cash();
     showBigBanner(
         'MISSION COMPLETE!',
-        `HEAT CLEARED! +$${reward * player.multiplier} • MULTIPLIER x${player.multiplier}`,
+        `HEAT CLEARED! +$${reward.toLocaleString('en-US')} CASH • +${Math.round(reward * player.multiplier).toLocaleString('en-US')} PTS`,
         '#ffd400'
     );
     showPager('NICE WORK KID! ANSWER ANOTHER PAYPHONE FOR MORE WORK!');

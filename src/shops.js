@@ -2,7 +2,7 @@ import { audio } from './sim/audio.js';
 import { DIR_VECS, isSolidAt, normalizeAngle } from './city.js';
 import { TILE } from './config.js';
 import { VEHICLE_PALETTE } from './palette.js';
-import { hideRadio, showBigBanner, spawnFloatingText, updateHUD } from './feedback.js';
+import { addScore, hideRadio, showBigBanner, spawnFloatingText, updateHUD } from './feedback.js';
 import { bays, cars, exportBoard, particles, player } from './state.js';
 import { simRand } from './sim/rng.js';
 import { freeCar } from './ecs/cars.js';
@@ -32,13 +32,13 @@ function check(b, car) {
     if (b.type === 'spray') {
         if (spec.isEmergency) return { ok: false, msg: 'NO EMERGENCY RIGS!' };
         if (spec.isPolice || spec.isTank) return { ok: false, msg: 'TOO HOT TO TOUCH!' };
-        if (player.score >= SPRAY_COST) return { ok: true };
+        if (player.cash >= SPRAY_COST) return { ok: true };
         if (car.hp <= car.maxHp * 0.25) return { ok: true, free: true }; // critical: "on the tab"
         return { ok: false, msg: 'NEED $1,000 FOR RESPRAY!' };
     }
     if (b.type === 'bomb') {
         if (car.hasBomb) return { ok: false, msg: 'ALREADY RIGGED!' };
-        if (player.score < BOMB_COST) return { ok: false, msg: 'NEED $5,000 FOR A BOMB!' };
+        if (player.cash < BOMB_COST) return { ok: false, msg: 'NEED $5,000 FOR A BOMB!' };
         return { ok: true };
     }
     if (spec.isPolice || spec.isTank || spec.isEmergency) return { ok: false, msg: 'NO COPS, TANKS OR RESCUE RIGS!' };
@@ -61,7 +61,7 @@ function ejectBeside(b) {
 function serve(b, car, chk) {
     if (b.type === 'spray') {
         if (!chk.free) {
-            player.score -= SPRAY_COST;
+            player.cash -= SPRAY_COST;
             spawnFloatingText('-$1,000', car.x, car.y - 30, '#ffd400');
         }
         car.hp = car.maxHp;
@@ -92,7 +92,7 @@ function serve(b, car, chk) {
         updateHUD();
     }
     if (b.type === 'bomb') {
-        player.score -= BOMB_COST;
+        player.cash -= BOMB_COST;
         car.hasBomb = true;
         spawnFloatingText('-$5,000', car.x, car.y - 30, '#ffd400');
         audio.cash();
@@ -102,7 +102,8 @@ function serve(b, car, chk) {
     }
     if (b.type === 'export') {
         const payout = Math.round(car.spec.exportValue * (car.hp / car.maxHp));
-        player.score += payout;
+        player.cash += payout; // flat spendable cash
+        addScore(payout); // AND arcade PTS (scaled by multiplier), no overlapping float
         const spot = ejectBeside(b);
         cars.splice(cars.indexOf(car), 1);
         freeCar(car); // keeps its last state, which the banner below still reads
@@ -114,11 +115,12 @@ function serve(b, car, chk) {
         spawnFloatingText(`EXPORT +$${payout.toLocaleString('en-US')}`, spot.x, spot.y - 24, '#ffd400');
         if (car.typeKey in exportBoard) exportBoard[car.typeKey] = true;
         if (Object.values(exportBoard).every(Boolean)) {
-            player.score += EXPORT_BONUS;
+            player.cash += EXPORT_BONUS; // flat spendable cash
+            addScore(EXPORT_BONUS); // AND arcade PTS
             for (const k in exportBoard) exportBoard[k] = false;
             showBigBanner(
                 'EXPORT BONUS!',
-                `ORDER BOARD COMPLETE: +$${EXPORT_BONUS.toLocaleString('en-US')}`,
+                `ORDER BOARD COMPLETE: +$${EXPORT_BONUS.toLocaleString('en-US')} CASH`,
                 '#ffd400'
             );
             audio.cash();

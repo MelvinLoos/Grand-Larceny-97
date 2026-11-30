@@ -91,6 +91,7 @@ export function snapshot(sim) {
             hp: round(player.hp),
             armor: round(player.armor),
             score: player.score,
+            cash: player.cash,
             wanted: round(player.wanted),
             weaponIdx: player.weaponIdx,
             inCar: player.inCar?.typeKey ?? null

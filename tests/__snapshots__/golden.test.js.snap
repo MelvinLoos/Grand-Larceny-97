@@ -141,6 +141,7 @@ exports[`600-tick golden run > plays out the scripted scenario and locks the res
     ],
     "player": {
       "armor": 16.139,
+      "cash": 0,
       "hp": 88.713,
       "inCar": null,
       "score": 1500,

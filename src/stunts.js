@@ -255,14 +255,16 @@ function land(c, s) {
     if (j.fromBascule && s.barge) {
         const total = Math.round(5000 * player.multiplier);
         addScore(5000, c.x, c.y - 30, 'BARGE LANDING!');
-        showBigBanner('BARGE LANDING!', `+$${total.toLocaleString('en-US')}`, HAZARD);
+        player.cash += 500; // unique jump: flat cash bonus alongside the PTS
+        showBigBanner('BARGE LANDING!', `+$500 CASH • +${total.toLocaleString('en-US')} PTS`, HAZARD);
         audio.stuntFanfare();
         return;
     }
     if (j.fromBascule && crossedBank) {
         const total = Math.round(7500 * player.multiplier);
         addScore(7500, c.x, c.y - 30, 'BRIDGE JUMP!');
-        showBigBanner('BRIDGE JUMP!', `+$${total.toLocaleString('en-US')}`, HAZARD);
+        player.cash += 500;
+        showBigBanner('BRIDGE JUMP!', `+$500 CASH • +${total.toLocaleString('en-US')} PTS`, HAZARD);
         audio.stuntFanfare();
         return;
     }
@@ -271,14 +273,16 @@ function land(c, s) {
     if (crossed) {
         const total = Math.round(5000 * player.multiplier);
         addScore(5000, c.x, c.y - 30, 'INSANE STUNT BONUS!');
-        showBigBanner('INSANE STUNT BONUS!', `+$${total.toLocaleString('en-US')}`, HAZARD);
+        player.cash += 500;
+        showBigBanner('INSANE STUNT BONUS!', `+$500 CASH • +${total.toLocaleString('en-US')} PTS`, HAZARD);
         audio.stuntFanfare();
     } else {
         const raw = 500 + (dist - STUNT_MIN_DIST) * 6 + j.maxH * 8 + j.rot * 500;
         const amount = Math.min(4000, Math.max(500, Math.round(raw / 100) * 100));
         const total = Math.round(amount * player.multiplier);
         addScore(amount, c.x, c.y - 30, 'STUNT JUMP!');
-        showBigBanner('STUNT JUMP!', `+$${total.toLocaleString('en-US')}`, HAZARD);
+        player.cash += 250; // flat cash bonus ($250-$500 band) alongside the PTS
+        showBigBanner('STUNT JUMP!', `+$250 CASH • +${total.toLocaleString('en-US')} PTS`, HAZARD);
         audio.cash();
     }
 }

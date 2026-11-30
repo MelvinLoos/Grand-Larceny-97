@@ -285,16 +285,16 @@ describe('respawn targets', () => {
 });
 
 describe('respawn consequences', () => {
-    it('WASTED!: patches you up at a hospital for $500, weapons kept, camera snapped, no streak', async () => {
+    it('WASTED!: patches you up at a hospital for 10% cash, weapons kept, camera snapped, no streak', async () => {
         const sim = await open();
         const { player, camera } = sim.state;
-        player.score = 1200;
+        player.cash = 1200;
         player.x = 4321;
         player.y = 4321;
         sim.combat.triggerWastedOrBusted('WASTED!');
         sim.tick(200);
         expect(hospitalAt(sim, player.x, player.y)).toBeTruthy();
-        expect(player.score).toBe(700);
+        expect(player.cash).toBe(1080); // 10% of $1,200 = $120 fee
         expect(player.hp).toBe(100);
         expect(player.armor).toBe(25);
         expect(Array.from(player.ammo)).toEqual([Infinity, 99, 150, 8]);
@@ -308,10 +308,10 @@ describe('respawn consequences', () => {
     it('WASTED! with no cash is free', async () => {
         const sim = await open();
         const { player } = sim.state;
-        player.score = 0;
+        player.cash = 0;
         sim.combat.triggerWastedOrBusted('WASTED!');
         sim.tick(200);
-        expect(player.score).toBe(0);
+        expect(player.cash).toBe(0);
         expect(hospitalAt(sim, player.x, player.y)).toBeTruthy();
     });
 
@@ -325,26 +325,26 @@ describe('respawn consequences', () => {
         expect(hospitalAt(sim, player.x, player.y)).toBeTruthy();
     });
 
-    it('BUSTED!: $1,000 fee, weapons stripped to fists, respawn at a precinct', async () => {
+    it('BUSTED!: 10% fee capped at $1,000, weapons stripped to fists, respawn at a precinct', async () => {
         const sim = await open();
         const { player } = sim.state;
-        player.score = 4000;
+        player.cash = 20000;
         sim.combat.triggerWastedOrBusted('BUSTED!');
         sim.tick(200);
         expect(precinctAt(sim, player.x, player.y)).toBeTruthy();
-        expect(player.score).toBe(3000);
+        expect(player.cash).toBe(19000); // 10% = $2,000, capped at $1,000
         expect(player.weaponIdx).toBe(0);
         expect(Array.from(player.ammo)).toEqual([Infinity, 0, 0, 0]);
     });
 
-    it('BUSTED! with a bail card keeps the guns and spends the card', async () => {
+    it('BUSTED! with a bail card keeps the guns, waives the fee and spends the card', async () => {
         const sim = await open();
         const { player } = sim.state;
-        player.score = 4000;
+        player.cash = 20000;
         player.jailCards = 2;
         sim.combat.triggerWastedOrBusted('BUSTED!');
         sim.tick(200);
-        expect(player.score).toBe(3000);
+        expect(player.cash).toBe(20000); // bail card waives the fee
         expect(player.jailCards).toBe(1);
         expect(player.weaponIdx).toBe(1);
         expect(Array.from(player.ammo)).toEqual([Infinity, 99, 150, 8]);

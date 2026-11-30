@@ -3,7 +3,7 @@ import { hasLineOfSight, isOnScreen, walkBlockedAt } from './city.js';
 import { fireWeapon, playerIsDown, toggleEnterExitVehicle } from './combat.js';
 import { freePed, newPed } from './ecs/peds.js';
 import { addCrime } from './heat.js';
-import { showBigBanner, spawnFloatingText, updateHUD } from './feedback.js';
+import { addScore, showBigBanner, spawnFloatingText, updateHUD } from './feedback.js';
 import {
     INTERIORS,
     LANDMARK_INTERIORS,
@@ -23,6 +23,7 @@ import { OP, emit } from './sim/events.js';
 import { simClock } from './sim/clock.js';
 import { worldClock } from './sim/worldclock.js';
 import { game, cars, emergency, peds, player } from './state.js';
+import { sweepCashInRect } from './loot.js';
 import { createCar, addCar } from './entities.js';
 import { freeCar } from './ecs/cars.js';
 import { getState as simRandState, setState as setSimRandState } from './sim/rng.js';
@@ -139,12 +140,12 @@ function buy(shop, zone) {
         showBigBanner('ARMOR FULL', shop.name, '#8fa3b8');
         return;
     }
-    if (player.score < zone.price) {
+    if (player.cash < zone.price) {
         showBigBanner('NEED MORE CASH', `${zone.label} — $${zone.price.toLocaleString('en-US')}`, '#d23a2a');
         audio.buzzer(cx, cy);
         return;
     }
-    player.score -= zone.price;
+    player.cash -= zone.price;
     if (zone.key === 'pistol') player.ammo[1] += 45;
     else if (zone.key === 'uzi') {
         player.ammo[2] += 120;
@@ -170,7 +171,8 @@ function gunRegister(shop) {
     if (shop.looted) return;
     shop.looted = true;
     shop.needsShut = true;
-    player.score += shop.take;
+    player.cash += shop.take;
+    addScore(shop.take); // larceny also advances the arcade high score
     player.ammo[2] += 120;
     shopBell(shop.rect.x0, shop.rect.y0);
     spawnFloatingText(`+$${shop.take.toLocaleString('en-US')}`, shop.rect.x0, shop.rect.y0, '#ffd400');
@@ -225,7 +227,8 @@ function collectBundles(shop) {
         if (b.taken) continue;
         if (Math.hypot(player.x - b.x, player.y - b.y) >= 28) continue;
         b.taken = true;
-        player.score += b.amount;
+        player.cash += b.amount;
+        addScore(b.amount);
         spawnFloatingText(`+$${b.amount.toLocaleString('en-US')}`, b.x, b.y, '#ffd400');
         audio.cash();
         updateHUD();
@@ -256,6 +259,7 @@ function reopenShop(shop) {
     // Yesterday's crime scene goes with the shutter: scrub every decal (blood, corpses, scorch) inside the footprint and
     // drop any leftover casualty so medics are never dispatched to a fresh, spotless shop.
     clearDecalsInRect(shop.rect.x0, shop.rect.y0, shop.rect.x1, shop.rect.y1);
+    sweepCashInRect(shop.rect); // and any dropped cash wads from the old robbery
     for (let i = emergency.casualties.length - 1; i >= 0; i--) {
         const q = emergency.casualties[i];
         if (q.x >= shop.rect.x0 && q.x <= shop.rect.x1 && q.y >= shop.rect.y0 && q.y <= shop.rect.y1)
@@ -466,7 +470,8 @@ function robKiosk(mall, k) {
     }
     k.taken = true;
     mall.kioskCd[k.index] = simClock.now + worldClock.daySec;
-    player.score += k.take;
+    player.cash += k.take;
+    addScore(k.take);
     audio.cash();
     spawnFloatingText(`+$${k.take.toLocaleString('en-US')}`, k.x, k.y - 22, '#ffd400');
     showBigBanner('KIOSK CLEANED OUT', `+$${k.take.toLocaleString('en-US')} — ${k.label}`, '#ffd400');
@@ -497,12 +502,12 @@ function buySnack(mall) {
         showBigBanner('HP FULL', mall.name, '#8fa3b8');
         return;
     }
-    if (player.score < 25) {
+    if (player.cash < 25) {
         showBigBanner('NEED MORE CASH', 'SNACK — $25', '#d23a2a');
         audio.buzzer(mall.snackCounter.x0, mall.snackCounter.y0);
         return;
     }
-    player.score -= 25;
+    player.cash -= 25;
     player.hp = Math.min(player.maxHp, player.hp + 25);
     audio.snack(mall.snackCounter.x0, mall.snackCounter.y0);
     spawnFloatingText('+25 HP', mall.snackCounter.x0, mall.snackCounter.y0 - 18, '#3fbf5f');
@@ -546,7 +551,8 @@ function collectLandmarkBundles(i) {
         if (b.taken) continue;
         if (Math.hypot(player.x - b.x, player.y - b.y) >= 28) continue;
         b.taken = true;
-        player.score += b.amount;
+        player.cash += b.amount;
+        addScore(b.amount);
         spawnFloatingText(`+$${b.amount.toLocaleString('en-US')}`, b.x, b.y, '#ffd400');
         audio.cash();
         updateHUD();
@@ -686,14 +692,28 @@ function landmarkAI(i, slot, p, dt) {
 
 function updateLandmarkCutaway(i, dt) {
     const r = i.rect;
-    const th = 14;
-    const near =
-        !player.inCar &&
-        player.x >= r.x0 - th &&
-        player.x <= r.x1 + th &&
-        player.y >= r.y0 - th &&
-        player.y <= r.y1 + th;
+    const th = i.cutPad ?? 14;
+    let near;
+    if (player.inCar) {
+        // Driving: only the Galleria's smashable N/S atrium bays unfold the roof (plus the whole concourse once the
+        // compact is through the glass), so a pass on the avenue never strips the block bare.
+        const inside = player.x >= r.x0 && player.x <= r.x1 && player.y >= r.y0 && player.y <= r.y1;
+        near = inside || (i.cutPadCar ? inMallCarLane(i) : false);
+    } else near = player.x >= r.x0 - th && player.x <= r.x1 + th && player.y >= r.y0 - th && player.y <= r.y1 + th;
     i.cutA += ((near ? 0.06 : 1) - i.cutA) * Math.min(1, dt / 0.18);
+}
+
+// Is the player's car lined up with a smashable grand atrium bay, within a car length of that shell wall?
+function inMallCarLane(i) {
+    const r = i.rect;
+    for (const p of i.portals) {
+        if (p.car !== 'compact-smash') continue; // the 34 px flanking foot gates and the E/W doors stay roofed
+        const half = (p.open.x1 - p.open.x0) / 2 + 30; // the 136 px portal plus a lane of run-up either side
+        if (Math.abs(player.x - (p.open.x0 + p.open.x1) / 2) > half) continue;
+        if (p.dir === 3 && player.y <= r.y0 && player.y >= r.y0 - i.cutPadCar) return true;
+        if (p.dir === 1 && player.y >= r.y1 && player.y <= r.y1 + i.cutPadCar) return true;
+    }
+    return false;
 }
 function updateMall(i) {
     const now = simClock.now;
@@ -739,6 +759,7 @@ function updateBank(bank, now, dt) {
         const c = createCar('van', bank.vanSpot.x, bank.vanSpot.y, bank.vanSpot.angle, 'parked');
         setSimRandState(st);
         c.hp = c.maxHp = 260;
+        c.armoredLoot = true; // a wreck bursts 3-4 $500 cash bags (see loot.js spawnCashBags)
         c.color = '#a9842c';
         c.paletteID = null;
         addCar(c);

@@ -213,6 +213,10 @@
         top: var(--slot-top);
         right: calc(12px + var(--safe-r));
     }
+    #radar-hint {
+        top: calc(var(--slot-top) - 6px);
+        right: calc(9px + var(--safe-r));
+    }
     #district-label {
         right: calc(12px + var(--safe-r));
         bottom: calc(max(var(--actions-h, 162px), 100px) + 26px + var(--safe-b));
@@ -361,6 +365,10 @@
         height: 96px;
         top: var(--strip-bottom);
         right: calc(12px + var(--safe-r));
+    }
+    #radar-hint {
+        top: calc(var(--strip-bottom) - 6px);
+        right: calc(9px + var(--safe-r));
     }
     #district-label {
         right: auto;

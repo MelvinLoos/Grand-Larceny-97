@@ -6,6 +6,7 @@ import { bldgMeta, buildingId, mapGrid } from './world/grid.js';
 import { simClock } from './sim/clock.js';
 import { worldClock } from './sim/worldclock.js';
 import { clearDecalsInRect } from './world/decals.js';
+import { sweepCashInRect } from './loot.js';
 
 // --- CUTAWAY INTERIORS (BF.ENTERABLE) ---
 // One reusable top-down interior primitive powers every enterable shop: a walkable floor inside a ~12 px brick shell,
@@ -555,6 +556,10 @@ function buildMall(def) {
         state: 'open', // the Galleria never shutters its concourse
         hostile: false,
         cutA: 1,
+        // Reveal the concourse from the outer edge of the perimeter sidewalk (rect + 48 px), not just from a walker
+        // pressed against the shell; a compact lining up a grand atrium bay gets its own approach lane in cutPadCar.
+        cutPad: SIDEWALK_WIDE + 16,
+        cutPadCar: 170,
         alarmT: 0,
         glass: [],
         atrium: [],
@@ -1345,10 +1350,12 @@ export function sealActiveHeistsOnDefeat() {
             i.state = 'robbed'; // sealed shutters: the doors are solid until the lockdown expires
             i.lockdownUntil = now + 2 * worldClock.daySec;
             clearDecalsInRect(i.rect.x0, i.rect.y0, i.rect.x1, i.rect.y1);
+            sweepCashInRect(i.rect);
             markShopDirty(i);
         } else if (i.kind === 'mall') {
             i.hostile = false;
             if (i.bundles) i.bundles.length = 0;
+            sweepCashInRect(i.rect);
             for (let k = 0; k < i.kioskCd.length; k++)
                 if (i.kiosks[k] && (i.kiosks[k].taken || (i.kiosks[k].atm && i.atmBroken)))
                     i.kioskCd[k] = now + worldClock.daySec;
@@ -1363,6 +1370,7 @@ export function sealActiveHeistsOnDefeat() {
         shop.robUntil = now + worldClock.daySec;
         shop.bundles.length = 0;
         shop.alarmT = 0;
+        sweepCashInRect(shop.rect);
         markShopDirty(shop);
     }
 }

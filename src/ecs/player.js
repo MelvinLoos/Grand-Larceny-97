@@ -12,7 +12,9 @@ export const AMMO_SLOTS = 8; // 4 weapons today; room for the full slot bar
 export const DEAD_REASONS = ['', 'WASTED!', 'BUSTED!'];
 
 export const PlayerState = {
-    score: f64(),
+    score: f64(), // arcade Mayhem score (PTS): never decreases, scaled by multiplier
+    cash: f64(), // spendable wallet ($): earned from physical pickups/jobs/exports, spent at shops & respawns
+    comboTimer: f64(), // seconds left on the PTS pop-under hold (armed by addScore, reset on death)
     multiplier: f64(),
     wanted: f64(),
     unseenT: f64(),
@@ -44,6 +46,8 @@ const FIELDS = {
     walkCycle: num(Anim.phase),
     hpSeen: num(PlayerState.hpSeen),
     score: num(PlayerState.score),
+    cash: num(PlayerState.cash),
+    comboTimer: num(PlayerState.comboTimer),
     multiplier: num(PlayerState.multiplier),
     wanted: num(PlayerState.wanted),
     unseenTimer: num(PlayerState.unseenT),
@@ -100,6 +104,8 @@ export function createPlayer() {
     p.currentDistrict = -1;
     for (const k of [
         'score',
+        'cash',
+        'comboTimer',
         'wanted',
         'unseenTimer',
         'fireTimer',
