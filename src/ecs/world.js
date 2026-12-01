@@ -26,9 +26,10 @@ export const Projectile = {
     damage: f32(),
     radius: f32(),
     ownerRef: new Uint32Array(MAX_EID), // Ref of the shooter (reserved, 0 = unknown)
-    flags: new Uint8Array(MAX_EID)
+    flags: new Uint8Array(MAX_EID),
+    fuse: f32() // PR 21: seconds left before a lobbed grenade detonates (0 = no fuse)
 };
-export const PJ = { EXPLOSIVE: 1, FROM_PLAYER: 2, ELEVATED: 4 }; // Projectile.flags
+export const PJ = { EXPLOSIVE: 1, FROM_PLAYER: 2, ELEVATED: 4, LOB: 8, FLAME: 16 }; // Projectile.flags
 
 let spawnSeq = 0;
 export const nextSeq = () => ++spawnSeq;
@@ -42,13 +43,29 @@ let liveBullets = 0;
 export const bullets = [];
 const viewPool = [];
 
-export function spawnBullet(x, y, vx, vy, damage, explosive, fromPlayer, life, weapon = 0, elevated = false) {
+export function spawnBullet(
+    x,
+    y,
+    vx,
+    vy,
+    damage,
+    explosive,
+    fromPlayer,
+    life,
+    weapon = 0,
+    elevated = false,
+    opts = null
+) {
     if (liveBullets >= BULLET_CAP) return 0;
     const e = addEntity(world);
     if (e >= MAX_EID) {
         removeEntity(world, e);
         return 0;
     }
+    const lob = !!opts?.lob;
+    const flame = !!opts?.flame;
+    const z = opts?.z ?? 0;
+    const vz = opts?.vz ?? 0;
     addComponent(world, e, Identity);
     addComponent(world, e, Position);
     addComponent(world, e, PrevPosition);
@@ -59,28 +76,38 @@ export function spawnBullet(x, y, vx, vy, damage, explosive, fromPlayer, life, w
     Identity.seq[e] = nextSeq();
     Position.x[e] = x;
     Position.y[e] = y;
-    Position.z[e] = 0;
+    Position.z[e] = z;
     PrevPosition.x[e] = x;
     PrevPosition.y[e] = y;
+    PrevPosition.z[e] = z;
     Velocity.vx[e] = vx;
     Velocity.vy[e] = vy;
-    Velocity.vz[e] = 0;
+    Velocity.vz[e] = vz;
     Lifetime.t[e] = life;
     Projectile.weapon[e] = weapon;
     Projectile.damage[e] = damage;
     Projectile.ownerRef[e] = 0;
+    Projectile.fuse[e] = opts?.fuse ?? 0;
     Projectile.flags[e] =
-        (explosive ? PJ.EXPLOSIVE : 0) | (fromPlayer ? PJ.FROM_PLAYER : 0) | (elevated ? PJ.ELEVATED : 0);
+        (explosive ? PJ.EXPLOSIVE : 0) |
+        (fromPlayer ? PJ.FROM_PLAYER : 0) |
+        (elevated ? PJ.ELEVATED : 0) |
+        (lob ? PJ.LOB : 0) |
+        (flame ? PJ.FLAME : 0);
     liveBullets++;
 
     const v = viewPool.pop() ?? {};
     v.eid = e;
     v.x = x;
     v.y = y;
+    v.z = z;
     v.vx = vx;
     v.vy = vy;
     v.damage = damage;
+    v.weapon = weapon;
     v.explosive = !!explosive;
+    v.lob = lob;
+    v.flame = flame;
     v.fromPlayer = !!fromPlayer;
     v.life = life;
     v.px0 = undefined; // drawn where it is until it has a previous pose
@@ -129,6 +156,7 @@ export function stampBulletsPrev() {
         const e = q[i];
         PrevPosition.x[e] = Position.x[e];
         PrevPosition.y[e] = Position.y[e];
+        PrevPosition.z[e] = Position.z[e];
     }
 }
 
@@ -139,6 +167,7 @@ export function syncBulletView() {
         const e = v.eid;
         v.x = Position.x[e];
         v.y = Position.y[e];
+        v.z = Position.z[e];
         v.life = Lifetime.t[e];
         v.px0 = PrevPosition.x[e];
         v.py0 = PrevPosition.y[e];

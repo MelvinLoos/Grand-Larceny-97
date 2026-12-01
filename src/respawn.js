@@ -139,7 +139,7 @@ export function applyRespawn(busted) {
             player.jailCards--;
             bailUsed = true; // a Bail Bond Card waives the fee AND keeps the guns
         } else {
-            player.ammo = [Infinity, 0, 0, 0];
+            player.ammo = [Infinity, 0, 0, 0, 0, 0, 0, 0];
             player.weaponIdx = 0;
             confiscated = true;
         }

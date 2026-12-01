@@ -20,8 +20,8 @@ describe('AMMO-RAMA gun store', () => {
         const { sim, interiors, ix } = await open();
         const shop = gun(interiors);
         const { player } = sim.state;
-        player.weaponIdx = 2;
-        player.ammo[2] = 200;
+        player.weaponIdx = 3;
+        player.ammo[3] = 200;
         standAt(player, interiors.shopToWorld(shop, shop.L / 2, shop.D / 2));
         sim.tick(4);
         const clerk = shop.roster.find((s) => s.job === 'clerk');
@@ -29,50 +29,72 @@ describe('AMMO-RAMA gun store', () => {
         expect(clerk.entity.role).toBe('civilian');
         expect(shop.hostile).toBe(false);
         expect(player.lowReady).toBe(true);
-        expect(player.weaponIdx).toBe(2);
+        expect(player.weaponIdx).toBe(3);
         void ix;
     });
 
-    it('sells each rack item, honours ARMOR FULL, and shows the shotgun as out of stock', async () => {
+    it('sells every pad on the 3x3 showroom grid, honours ARMOR FULL and AMMO FULL', async () => {
         const { sim, interiors, ix } = await open();
         const shop = gun(interiors);
         const { player } = sim.state;
         const zone = (k) => shop.zones.find((z) => z.key === k);
-        player.cash = 20000;
+        player.cash = 40000;
         player.weaponIdx = 0;
         player.ammo[1] = player.ammo[2] = player.ammo[3] = 0;
 
         standAt(player, zone('pistol'));
         const s0 = player.cash;
         ix.triggerContextAction();
-        expect(player.ammo[1]).toBe(45);
-        expect(player.cash).toBe(s0 - 300);
+        expect(player.ammo[1]).toBe(36);
+        expect(player.cash).toBe(s0 - 250);
 
+        standAt(player, zone('shotgun'));
+        const s1 = player.cash;
+        ix.triggerContextAction();
+        expect(player.ammo[2]).toBe(16); // the pump gun is in stock at last
+        expect(player.cash).toBe(s1 - 900);
+
+        player.weaponIdx = 0; // back to fists: buying a gun equips it when nothing is in hand
         standAt(player, zone('uzi'));
         ix.triggerContextAction();
-        expect(player.ammo[2]).toBe(120);
-        expect(player.weaponIdx).toBe(2); // equips if empty
+        expect(player.ammo[3]).toBe(60);
+        expect(player.weaponIdx).toBe(3); // equips if empty
+
+        standAt(player, zone('molotov'));
+        ix.triggerContextAction();
+        expect(player.ammo[4]).toBe(4);
+
+        standAt(player, zone('grenade'));
+        ix.triggerContextAction();
+        expect(player.ammo[5]).toBe(4);
+
+        standAt(player, zone('flame'));
+        ix.triggerContextAction();
+        expect(player.ammo[6]).toBe(100);
 
         standAt(player, zone('rocket'));
         ix.triggerContextAction();
-        expect(player.ammo[3]).toBe(6);
+        expect(player.ammo[7]).toBe(3);
 
         player.armor = 100;
         standAt(player, zone('vest'));
-        const s1 = player.cash;
+        const s2 = player.cash;
         ix.triggerContextAction();
         expect(player.armor).toBe(100);
-        expect(player.cash).toBe(s1); // ARMOR FULL: no charge
+        expect(player.cash).toBe(s2); // ARMOR FULL: no charge
 
         player.jailCards = 0;
         standAt(player, zone('bail'));
         ix.triggerContextAction();
         expect(player.jailCards).toBe(1);
 
-        standAt(player, zone('shotgun'));
-        const s2 = player.cash;
+        // AMMO FULL: at the pistol cap the pad must not take a cent
+        player.ammo[1] = 150;
+        standAt(player, zone('pistol'));
+        const s3 = player.cash;
         ix.triggerContextAction();
-        expect(player.cash).toBe(s2); // OUT OF STOCK
+        expect(player.cash).toBe(s3);
+        expect(player.ammo[1]).toBe(150);
     });
 
     it('goes hostile at 2 stars if you fire inside, and drops the lowered stance', async () => {
@@ -118,12 +140,12 @@ describe('AMMO-RAMA gun store', () => {
         player.weaponIdx = 1;
         const before = player.cash;
         const scoreBefore = player.score;
-        const ammo = player.ammo[2];
+        const ammo = player.ammo[3];
         ix.triggerContextAction();
         expect(shop.looted).toBe(true);
         expect(player.cash).toBe(before + shop.take);
         expect(player.score).toBe(scoreBefore + shop.take); // larceny also awards PTS
-        expect(player.ammo[2]).toBe(ammo + 120);
+        expect(player.ammo[3]).toBe(ammo + 120);
 
         player.x = shop.rect.x1 + 80; // step out: the shutter comes down
         sim.tick(2);

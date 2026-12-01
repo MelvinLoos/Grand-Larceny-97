@@ -14,7 +14,9 @@ export const BKIND = [
     'glass',
     'counter',
     'atrium',
-    'vault_door'
+    'vault_door',
+    'signal', // PR 22.4 breakable road-side traffic-signal post: one bold beacon, standing art drawn in the scene pass
+    'wheelstop' // concrete lot wheel stop: low, solid, not breakable
 ];
 export const F_BREAKABLE = 1;
 export const F_CLIMB = 2;
@@ -151,7 +153,7 @@ export function linkBarriers(a, b) {
     T.link[b.id] = a.id + 1;
 }
 
-export function addBarrier(tx, ty, x0, y0, x1, y1, kind, top, { breakable = false, climb = false, d } = {}) {
+export function addBarrier(tx, ty, x0, y0, x1, y1, kind, top, { breakable = false, climb = false, d, dirs } = {}) {
     const id = T.count++;
     if (id >= MAX) throw new Error('BarrierTable full');
     T.x0[id] = x0;
@@ -164,7 +166,11 @@ export function addBarrier(tx, ty, x0, y0, x1, y1, kind, top, { breakable = fals
     T.flags[id] = (breakable ? F_BREAKABLE : 0) | (climb ? F_CLIMB : 0);
     T.tile[id] = ty * MAP_SIZE + tx;
     handles.push(new Barrier(id));
-    return handles[id];
+    const h = handles[id];
+    // PR 22.5: a merged signal housing serves every approach whose lens shares that corner, so it carries the list
+    // (annotation only: no geometry, no flags, nothing the physics reads)
+    if (dirs) h.dirs = dirs;
+    return h;
 }
 
 // Counting sort of barrier ids by tile, once all barriers are added

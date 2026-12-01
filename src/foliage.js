@@ -333,11 +333,13 @@ export function plantFoliage() {
     foliage.length = 0;
     foliageGrid.clear();
 
-    // Keep trunks off gameplay spots
+    // Keep trunks off gameplay spots. Hidden weapon stashes (PR 21) are placed on open pavement and deliberately left
+    // out of this ring: including them would re-seed the city's foliage and change every seeded run (golden snapshot).
     const keepClear = [
         ...cars.filter((c) => c.aiMode === 'parked'),
         ...payphones,
-        ...pickups,
+        ...pickups.filter((p) => !p.stash),
+        ...LANDMARKS.foliageClear,
         ...LANDMARKS.keepClear,
         { x: player.x, y: player.y }
     ];

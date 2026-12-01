@@ -1,6 +1,6 @@
 import { audio } from './sim/audio.js';
 import { LANDMARKS } from './city.js';
-import { PHONE_RING_PERIOD, PHONE_RING_ON } from './config.js';
+import { PHONE_RING_PERIOD, PHONE_RING_ON, WIDX, addAmmo } from './config.js';
 import { pedLook } from './palette.js';
 import { addCar, createCar } from './entities.js';
 import { addCrime, clearHeat } from './heat.js';
@@ -104,7 +104,7 @@ export function startPayphoneMission(phone) {
         mission.targetX = armored.x;
         mission.targetY = armored.y;
         mission.title = 'BLOW UP THE GOLD ARMORED VAN!';
-        player.ammo[3] += 5; // Bonus rockets!
+        player.ammo[WIDX.rocket] = addAmmo(player, WIDX.rocket, 5); // Bonus rockets!
         showBigBanner('NEW JOB: BLOW UP THE ARMORED VAN', 'FOLLOW THE RED ARROW — +5 ROCKETS', '#d23a2a', 'job');
         showPager('COUSIN RICKY: BLOW UP THE GOLD ARMORED VAN! (+5 ROCKETS)');
     }

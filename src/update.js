@@ -44,6 +44,9 @@ import {
     T_ROAD_X,
     TILE,
     WEAPONS,
+    WIDX,
+    addAmmo,
+    bestLoadedWeapon,
     flatCount,
     flatSpeedMul,
     isLaw,
@@ -57,6 +60,8 @@ import { buzz } from './feedback.js';
 import { showPager, spawnFloatingText, trackHpLoss, updateDistrictName, updateHUD } from './feedback.js';
 import { updateEmergency, updateMedic, updateRescueCarAI, sprayWater } from './emergency.js';
 import { updateFleet, updateReturnHomeAI } from './sim/fleet.js';
+import { updateParkingAI, updateParkingLife, updateUnparkAI } from './sim/parking.js';
+import { SIGNAL, isGreenFor, signalAt, signalState, updateSignals } from './world/signals.js';
 import { addCrime, footCopRoom, updateHeat } from './heat.js';
 import {
     returnToCruiser,
@@ -93,6 +98,7 @@ import {
     view
 } from './state.js';
 import { updateBullets } from './ecs/bullets.js';
+import { updateFire } from './fire.js';
 import { freePed, newPed } from './ecs/peds.js';
 import { simClock } from './sim/clock.js';
 import { TEMPER, isDistracted } from './sim/human.js';
@@ -293,8 +299,20 @@ function shovePed(p, c, ct, spd) {
     }
 }
 
-// --- PEDESTRIAN NAVIGATION ---
-// Headings a blocked walker tries before giving up: the way it wanted, then a fan either side, square, and back.
+// PR 22 crossing polish: a walker stepping off the curb waits for the parallel green (the "walk phase") unless
+// panicking. Called only after the historic 35% crossRoll draw, so the sim RNG order is untouched.
+function walkSignalOk(nx, ny, dx, dy, ignore) {
+    if (ignore) return true;
+    const tx = Math.floor(nx / TILE);
+    const ty = Math.floor(ny / TILE);
+    if (!signalAt(tx, ty)) return true;
+    const st = signalState(tx, ty);
+    if (st === null || st === SIGNAL.CAUTION) return true; // uncontrolled caution: the car-clear check still applies
+    const dir = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 2) : dy >= 0 ? 1 : 3;
+    return isGreenFor(st, dir);
+}
+
+// --- PEDESTRIAN NAVIGATION ---// Headings a blocked walker tries before giving up: the way it wanted, then a fan either side, square, and back.
 // Turned-blind pedestrians (one 90/180 degree snap per frame) could spin on the spot forever once boxed in.
 const PED_ESCAPE_FAN = [0, 0.6, -0.6, 1.2, -1.2, Math.PI * 0.5, -Math.PI * 0.5, Math.PI];
 
@@ -409,10 +427,87 @@ function unstickBridgeRail(c, rad) {
         if (c.vy > 0) c.vy = 0;
     }
 }
-// Touch has no cursor: the turret tracks the best target near where it already points, else the hull heading
+// Touch has no cursor: the turret tracks the best target near where it already points, else the hull heading.
+// Shares the drive-by auto-target so a tank on a phone finally acquires a threat instead of firing down the bonnet.
 function touchTurretAngle(c) {
-    const t = findAimTarget(c.x, c.y, c.turretAngle);
+    const t = driveByAutoTarget(c) || findAimTarget(c.x, c.y, c.turretAngle);
     return t ? Math.atan2(t.y - c.y, t.x - c.x) : c.angle;
+}
+
+// --- DESKTOP + MOBILE DRIVE-BY (PR 21) ---
+// One-handed guns (pistol / uzi) fired from a regular car window. The firing arc is +/-145 degrees around the hull, which
+// leaves a 35 degree blind spot behind the trunk. Desktop aims at the cursor; touch / keyboard-only auto-targets the best
+// live threat in the arc. Space NEVER fires here: in a car Space is the handbrake (only mouse / Ctrl / #touch-fire do).
+const DRIVE_ARC = (145 * Math.PI) / 180;
+const DRIVE_RANGE = 320;
+
+export function driveBySlot() {
+    const cur = player.weaponIdx;
+    if ((cur === WIDX.pistol || cur === WIDX.uzi) && player.ammo[cur] > 0) return cur;
+    if (player.ammo[WIDX.uzi] > 0) return WIDX.uzi;
+    if (player.ammo[WIDX.pistol] > 0) return WIDX.pistol;
+    return null;
+}
+
+// Best live threat inside the firing arc: mission target, then hostile law/gangsters, then a police pursuer, then any car.
+export function driveByAutoTarget(car) {
+    const inside = (e) => {
+        if (!e || e.hp <= 0) return -1;
+        const dx = e.x - car.x;
+        const dy = e.y - car.y;
+        const d = Math.hypot(dx, dy);
+        if (d > DRIVE_RANGE || d < 1) return -1;
+        const rel = normalizeAngle(Math.atan2(dy, dx) - car.angle);
+        if (Math.abs(rel) > DRIVE_ARC) return -1;
+        return d * (1 + (2 * Math.abs(rel)) / DRIVE_ARC);
+    };
+    const t = mission.targetEntity;
+    if (t && t.hp > 0 && inside(t) >= 0) return t;
+    let best = null;
+    let bestScore = Infinity;
+    const consider = (e, mul) => {
+        const s = inside(e);
+        if (s < 0) return;
+        const score = s * mul;
+        if (score < bestScore) {
+            bestScore = score;
+            best = e;
+        }
+    };
+    for (const p of peds) {
+        if (!(isLaw(p) || p.role === 'gangster' || p.role === 'guard' || p.role === 'boss')) continue;
+        consider(p, 0.7);
+    }
+    for (const c of cars) {
+        if (c === car || !c.spec.isPolice || !(c.pursuit || c.sirenOn)) continue;
+        consider(c, 0.8);
+    }
+    if (best) return best;
+    for (const c of cars) {
+        if (c === car) continue;
+        consider(c, 1.2);
+    }
+    return best;
+}
+
+// Window aim: cursor when the mouse was just used, otherwise smart auto-target, always clamped out of the trunk blind spot.
+export function driveByAim(car) {
+    const pointer = !game.touchMode && simClock.now - mouse.movedAt < 3;
+    let aim = pointer ? Math.atan2(mouse.worldY - car.y, mouse.worldX - car.x) : null;
+    if (aim === null) {
+        const t = driveByAutoTarget(car);
+        aim = t ? Math.atan2(t.y - car.y, t.x - car.x) : car.angle;
+    }
+    let rel = normalizeAngle(aim - car.angle);
+    if (Math.abs(rel) > DRIVE_ARC) rel = Math.sign(rel || 1) * DRIVE_ARC;
+    const side = Math.sign(rel) || 1;
+    const muzzleA = car.angle + (Math.PI / 2) * side;
+    const reach = car.spec.w * 0.5 + 6;
+    return {
+        angle: normalizeAngle(car.angle + rel),
+        x: car.x + Math.cos(muzzleA) * reach,
+        y: car.y + Math.sin(muzzleA) * reach
+    };
 }
 
 // --- DYNAMIC SPEED-ZOOM CAMERA ---
@@ -658,7 +753,7 @@ export function update(dt) {
                     const tg = tankGeom(car);
                     const tipX = car.x + Math.cos(car.angle) * tg.ring + Math.cos(car.turretAngle) * tg.barrel;
                     const tipY = car.y + Math.sin(car.angle) * tg.ring + Math.sin(car.turretAngle) * tg.barrel;
-                    fireWeapon(tipX, tipY, car.turretAngle, 3, true);
+                    fireWeapon(tipX, tipY, car.turretAngle, WIDX.rocket, true);
                     // Muzzle flare: a few orange-yellow pixels off the barrel tip
                     for (let i = 0, n = 3 + ((simRand() * 3) | 0); i < n; i++) {
                         const a = car.turretAngle + (simRand() - 0.5) * 0.7;
@@ -675,6 +770,21 @@ export function update(dt) {
                             PF.SQUARE
                         );
                     }
+                }
+            }
+
+            // Drive-by: pistol / uzi out of the side window. Only the fire inputs reach here (mouse / Ctrl / #touch-fire):
+            // Space stays the handbrake in every car, so holding it to drift never spends a round.
+            if (!spec.isTank && !spec.turret && it.fireHeld && player.fireTimer <= 0) {
+                const slot = driveBySlot();
+                if (slot !== null) {
+                    const aim = driveByAim(car);
+                    player.weaponIdx = slot;
+                    player.ammo[slot]--;
+                    player.fireTimer = WEAPONS[slot].cooldown;
+                    fireWeapon(aim.x, aim.y, aim.angle, slot, true);
+                    if (player.ammo[slot] === 0) player.weaponIdx = bestLoadedWeapon(player.ammo);
+                    updateHUD();
                 }
             }
 
@@ -719,7 +829,7 @@ export function update(dt) {
                     player.fireTimer = w.cooldown;
                     fireWeapon(player.x, player.y, player.angle, player.weaponIdx, true);
                     if (player.ammo[player.weaponIdx] === 0) {
-                        player.weaponIdx = 0;
+                        player.weaponIdx = bestLoadedWeapon(player.ammo);
                     }
                     updateHUD();
                 }
@@ -732,6 +842,8 @@ export function update(dt) {
     updateGangs(dt);
     // Civic fleet bookkeeping (unlink stolen/wrecked rigs, off-screen restock, precinct gate hold) before the car pass
     updateFleet(dt);
+    // Signal heads follow the deterministic clock; poll downed poles so a junction degrades to caution immediately.
+    updateSignals(dt);
     // --- UPDATE VEHICLES & COLLISIONS ---
     carHash.build(cars);
     pedHash.build(peds);
@@ -771,15 +883,21 @@ export function update(dt) {
                 updateRescueCarAI(c, dt);
             } else if (c.aiMode === 'return_home') {
                 updateReturnHomeAI(c, dt);
+            } else if (c.aiMode === 'parking') {
+                updateParkingAI(c, dt);
+            } else if (c.aiMode === 'unparking') {
+                updateUnparkAI(c, dt);
             } else if (c.aiMode === 'traffic') {
                 updateTrafficCarAI(c, dt);
 
-                // Recycle far-away traffic cars onto nearby avenues so streets around player stay lively
+                // Recycle far-away traffic cars onto nearby avenues so streets around player stay lively. PR 22 also
+                // recycles a genuinely unsalvageable >9 s jam once it is safely off screen.
                 if (
                     c !== mission.targetEntity &&
-                    Math.hypot(c.x - player.x, c.y - player.y) > 1950 &&
+                    (c.wantRecycle || Math.hypot(c.x - player.x, c.y - player.y) > 1950) &&
                     !isOnScreen(c.x, c.y, 200)
                 ) {
+                    c.wantRecycle = false;
                     const spot = pickRoadSpawnNear(player.x, player.y, 820, 1350);
                     if (spot) {
                         // Re-roll the model for the district it lands in, so traffic shifts as you cross town
@@ -1038,6 +1156,7 @@ export function update(dt) {
     reapSunk();
     updateTiers();
     carHash.build(cars); // fresh positions for the pedestrian pass
+    updateParkingLife(dt); // PR 22 park/walk handoffs (hash01 only: zero simRand draws)
 
     updateFoliage(dt);
 
@@ -1159,8 +1278,9 @@ export function update(dt) {
             }
             p.shootTimer -= dt;
             if (canSeePlayer && p.shootTimer <= 0) {
-                p.shootTimer = 0.55;
-                fireWeapon(p.x, p.y, aimAng, 2, false);
+                p.shootTimer = p.weapon === 'shotgun' ? 1.2 : 0.55;
+                const wslot = p.weapon === 'shotgun' && distP < 220 ? WIDX.shotgun : WIDX.uzi;
+                fireWeapon(p.x, p.y, aimAng, wslot, false);
             }
         } else if (p.role === 'gangster' && !playerIsDown()) {
             p.hostileTimer = Math.max(0, (p.hostileTimer || 0) - dt);
@@ -1180,7 +1300,7 @@ export function update(dt) {
                 if (canSeePlayer && p.shootTimer <= 0) {
                     p.shootTimer = 0.75;
                     p.angle = aimAng;
-                    fireWeapon(p.x, p.y, aimAng, 1, false);
+                    fireWeapon(p.x, p.y, aimAng, WIDX.pistol, false);
                 }
             } else {
                 // Idle: shuffle around the home courtyard
@@ -1244,7 +1364,10 @@ export function update(dt) {
                     if (curT === T_ROAD_X) ok = true;
                     else {
                         crossRoll ??= simRand() < 0.35; // the 35% "can be bothered to cross" roll, unchanged
-                        ok = crossRoll && curbClear(nx, ny, temper.ttc, distracted);
+                        ok =
+                            crossRoll &&
+                            walkSignalOk(nx, ny, nx - p.x, ny - p.y, panic || distracted) &&
+                            curbClear(nx, ny, temper.ttc, distracted);
                     }
                 }
                 // If somehow mid-road, walk shortest way off road
@@ -1339,6 +1462,8 @@ export function update(dt) {
 
     // --- UPDATE BULLETS (ECS projectile system) ---
     updateBullets(dt);
+    // --- BURNING GROUND (molotov pools, flame embers, NBFD blazes) ---
+    updateFire(dt);
 
     // --- PICKUPS ---
     player.comboTimer = Math.max(0, player.comboTimer - dt); // PTS drawer tucks 3.5 s after the last score event
@@ -1360,6 +1485,14 @@ export function update(dt) {
             pickups.splice(i, 1);
             updateHUD();
             continue;
+        }
+        if (pk.ttl !== undefined) {
+            // Temporary enemy weapon drop: burns down (blinking in the last 4 s, see drawPickup) and never respawns.
+            pk.ttl -= dt;
+            if (pk.ttl <= 0) {
+                pickups.splice(i, 1);
+                continue;
+            }
         }
         if (pk.timer > 0) {
             pk.timer -= dt;
@@ -1383,14 +1516,14 @@ export function update(dt) {
                 text = `+${Math.round(100 - player.armor)} ARMOR`;
                 player.armor = 100;
             }
-        } else if (pk.kind === 'uzi') {
-            player.ammo[2] += 120;
-            player.weaponIdx = 2;
-            text = 'UZI +120';
-        } else if (pk.kind === 'rocket') {
-            player.ammo[3] += 6;
-            player.weaponIdx = 3;
-            text = 'ROCKETS +6';
+        } else if (pk.kind === 'weapon') {
+            const w = WEAPONS[pk.slot];
+            if (player.ammo[pk.slot] >= w.maxAmmo) full = 'AMMO FULL';
+            else {
+                addAmmo(player, pk.slot, pk.amount);
+                if (player.weaponIdx === WIDX.fist) player.weaponIdx = pk.slot;
+                text = `+${pk.amount} ${w.name}`;
+            }
         } else if (pk.kind === 'bribe') {
             if (player.wanted <= 0) full = 'NO HEAT';
             else {
@@ -1405,7 +1538,9 @@ export function update(dt) {
             }
             continue;
         }
-        pk.timer = PICKUP_RESPAWN;
+        // Temporary enemy drops vanish once taken; permanent map stashes come back on their own timer.
+        if (pk.ttl !== undefined) pickups.splice(i, 1);
+        else pk.timer = pk.respawn ?? PICKUP_RESPAWN;
         audio.pickup();
         spawnFloatingText(text, px, py, color, 1.1);
         updateHUD();

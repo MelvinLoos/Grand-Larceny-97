@@ -1,14 +1,27 @@
 import { LANDMARKS, angleToRoadDir, isSidewalkAt, isSolidAt, pickRoadSpawnAnywhere } from './city.js';
-import { CAR_TYPES, MAP_SIZE, SWIM_TIME, TILE, pickStation } from './config.js';
+import { CAR_TYPES, MAP_SIZE, START_AMMO, SWIM_TIME, TILE, pickStation } from './config.js';
 import { footZoomTarget } from './camera-zoom.js';
 import { DISTRICTS, getDistrictAt, pickWeighted } from './districts.js';
 import { surfaceAt } from './river.js';
 import { PUNK_HAIR, ROLE_COLORS, pedLook, SHIRT_COLORS, VEHICLE_PALETTE } from './palette.js';
 import { showPager, updateHUD } from './feedback.js';
-import { camera, cars, emergency, floatingTexts, impact, particles, peds, pickups, player, view } from './state.js';
+import {
+    camera,
+    cars,
+    emergency,
+    firePools,
+    floatingTexts,
+    impact,
+    particles,
+    peds,
+    pickups,
+    player,
+    view
+} from './state.js';
 import { clearBullets } from './ecs/world.js';
 import { allocCar, freeCar } from './ecs/cars.js';
 import { freePed, newPed } from './ecs/peds.js';
+import { hash01 } from './loot.js';
 import { addDecalMark, clearDecals } from './world/decals.js';
 import { simRand } from './sim/rng.js';
 import { getState as simRandState, setState as setSimRandState } from './sim/rng.js';
@@ -106,6 +119,28 @@ export function initCar(c, typeKey, x, y, angle = 0, aiMode = 'traffic') {
     c.honkCooldown = 0;
     c.stuckTimer = 0;
     c.reverseTimer = 0;
+    // PR 22 traffic quality-of-life state (cold plain properties; no RNG draws)
+    c.stuckT = 0;
+    c.legalHold = false;
+    c.curbShift = 0;
+    c.sirenHoldT = 0;
+    c.unstickT = 0;
+    c.unstickSteer = 1;
+    c.bypassT = 0;
+    c.bypassDir = 1;
+    c.creepT = 0;
+    c.creepDir = 1;
+    c.parkT = 0;
+    c.brakeLights = false;
+    c.parkTarget = null;
+    c.parkCooldown = 0;
+    c.parkLotId = null;
+    c.parkStall = -1;
+    c.unpark = null;
+    c.wantRecycle = false;
+    c.plannedJunctionKey = -1;
+    c.plannedTurnDir = -1;
+    c.yieldGapMul = 1;
     c.crewCount = CREW[typeKey]?.() ?? 0; // officers still aboard; 0 once they are out on foot
     c.dismount = null; // { state: 'backoff' | 'park', t } while a cruiser unloads
     c.pinT = 0; // seconds spent wedged against the player's stopped car
@@ -151,7 +186,9 @@ export function populateWorld() {
     emergency.fireCd = 0;
     emergency.singleCd = 0;
     emergency.medics.length = 0;
+    emergency.fires.length = 0;
     emergency.scanT = 0;
+    firePools.length = 0; // no street blaze survives a restart
     impact.nudges = impact.knockdowns = impact.plows = impact.nearMisses = 0;
     initCitizens();
     resetInteriorRuntime(); // shops back to 'open', glass unbroken, roster staffed (no simRand draws)
@@ -176,7 +213,7 @@ export function populateWorld() {
     player.jailCards = 0;
     player.deadTimer = 0;
     player.weaponIdx = 1;
-    player.ammo = [Infinity, 99, 150, 8];
+    player.ammo = START_AMMO.slice();
     player.currentDistrict = -1;
     player.probation = 0;
     player.probationWanted = 0;
@@ -223,9 +260,16 @@ export function populateWorld() {
     }
 
     // Weapon, Health, Armor & Bribe Pickups spread over the districts. Landmark pickups may carry their own fixed bob
-    // phase (seed) so they cost the gameplay RNG nothing.
+    // phase (seed) so they cost the gameplay RNG nothing. The seven legacy street pickups used to draw one simRand()
+    // each right here; PR 21 reserves exactly that many draws up front (and hands them to the pickups that have no fixed
+    // seed), so a seeded run — tests/golden.test.js included — still replays bit-identically however many stashes exist.
+    const bob = [];
+    for (let i = 0; i < 7; i++) bob.push(simRand() * Math.PI * 2);
+    let bi = 0;
+    let extra = 0;
     for (const p of LANDMARKS.pickups) {
-        pickups.push({ ...p, timer: 0, hintT: 0, seed: p.seed ?? simRand() * Math.PI * 2 });
+        const seed = p.seed ?? (bi < bob.length ? bob[bi++] : hash01(9, ++extra, 5) * Math.PI * 2);
+        pickups.push({ ...p, timer: 0, hintT: 0, seed });
     }
 
     // Civic station rigs (ambulances, cruisers and fire engines). Spawned LAST, and with the RNG state saved and
@@ -245,6 +289,18 @@ export function populateWorld() {
     // Build the six-slot fleet table and attach each station to the rig that just parked in its bay.
     buildFleet();
     linkStationCars();
+
+    // PR 22: district surface-lot cars. Spawned LAST and with the RNG state saved/restored, exactly like station rigs:
+    // the parked fleet is deterministic but never shifts the ambient stream (or the golden run).
+    const parkRng = simRandState();
+    for (const pc of LANDMARKS.parkingCars) {
+        const c = createCar(pc.type, pc.x, pc.y, pc.angle, 'parked');
+        c.parkCooldown = 30; // seeded lot cars stay put for the opening half-minute
+        c.parkLotId = pc.lot;
+        c.parkStall = pc.stall;
+        addCar(c);
+    }
+    setSimRandState(parkRng);
 
     camera.x = player.x;
     camera.y = player.y;

@@ -1,7 +1,7 @@
 import { audio } from './sim/audio.js';
 import { DIR_VECS, applyWallFeelers, isOnScreen, isSolidAt, policeFlowDist, tileAtWorld } from './city.js';
 import { fireWeapon, playerIsDown, triggerWastedOrBusted } from './combat.js';
-import { CAR_H, MAP_SIZE, TILE, T_ROAD_H, T_ROAD_V, WANTED_TIERS } from './config.js';
+import { CAR_H, MAP_SIZE, TILE, T_ROAD_H, T_ROAD_V, WANTED_TIERS, WIDX } from './config.js';
 import { addCar, addDecal, createCar, spawnLawPed } from './entities.js';
 import { steerAroundTrunks, trunkBlocks } from './foliage.js';
 import { buzz } from './feedback.js';
@@ -296,16 +296,21 @@ export function updateLawPed(p, dt, distP, canSee) {
     if (mayFire && canSee && p.shootTimer <= 0 && distP < range) {
         p.angle = aim;
         if (p.role === 'swat') {
-            // Uzi burst: 3 rounds, then a breather
-            fireWeapon(p.x, p.y, aim, 2, false);
-            p.burst = (p.burst || 0) + 1;
-            if (p.burst >= 3) {
-                p.burst = 0;
-                p.shootTimer = 1.4;
-            } else p.shootTimer = 0.09;
+            // Pump shotgun at close/mid range, uzi burst beyond it.
+            if (distP < 220) {
+                fireWeapon(p.x, p.y, aim, WIDX.shotgun, false);
+                p.shootTimer = 1.2;
+            } else {
+                fireWeapon(p.x, p.y, aim, WIDX.uzi, false);
+                p.burst = (p.burst || 0) + 1;
+                if (p.burst >= 3) {
+                    p.burst = 0;
+                    p.shootTimer = 1.4;
+                } else p.shootTimer = 0.09;
+            }
         } else {
             p.shootTimer = p.role === 'fed' ? 0.55 : WANTED_TIERS[level].fire;
-            fireWeapon(p.x, p.y, aim, 1, false);
+            fireWeapon(p.x, p.y, aim, WIDX.pistol, false);
         }
     }
 }

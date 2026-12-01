@@ -65,7 +65,17 @@ export const CRF = { HAS_DRIVER: 1, DEPLOYED: 2 }; // Crew.flags
 export const PUF = { ACTIVE: 1, STRANDED: 2 }; // Pursuit.flags
 export const ELF = { AIRBORNE: 1, ON_BRIDGE: 2, ON_RAMP: 4, SUNK: 8, ON_BARGE: 16, RAMP_BASCULE: 32 }; // Elevation.flags
 export const BOMB = { NONE: 0, FITTED: 1, ARMED: 2 };
-export const AI_MODES = ['traffic', 'parked', 'police', 'player', 'target', 'rescue', 'return_home'];
+export const AI_MODES = [
+    'traffic',
+    'parked',
+    'police',
+    'player',
+    'target',
+    'rescue',
+    'return_home',
+    'parking',
+    'unparking'
+];
 const ROLES = ['chase', 'cutoff'];
 const STATION_KEYS = Object.keys(STATIONS);
 const ARCH_KEYS = Object.keys(CAR_TYPES);

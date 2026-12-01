@@ -125,13 +125,59 @@ export const sfx = {
             this.noise(v, { ftype: 'highpass', freq: 1800, dur: 0.07, gain: 0.2 });
             this.tone(v, { type: 'sine', f0: 900, f1: 120, dur: 0.1, gain: 0.2 });
         } else if (idx === 2) {
+            // Pump shotgun: a booming low-mid blast, then the dry rack clack of the slide
+            this.noise(v, {
+                ftype: 'lowpass',
+                freq: 1600,
+                freq1: 260,
+                fdur: 0.18,
+                dur: 0.34,
+                gain: 0.4,
+                attack: 0.002
+            });
+            this.tone(v, { type: 'sine', f0: 130, f1: 34, dur: 0.3, gain: 0.4 });
+            this.noise(v, { ftype: 'bandpass', freq: 2200, Q: 1.4, dur: 0.06, at: 0.02, gain: 0.16 });
+            this.noise(v, { ftype: 'bandpass', freq: 900, Q: 3, dur: 0.05, at: 0.22, gain: 0.12 });
+            this.tone(v, { type: 'square', f0: 260, f1: 180, dur: 0.04, at: 0.24, gain: 0.05 });
+        } else if (idx === 3) {
             this.noise(v, { ftype: 'highpass', freq: 2600, dur: 0.05, gain: 0.14 });
             this.tone(v, { type: 'sine', f0: 1100, f1: 180, dur: 0.07, gain: 0.12 });
+        } else if (idx === 4 || idx === 5) {
+            // Thrown weapon: a short airy whoosh off the hand
+            this.noise(v, { ftype: 'bandpass', freq: 900, freq1: 1600, fdur: 0.2, dur: 0.24, gain: 0.1 });
+        } else if (idx === 6) {
+            // Flamethrower: filtered noise whoosh, a little darker each packet
+            this.noise(v, {
+                ftype: 'lowpass',
+                freq: 2400,
+                freq1: 700,
+                fdur: 0.14,
+                dur: 0.16,
+                gain: 0.16,
+                attack: 0.01
+            });
+            this.tone(v, { type: 'triangle', f0: 190, f1: 90, dur: 0.12, gain: 0.05, freq: 900 });
         } else {
             this.noise(v, { freq: 1400, freq1: 200, dur: 0.4, gain: 0.2 });
             this.tone(v, { type: 'sawtooth', f0: 220, f1: 50, dur: 0.3, gain: 0.12, freq: 900 });
             this.tone(v, { type: 'sine', f0: 110, f1: 30, dur: 0.4, gain: 0.3 });
         }
+    },
+
+    // Molotov bursting: a glass crack under a petrol whoomph
+    molotov(x, y) {
+        const v = this.voice(x, y, 1200);
+        this.noise(v, { ftype: 'highpass', freq: 3200, dur: 0.05, gain: 0.22, attack: 0.002 });
+        this.noise(v, { ftype: 'lowpass', freq: 1500, freq1: 260, fdur: 0.5, dur: 0.55, gain: 0.3, attack: 0.01 });
+        this.tone(v, { type: 'sine', f0: 150, f1: 48, dur: 0.3, gain: 0.18 });
+    },
+
+    // Grenade bouncing off concrete / steel: a bright metallic clink
+    grenadeBounce(x, y) {
+        const v = this.voice(x, y, 900);
+        this.tone(v, { type: 'square', f0: 1450, f1: 980, dur: 0.045, gain: 0.05, freq: 3600 });
+        this.tone(v, { type: 'triangle', f0: 2100, f1: 1500, dur: 0.035, gain: 0.04 });
+        this.noise(v, { ftype: 'bandpass', freq: 3000, Q: 4, dur: 0.03, gain: 0.05 });
     },
 
     impact(x, y, kind) {

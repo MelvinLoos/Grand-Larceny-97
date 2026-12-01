@@ -5,14 +5,14 @@ import { hasLineOfSight, isSolidAt, normalizeAngle, walkBlockedAt } from './city
 import { surfaceAt } from './river.js';
 import { bargeContainerSolid } from './sim/barge.js';
 import { resetSwim } from './stunts.js';
-import { TILE, WEAPONS, isLaw } from './config.js';
+import { TILE, WEAPONS, WIDX, GRAVITY, isLaw } from './config.js';
 import { addDecal } from './entities.js';
 import { addScore, hideRadio, showBigBanner, showRadio, spawnFloatingText, updateHUD } from './feedback.js';
 import { buzz } from './feedback.js';
 import { impoundableVehicle } from './respawn.js';
 import { addCrime, clearHeat } from './heat.js';
 import { pedLook } from './palette.js';
-import { camera, cars, emergency, game, mission, particles, peds, player } from './state.js';
+import { camera, cars, emergency, game, mission, mouse, particles, peds, player } from './state.js';
 import { newPed } from './ecs/peds.js';
 import { spawnBullet } from './ecs/world.js';
 import { addCorpse } from './world/decals.js';
@@ -21,7 +21,7 @@ import { after } from './sim/timers.js';
 import { simClock } from './sim/clock.js';
 import { shatterGlassAt } from './world/glass.js';
 import { sweepInteriorWall, breachVaultDoorAt, breachBankVaultAt, markShopDirty } from './interiors.js';
-import { dropPedCash, spawnCashBags } from './loot.js';
+import { dropPedCash, dropPedWeapon, hash01, spawnCashBags } from './loot.js';
 
 // --- AIM ASSIST (touch) ---
 // True while the player is Wasted/Busted (both set deadTimer) or at 0 HP: every hostile AI must hold fire.
@@ -210,29 +210,9 @@ function bailOutOfSinking(car) {
 }
 
 // --- WEAPONS & EXPLOSIONS ---
-export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
-    const w = WEAPONS[weaponIdx];
-    audio.shoot(weaponIdx, x, y);
-    if (fromPlayer) {
-        buzz(weaponIdx === 3 ? 30 : 10);
-        player.lastFireAt = simClock.now; // indoor low-ready clears the instant you fire
-    }
-
-    if (weaponIdx === 0) {
-        // Melee Punch
-        const hitX = x + Math.cos(angle) * 28;
-        const hitY = y + Math.sin(angle) * 28;
-        for (const p of peds) {
-            if (Math.hypot(p.x - hitX, p.y - hitY) < 26) {
-                damagePed(p, w.damage, fromPlayer);
-            }
-        }
-        shatterGlassAt(hitX, hitY); // a punch shatters a storefront pane
-        return;
-    }
-
-    const spread = weaponIdx === 2 ? (simRand() - 0.5) * 0.14 : 0.02 * (simRand() - 0.5);
-    const finalAng = angle + spread;
+// One bullet / pellet from the muzzle, with the interior-shell sweep that keeps a shot from appearing on the far side of
+// a 12 px shop wall. Shared by pistol, uzi, shotgun pellets and rockets.
+function spawnShot(x, y, finalAng, w, fromPlayer, weaponIdx, pellets) {
     // A shot from on top of a barge container roof rides above the steel and must not self-block at the muzzle.
     const elevated = !!surfaceAt(x, y).container;
     const mx = x + Math.cos(finalAng) * 20;
@@ -248,44 +228,166 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
             y + Math.sin(finalAng) * 10,
             0,
             0,
-            weaponIdx === 3 ? 9 : 5,
+            w.explosive ? 9 : 5,
             '#fef08a',
             0.07
         );
-    } else {
+        return null;
+    }
+    spawnBullet(
+        mx,
+        my,
+        Math.cos(finalAng) * w.speed,
+        Math.sin(finalAng) * w.speed,
+        w.damage,
+        !!w.explosive,
+        fromPlayer,
+        w.range / w.speed,
+        weaponIdx,
+        elevated
+    );
+    particles.spawn(
+        x + Math.cos(finalAng) * 22,
+        y + Math.sin(finalAng) * 22,
+        0,
+        0,
+        w.explosive ? 12 : pellets > 1 ? 9 : 7,
+        '#fef08a',
+        0.07
+    );
+    return true;
+}
+
+// Thrown weapons: a 0.75 s ballistic arc that clears waist-high cover. Distance follows the cursor on a desktop, and is
+// a fixed 210 px lob along the facing on touch / keyboard-only. Peak height G*T^2/8 = 43.6 px.
+const LOB_T = 0.75;
+function fireLob(x, y, angle, w, weaponIdx, fromPlayer) {
+    let aim = angle;
+    let dist = 210;
+    if (fromPlayer && !game.touchMode && simClock.now - mouse.movedAt < 3) {
+        const dx = mouse.worldX - x;
+        const dy = mouse.worldY - y;
+        const d = Math.hypot(dx, dy);
+        if (d > 1) {
+            aim = Math.atan2(dy, dx);
+            dist = Math.max(70, Math.min(280, d));
+        }
+    }
+    const speed = dist / LOB_T;
+    spawnBullet(
+        x,
+        y,
+        Math.cos(aim) * speed,
+        Math.sin(aim) * speed,
+        w.damage,
+        false,
+        fromPlayer,
+        w.fuse ?? 3,
+        weaponIdx,
+        false,
+        { lob: true, z: 2, vz: 0.5 * GRAVITY * LOB_T, fuse: w.fuse ?? 0 }
+    );
+}
+
+// Flamethrower: a short drifting stream of flame packets, spawned 22 px ahead (never inside the player), blocked by the
+// same 12 px shop shells bullets respect. Drift is hashed, so the RNG stream is untouched.
+let flameSeq = 0;
+function fireStream(x, y, angle, w, weaponIdx, fromPlayer) {
+    const mx = x + Math.cos(angle) * 22;
+    const my = y + Math.sin(angle) * 22;
+    if (sweepInteriorWall(x, y, mx, my)) {
+        audio.impact(mx, my, 'wall');
+        return;
+    }
+    const life = w.range / w.speed;
+    const bucket = Math.floor(simClock.now * 60);
+    for (let k = 0; k < 3; k++) {
+        const n = (++flameSeq * 2654435761) >>> 0;
+        const drift = (hash01(n, bucket, k) - 0.5) * 0.21; // up to +/-6 degrees
+        const sp = w.speed * (0.86 + hash01(n, bucket + 1, k) * 0.22);
         spawnBullet(
             mx,
             my,
-            Math.cos(finalAng) * w.speed,
-            Math.sin(finalAng) * w.speed,
+            Math.cos(angle + drift) * sp,
+            Math.sin(angle + drift) * sp,
             w.damage,
-            !!w.explosive,
+            false,
             fromPlayer,
-            w.range / w.speed,
+            life,
             weaponIdx,
-            elevated
+            false,
+            { flame: true }
         );
         particles.spawn(
-            x + Math.cos(finalAng) * 22,
-            y + Math.sin(finalAng) * 22,
-            0,
-            0,
-            weaponIdx === 3 ? 12 : 7,
-            '#fef08a',
-            0.07
+            mx,
+            my,
+            Math.cos(angle + drift) * 90,
+            Math.sin(angle + drift) * 90 - 12,
+            3,
+            k % 2 ? '#ffd400' : '#ff8a2a',
+            0.16
         );
     }
+}
 
+export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
+    const w = WEAPONS[weaponIdx];
+    audio.shoot(weaponIdx, x, y);
     if (fromPlayer) {
-        addCrime('shots', { x, y });
-        alertGangs(x, y);
-        // Alert nearby pedestrians
+        buzz(w.explosive ? 30 : 10);
+        player.lastFireAt = simClock.now; // indoor low-ready clears the instant you fire
+    }
+
+    if (weaponIdx === WIDX.fist) {
+        // Melee Punch
+        const hitX = x + Math.cos(angle) * 28;
+        const hitY = y + Math.sin(angle) * 28;
         for (const p of peds) {
-            if (isLaw(p) && Math.hypot(p.x - x, p.y - y) < 520) p.provoked = true; // cops return fire once you shoot
-            if (Math.hypot(p.x - x, p.y - y) < 340 && p.role === 'civilian') {
-                p.panicTimer = 5;
-                p.angle = Math.atan2(p.y - y, p.x - x);
+            if (Math.hypot(p.x - hitX, p.y - hitY) < 26) {
+                damagePed(p, w.damage, fromPlayer);
             }
+        }
+        shatterGlassAt(hitX, hitY); // a punch shatters a storefront pane
+        return;
+    }
+
+    if (w.lob) {
+        fireLob(x, y, angle, w, weaponIdx, fromPlayer);
+        if (fromPlayer) afterPlayerShot(x, y);
+        return;
+    }
+
+    if (w.stream) {
+        fireStream(x, y, angle, w, weaponIdx, fromPlayer);
+        if (fromPlayer) afterPlayerShot(x, y);
+        return;
+    }
+
+    if (w.pellets) {
+        // Pump shotgun: six pellets across an 18 degree cone. Pure geometry, zero RNG draws.
+        const half = (w.spreadDeg * Math.PI) / 360;
+        const stepA = (2 * half) / (w.pellets - 1);
+        for (let k = 0; k < w.pellets; k++)
+            spawnShot(x, y, angle - half + stepA * k, w, fromPlayer, weaponIdx, w.pellets);
+    } else {
+        // The pistol / uzi spread is the ONE gameplay RNG draw in the weapon code — kept bit-identical so the golden
+        // seeded run replays exactly.
+        const spread = w.key === 'uzi' ? (simRand() - 0.5) * 0.14 : 0.02 * (simRand() - 0.5);
+        spawnShot(x, y, angle + spread, w, fromPlayer, weaponIdx, 1);
+    }
+
+    if (fromPlayer) afterPlayerShot(x, y);
+}
+
+// Crime, turf heat and the bystander panic a player gunshot causes (the pre-PR-21 inline block, now shared).
+function afterPlayerShot(x, y) {
+    addCrime('shots', { x, y });
+    alertGangs(x, y);
+    for (const p of peds) {
+        if (isLaw(p) && Math.hypot(p.x - x, p.y - y) < 520) p.provoked = true; // cops return fire once you shoot
+        if (Math.hypot(p.x - x, p.y - y) < 340 && p.role === 'civilian') {
+            p.panicTimer = 5;
+            p.angle = Math.atan2(p.y - y, p.x - x);
         }
     }
 }
@@ -393,6 +495,8 @@ export function damagePed(ped, amount, byPlayer = true) {
             addCrime(isLaw(ped) ? 'copKill' : 'assault', { x: ped.x, y: ped.y });
             // A non-law, non-medic corpse always leaves a physical cash wad (law/medic = PTS only, no cash farming).
             dropPedCash(ped);
+            // Armed NPCs also leave their gun (cops included: that is where a fresh pistol / shotgun / uzi comes from).
+            dropPedWeapon(ped);
 
             // Check HALLELUJAH! (Did player wipe out all orange joggers?)
             if (ped.role === 'hallelujah') {

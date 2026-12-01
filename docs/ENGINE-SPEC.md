@@ -81,7 +81,7 @@ Destination legend:
 | multiplier                                      | S `Progression.multiplier` (u8 1..9)                              |
 | wanted, unseenTimer, probation, probationWanted | S `Heat`                                                          |
 | inCar                                           | C `PlayerState.vehicleRef` (Ref) + `Crew.driverRef` on the car    |
-| weaponIdx, ammo[4] (∞ = Infinity)               | C `Loadout.slot`, `ammo0..7` (i32, −1 = ∞)                        |
+| weaponIdx, ammo[8] (∞ = Infinity)               | C `Loadout.slot`, `ammo0..7` (i32, −1 = ∞)                        |
 | fireTimer                                       | C `Loadout.fireT`                                                 |
 | deadTimer, deadReason                           | S `PlayerState.deadT` f32, `deadReason` u8 (WASTED/BUSTED/FISHES) |
 | walkCycle, _lastWC                              | C `Anim.phase` + `PrevPosition` (moving test)                     |

@@ -62,19 +62,24 @@ export function splashAt(x, y, heavy = true) {
     }
 }
 
-// A breakable bollard / sawhorse goes down: splinters and a snap
+// A breakable bollard / sawhorse / traffic-light pole goes down: splinters, sparks and the right material hit
 export function breakBarrier(b) {
     b.broken = true;
     const cx = (b.x0 + b.x1) / 2;
     const cy = (b.y0 + b.y1) / 2;
-    audio.snap(cx, cy);
-    const cols =
-        b.kind === 'sawhorse'
-            ? ['#e8731f', '#f4efe0']
-            : b.kind === 'gate' || b.kind === 'bollard'
-              ? [HAZARD, '#14130f']
+    const signal = b.kind === 'signal';
+    if (signal) audio.impact(cx, cy, 'metal');
+    else audio.snap(cx, cy);
+    const cols = signal
+        ? ['#ffd86b', '#9aa4ae', '#ff3b2f', '#36e07a'] // PR 22.5: a smashed dual housing throws lens shards too
+        : b.kind === 'sawhorse'
+          ? ['#e8731f', '#f4efe0']
+          : b.kind === 'gate' || b.kind === 'bollard'
+            ? [HAZARD, '#14130f']
+            : b.kind === 'wheelstop'
+              ? ['#b9b2a0', '#8f8878']
               : ['#8b5a45', '#c89a6a'];
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < (signal ? 18 : 14); i++) {
         const a = simRand() * Math.PI * 2;
         const sp = 70 + simRand() * 190;
         particles.spawn(
@@ -83,7 +88,7 @@ export function breakBarrier(b) {
             Math.cos(a) * sp,
             Math.sin(a) * sp,
             3 + ((simRand() * 3) | 0),
-            cols[i & 1],
+            cols[i % cols.length],
             0.5,
             0.5,
             PF.SQUARE

@@ -49,10 +49,19 @@ function bakeCity() {
                 // compound forecourt / impound yard reads as a paved lot, not as a mechanic-garage floor
                 const lot = apron[ty * MAP_SIZE + tx];
                 col = lot >= APRON.IMPOUND_SLOT ? '#3a3d43' : lot ? '#b6b8b3' : '#2d2c2e';
-            } else if (t === T_PAVEMENT) col = d.ground.walk;
-            else col = d.ground.road;
+            } else if (t === T_PAVEMENT) {
+                const lot = apron[ty * MAP_SIZE + tx];
+                if (lot >= APRON.LOT_DOWNTOWN) {
+                    col = '#34373d'; // PR 22 surface lot: dark asphalt on the fold-out map
+                } else col = d.ground.walk;
+            } else col = d.ground.road;
             g.fillStyle = col;
             g.fillRect(tx * PX, ty * PX, PX, PX);
+            if (t === T_PAVEMENT && apron[ty * MAP_SIZE + tx] >= APRON.LOT_DOWNTOWN) {
+                // subtle stall rhythm, no icon that could be mistaken for the NBPD precinct 'P'
+                g.fillStyle = 'rgba(240, 240, 232, 0.55)';
+                for (let k = 5; k < PX; k += 10) g.fillRect(tx * PX + k, ty * PX + 2, 1, PX - 4);
+            }
             if (bldgMeta[ty][tx]?.kind === 'bridge') {
                 g.fillStyle = INK; // bridge casings
                 g.fillRect(tx * PX, ty * PX, PX, 1);

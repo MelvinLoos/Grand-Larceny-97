@@ -31,7 +31,11 @@ export const APRON = {
     IMPOUND_BAY: 6, // stall box under the police cruiser
     IMPOUND_LANE: 7, // yard lane: hazard hatching, IMPOUND stencil
     FIRE_APRON: 8, // firehouse forecourt: KEEP CLEAR / FD diagonal hatching, drive-out pad
-    FIRE_BAY: 9 // firehouse firetruck stall box, open to the street
+    FIRE_BAY: 9, // firehouse firetruck stall box, open to the street
+    LOT_DOWNTOWN: 10, // PR 22 open-air surface lot: painted asphalt + white stalls
+    LOT_PARKSIDE: 11,
+    LOT_MIDTOWN: 12,
+    LOT_HARBOR: 13
 };
 export const apron = new Uint8Array(N);
 export const apronSide = new Uint8Array(N);
@@ -42,9 +46,12 @@ export const apronGroup = (v) =>
         ? 1
         : v >= APRON.IMPOUND_SLOT && v <= APRON.IMPOUND_LANE
           ? 2
-          : v >= APRON.FIRE_APRON
+          : v >= APRON.FIRE_APRON && v <= APRON.FIRE_BAY
             ? 3
-            : 0;
+            : v >= APRON.LOT_DOWNTOWN
+              ? 4 + (v - APRON.LOT_DOWNTOWN) // one seamless group per district lot
+              : 0;
+export const isParkingApron = (v) => v >= APRON.LOT_DOWNTOWN;
 
 export const mapGrid = Array.from({ length: MAP_SIZE }, (_, y) => tileType.subarray(y * MAP_SIZE, (y + 1) * MAP_SIZE));
 export const bldgMeta = Array.from({ length: MAP_SIZE }, () => new Array(MAP_SIZE).fill(null));

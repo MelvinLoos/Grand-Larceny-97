@@ -25,6 +25,8 @@ export const OPS = {
     rustle: 'audio.rustle:nn',
     scanner: 'audio.scanner:b',
     shoot: 'audio.shoot:nnn',
+    molotov: 'audio.molotov:nn', // PR 21: molotov bursts (glass + petrol whoomph)
+    grenadeBounce: 'audio.grenadeBounce:nn', // PR 21: a lobbed grenade clinks off a wall / the road
     shutter: 'audio.shutter:nn',
     snap: 'audio.snap:nn',
     splash: 'audio.splash:nnb',

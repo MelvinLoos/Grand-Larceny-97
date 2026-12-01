@@ -3,12 +3,15 @@ import { isOnScreen } from '../city.js';
 import { bullets } from '../ecs/world.js';
 import { BLAST_CAP, blasts } from '../sim/blasts.js';
 import { worldClock } from '../sim/worldclock.js';
-import { cars, player, view } from '../state.js';
+import { cars, firePools, player, view } from '../state.js';
 import { BRIDGES, barge } from '../sim/barge.js';
 import { skinOf } from '../vehicles.js';
 import { canvasTexture, drawRegion, makeCanvas } from './bake.js';
 import { getLamps } from '../world/lamps.js';
 import { KIND, LIGHT_CAP, LightTable } from './lighttable.js';
+import { getSignals, isBeaconLit, lampColor, signalState, stateForDir } from '../world/signals.js';
+import { MARK_GLOW, markCentre, markFrame, markable } from '../world/markings.js';
+import { LANDMARKS } from '../city.js';
 
 // Dynamic lighting (spec §6.5). A quarter-resolution lightmap is cleared to the ambient colour, every light is an
 // additive sprite drawn into it, and it is multiplied over the world. Only standard blend modes are used (no
@@ -136,6 +139,33 @@ export class Lighting {
         for (let i = 0; i < lamps.count; i++)
             if (!lamps.broken[i] && isOnScreen(lamps.x[i], lamps.y[i], 260))
                 lights.add(KIND.RADIAL, lamps.x[i], lamps.y[i], 0, 200, LAMP, 0.8 * g);
+        // PR 22.5: one tight pool per lens (coloured by the leg that lens faces) plus a soft wash over the approach's
+        // road paint, so the glyph stays readable at night. Caution blinks through the same isBeaconLit() the scene
+        // fill and the paint use, so lens, paint and glow can never disagree.
+        for (const sig of getSignals()) {
+            if (!isOnScreen(sig.cx, sig.cy, 260)) continue;
+            const st = signalState(sig.tx, sig.ty);
+            for (const b of sig.beacons) {
+                if (b.handle.broken) continue; // a smashed lens must not glow
+                const lamp = stateForDir(st, b.dir);
+                if (!isBeaconLit(lamp, nowSec)) continue;
+                if (!isOnScreen(b.x, b.y, 140)) continue;
+                lights.add(KIND.RADIAL, b.x, b.y, 0, 70, lampColor(lamp), 0.2 * g, 3.4);
+            }
+            for (let dir = 0; dir < 4; dir++) {
+                if (!(sig.dirs & (1 << dir))) continue;
+                if (!markable(sig.tx, sig.ty, dir)) continue; // only paint that actually exists gets a wash
+                const lamp = stateForDir(st, dir);
+                if (!isBeaconLit(lamp, nowSec)) continue;
+                const c = markCentre(markFrame(sig.tx, sig.ty, dir));
+                if (!isOnScreen(c.x, c.y, 120)) continue;
+                // a tight, dim inlay wash: readable after dark without flooding the tarmac like a floodlight
+                lights.add(KIND.RADIAL, c.x, c.y, 0, 90, MARK_GLOW[lamp], 0.085 * g);
+            }
+        }
+        for (const lot of LANDMARKS.parkingLots)
+            for (const l of lot.lights)
+                if (isOnScreen(l.x, l.y, 260)) lights.add(KIND.RADIAL, l.x, l.y, 0, 150, 0xffb066, 0.5 * g);
         for (const c of cars) {
             if (!isOnScreen(c.x, c.y, 320)) continue;
             const skin = skinOf(c);
@@ -168,7 +198,7 @@ export class Lighting {
                 const bx = c.x - ca * len * 0.5;
                 const by = c.y - sa * len * 0.5;
                 const side = skin.dw * 0.32;
-                const k = c.handbrake || c.throttle < 0 ? 1 : cut ? 0.18 : 0.55;
+                const k = c.handbrake || c.throttle < 0 || c.brakeLights ? 1 : cut ? 0.18 : 0.55;
                 lights.add(KIND.RADIAL, bx - sa * side, by + ca * side, 0, 30, TAIL, 0.6 * k, 2.2);
                 lights.add(KIND.RADIAL, bx + sa * side, by - ca * side, 0, 30, TAIL, 0.6 * k, 2.2);
             }
@@ -180,7 +210,14 @@ export class Lighting {
         for (const b of bullets) {
             if (!isOnScreen(b.x, b.y, 120)) continue;
             if (b.explosive) lights.add(KIND.RADIAL, b.x, b.y, 0, 90, 0xff5a2a, 0.9);
+            else if (b.flame) lights.add(KIND.RADIAL, b.x, b.y, 0, 30, 0xff8a2a, 0.55);
             else lights.add(KIND.RADIAL, b.x, b.y, 0, 34, 0xffe9a0, 0.7);
+        }
+        // burning ground: a warm flickering pool of light that the NBFD can be called out for
+        for (const f of firePools) {
+            if (!isOnScreen(f.x, f.y, f.r * 4)) continue;
+            const flick = 0.62 + 0.18 * Math.sin(nowSec * 9 + f.seq);
+            lights.add(KIND.RADIAL, f.x, f.y, 0, f.r * 2.4, 0xff7a2a, flick);
         }
         // the barge: port red / starboard green, breathing together over the water
         if (isOnScreen(barge.x, barge.y, 460)) {

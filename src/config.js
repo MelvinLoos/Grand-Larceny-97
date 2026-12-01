@@ -108,13 +108,106 @@ export const TILE_PROPS = {
 export const isSolidTile = (t) => TILE_PROPS[t].solid;
 export const isSidewalkTile = (t) => TILE_PROPS[t].sidewalk;
 
-// Weapon Definitions
+// Weapon Definitions (PR 21: eight slots)
+// Slot order is the keyboard order (Digit1..Digit8). uzi/rocket moved from 2/3 to 3/7: every call site uses WIDX so the
+// indices never drift again. `driveBy` = one-handed guns that can be fired from a regular car.
+export const WIDX = { fist: 0, pistol: 1, shotgun: 2, uzi: 3, molotov: 4, grenade: 5, flame: 6, rocket: 7 };
+
 export const WEAPONS = [
-    { id: 0, name: 'FIST', icon: 'i-fist', cooldown: 0.28, range: 42, damage: 25, auto: false },
-    { id: 1, name: 'PISTOL', icon: 'i-pistol', cooldown: 0.24, range: 460, damage: 34, auto: false, speed: 780 },
-    { id: 2, name: 'UZI SMG', icon: 'i-smg', cooldown: 0.09, range: 480, damage: 22, auto: true, speed: 840 },
+    {
+        id: 0,
+        key: 'fist',
+        name: 'FIST',
+        icon: 'i-fist',
+        cooldown: 0.28,
+        range: 42,
+        damage: 25,
+        auto: false,
+        maxAmmo: Infinity
+    },
+    {
+        id: 1,
+        key: 'pistol',
+        name: 'PISTOL',
+        icon: 'i-pistol',
+        cooldown: 0.24,
+        range: 460,
+        damage: 34,
+        auto: false,
+        speed: 780,
+        maxAmmo: 150,
+        driveBy: true
+    },
+    {
+        id: 2,
+        key: 'shotgun',
+        name: 'PUMP SHOTGUN',
+        icon: 'i-shotgun',
+        cooldown: 0.72,
+        range: 250,
+        damage: 15, // per pellet; 6 pellets across an 18 degree fan
+        pellets: 6,
+        spreadDeg: 18,
+        auto: false,
+        speed: 900,
+        maxAmmo: 48
+    },
     {
         id: 3,
+        key: 'uzi',
+        name: 'UZI SMG',
+        icon: 'i-smg',
+        cooldown: 0.09,
+        range: 480,
+        damage: 22,
+        auto: true,
+        speed: 840,
+        maxAmmo: 300,
+        driveBy: true
+    },
+    {
+        id: 4,
+        key: 'molotov',
+        name: 'MOLOTOV',
+        icon: 'i-molotov',
+        cooldown: 1.1,
+        range: 280,
+        damage: 40,
+        auto: false,
+        lob: true,
+        speed: 300,
+        maxAmmo: 10
+    },
+    {
+        id: 5,
+        key: 'grenade',
+        name: 'FRAG GRENADE',
+        icon: 'i-grenade',
+        cooldown: 1.2,
+        range: 280,
+        damage: 180,
+        auto: false,
+        lob: true,
+        speed: 300,
+        fuse: 1.3,
+        maxAmmo: 10
+    },
+    {
+        id: 6,
+        key: 'flame',
+        name: 'FLAMETHROWER',
+        icon: 'i-flame',
+        cooldown: 0.06,
+        range: 135,
+        damage: 6,
+        auto: true,
+        speed: 780,
+        stream: true,
+        maxAmmo: 200
+    },
+    {
+        id: 7,
+        key: 'rocket',
         name: 'ROCKET',
         icon: 'i-rocket',
         cooldown: 0.85,
@@ -122,9 +215,40 @@ export const WEAPONS = [
         damage: 250,
         auto: false,
         speed: 520,
-        explosive: true
+        explosive: true,
+        maxAmmo: 8
     }
 ];
+
+// A fresh run: fists + a pistol with 36 rounds. Everything else must be bought, looted or found.
+export const START_AMMO = [Infinity, 36, 0, 0, 0, 0, 0, 0];
+export const AMMO_PACKS = { pistol: 36, shotgun: 16, uzi: 60, molotov: 4, grenade: 4, flame: 100, rocket: 3 };
+
+// The Ammo-Rama showroom pads, in row-major 3x3 grid order (see interiors.js buildGeometry).
+export const SHOP_ITEMS = [
+    { key: 'pistol', slot: WIDX.pistol, price: 250, label: 'PISTOL', grant: 36, accent: '#ffd400' },
+    { key: 'shotgun', slot: WIDX.shotgun, price: 900, label: 'PUMP SHOTGUN', grant: 16, accent: '#8fa3b8' },
+    { key: 'uzi', slot: WIDX.uzi, price: 1200, label: 'UZI SMG', grant: 60, accent: '#f59e0b' },
+    { key: 'molotov', slot: WIDX.molotov, price: 500, label: 'MOLOTOVS', grant: 4, accent: '#ff8a2a' },
+    { key: 'grenade', slot: WIDX.grenade, price: 700, label: 'GRENADES', grant: 4, accent: '#7ea24f' },
+    { key: 'flame', slot: WIDX.flame, price: 2400, label: 'FLAMETHROWER', grant: 100, accent: '#ff6a1f' },
+    { key: 'rocket', slot: WIDX.rocket, price: 4500, label: 'ROCKET', grant: 3, accent: '#ff6a1f' },
+    { key: 'vest', slot: -1, price: 500, label: 'KEVLAR VEST', accent: '#5a8fd6' },
+    { key: 'bail', slot: -1, price: 2500, label: 'BAIL BOND CARD', accent: '#ffd400' }
+];
+
+// Add ammo to a slot, clamped to its cap (never overfills, never wastes the purchase decision).
+export const addAmmo = (p, slot, n) => {
+    const max = WEAPONS[slot].maxAmmo;
+    p.ammo[slot] = Math.min(max, p.ammo[slot] + n);
+    return p.ammo[slot];
+};
+
+// The highest-priority loaded gun, or fists: the auto-fallback when a weapon runs dry.
+export const bestLoadedWeapon = (ammo) => {
+    for (let i = 1; i < WEAPONS.length; i++) if (ammo[i] > 0) return i;
+    return WIDX.fist;
+};
 
 // Law enforcement roles on foot (cop = beat officer, swat = SWAT trooper, fed = FBI agent)
 export const isLaw = (p) => p.role === 'cop' || p.role === 'swat' || p.role === 'fed';

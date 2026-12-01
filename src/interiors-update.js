@@ -1,4 +1,4 @@
-import { isLaw } from './config.js';
+import { WEAPONS, WIDX, addAmmo, isLaw } from './config.js';
 import { hasLineOfSight, isOnScreen, walkBlockedAt } from './city.js';
 import { fireWeapon, playerIsDown, toggleEnterExitVehicle } from './combat.js';
 import { freePed, newPed } from './ecs/peds.js';
@@ -23,7 +23,7 @@ import { OP, emit } from './sim/events.js';
 import { simClock } from './sim/clock.js';
 import { worldClock } from './sim/worldclock.js';
 import { game, cars, emergency, peds, player } from './state.js';
-import { sweepCashInRect } from './loot.js';
+import { sweepCashInRect, sweepTransientDrops } from './loot.js';
 import { createCar, addCar } from './entities.js';
 import { freeCar } from './ecs/cars.js';
 import { getState as simRandState, setState as setSimRandState } from './sim/rng.js';
@@ -89,8 +89,9 @@ export function promptText(shop, zone, touch = game.touchMode) {
         return `${key} CRACK VAULT`;
     }
     if (zone.kind === 'buy') {
-        if (zone.key === 'shotgun') return 'SHOTGUN — OUT OF STOCK';
         if (zone.key === 'vest' && player.armor >= 100) return 'KEVLAR VEST — ARMOR FULL';
+        const w = zone.slot >= 0 ? WEAPONS[zone.slot] : null;
+        if (w && player.ammo[zone.slot] >= w.maxAmmo) return `${zone.label} — AMMO FULL`;
         return `${key} ${zone.label} $${zone.price.toLocaleString('en-US')}`;
     }
     if (shop.kind === 'gun_shop') {
@@ -131,13 +132,15 @@ function interact(shop, zone) {
 function buy(shop, zone) {
     const cx = zone.x;
     const cy = zone.y;
-    if (zone.key === 'shotgun') {
-        showBigBanner('SHOTGUN — OUT OF STOCK', shop.name, '#8fa3b8');
+    if (zone.key === 'vest' && player.armor >= 100) {
+        showBigBanner('ARMOR FULL', shop.name, '#8fa3b8');
         audio.buzzer(cx, cy);
         return;
     }
-    if (zone.key === 'vest' && player.armor >= 100) {
-        showBigBanner('ARMOR FULL', shop.name, '#8fa3b8');
+    if (zone.slot >= 0 && player.ammo[zone.slot] >= WEAPONS[zone.slot].maxAmmo) {
+        // Never waste the player's cash: the pad simply says the pouch is full.
+        showBigBanner('AMMO FULL', zone.label, '#8fa3b8');
+        audio.buzzer(cx, cy);
         return;
     }
     if (player.cash < zone.price) {
@@ -146,12 +149,10 @@ function buy(shop, zone) {
         return;
     }
     player.cash -= zone.price;
-    if (zone.key === 'pistol') player.ammo[1] += 45;
-    else if (zone.key === 'uzi') {
-        player.ammo[2] += 120;
-        if (player.weaponIdx === 0) player.weaponIdx = 2;
-    } else if (zone.key === 'rocket') player.ammo[3] += 6;
-    else if (zone.key === 'vest') player.armor = 100;
+    if (zone.slot >= 0) {
+        addAmmo(player, zone.slot, zone.grant);
+        if (player.weaponIdx === WIDX.fist) player.weaponIdx = zone.slot;
+    } else if (zone.key === 'vest') player.armor = 100;
     else if (zone.key === 'bail') player.jailCards = Math.min(3, player.jailCards + 1);
     shopBell(cx, cy);
     spawnFloatingText(`-$${zone.price.toLocaleString('en-US')}`, cx, cy - 24, '#ffd400');
@@ -173,7 +174,7 @@ function gunRegister(shop) {
     shop.needsShut = true;
     player.cash += shop.take;
     addScore(shop.take); // larceny also advances the arcade high score
-    player.ammo[2] += 120;
+    addAmmo(player, WIDX.uzi, 120);
     shopBell(shop.rect.x0, shop.rect.y0);
     spawnFloatingText(`+$${shop.take.toLocaleString('en-US')}`, shop.rect.x0, shop.rect.y0, '#ffd400');
     showBigBanner('CASE LOOTED', `+$${shop.take.toLocaleString('en-US')} + UZI AMMO`, '#ffd400');
@@ -260,6 +261,7 @@ function reopenShop(shop) {
     // drop any leftover casualty so medics are never dispatched to a fresh, spotless shop.
     clearDecalsInRect(shop.rect.x0, shop.rect.y0, shop.rect.x1, shop.rect.y1);
     sweepCashInRect(shop.rect); // and any dropped cash wads from the old robbery
+    sweepTransientDrops(); // enemy guns dropped during the robbery go with the crime scene
     for (let i = emergency.casualties.length - 1; i >= 0; i--) {
         const q = emergency.casualties[i];
         if (q.x >= shop.rect.x0 && q.x <= shop.rect.x1 && q.y >= shop.rect.y0 && q.y <= shop.rect.y1)
@@ -290,7 +292,8 @@ function hydrate(shop) {
             panicTimer: 0,
             shootTimer: 0.6,
             store: shop,
-            job: slot.job
+            job: slot.job,
+            weapon: slot.weapon // 'shotgun' for the designated shop / bank guard
         });
         peds.push(p);
         slot.entity = p;
@@ -390,8 +393,10 @@ function crewAI(shop, slot, p, dt) {
         }
     }
     if (canSee && canShoot && distP < 380 && p.shootTimer <= 0) {
-        p.shootTimer = 0.6;
-        fireWeapon(p.x, p.y, aim, 2, false);
+        // A shotgun guard closes the distance: a pump blast at close range, uzi beyond it.
+        const wslot = p.weapon === 'shotgun' && distP < 220 ? WIDX.shotgun : WIDX.uzi;
+        p.shootTimer = wslot === WIDX.shotgun ? 1.2 : 0.6;
+        fireWeapon(p.x, p.y, aim, wslot, false);
     }
 }
 
