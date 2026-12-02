@@ -21,6 +21,7 @@ import { bays, bldgMeta, game, mapGrid, mission, payphones, player } from './sta
 import { APRON, apron } from './world/grid.js';
 import { BAY_INFO } from './shops.js';
 import { INTERIORS, LANDMARK_INTERIORS } from './interiors.js';
+import { SAFEHOUSES } from './safehouses.js';
 import { simClock } from './sim/clock.js';
 import { refreshSurfaces } from './records.js';
 
@@ -109,6 +110,11 @@ const ICONS = () => [
         x: (i.rect.x0 + i.rect.x1) / 2,
         y: (i.rect.y0 + i.rect.y1) / 2,
         kind: i.lockdownUntil > 0 && simClock.now < i.lockdownUntil ? 'bankoff' : 'bank'
+    })),
+    ...SAFEHOUSES.map((h) => ({
+        x: (h.rect.x0 + h.rect.x1) / 2,
+        y: (h.rect.y0 + h.rect.y1) / 2,
+        kind: h.owned ? 'safehouse' : 'safehouse_buy'
     })),
     { x: RIVER.star.x, y: RIVER.star.y, kind: 'stunt' },
     { x: barge.x, y: barge.y, kind: 'barge' },
@@ -259,6 +265,37 @@ export function drawIcon(g, kind, x, y, r, t) {
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillText('$', x, y + 0.5);
+        return;
+    }
+    if (kind === 'safehouse' || kind === 'safehouse_buy') {
+        // a little house: green with a white roof once owned, grey with a $ while still for sale
+        const rr = r * pulse;
+        const owned = kind === 'safehouse';
+        g.fillStyle = INK;
+        g.beginPath();
+        g.moveTo(x, y - rr - 2.5);
+        g.lineTo(x + rr + 2.5, y - 0.5);
+        g.lineTo(x + rr + 2.5, y + rr + 1.5);
+        g.lineTo(x - rr - 2.5, y + rr + 1.5);
+        g.lineTo(x - rr - 2.5, y - 0.5);
+        g.closePath();
+        g.fill();
+        g.fillStyle = owned ? '#35d07f' : '#8d949c';
+        g.fillRect(x - rr, y, rr * 2, rr + 0.5);
+        g.fillStyle = owned ? '#ffffff' : '#c9c9c9';
+        g.beginPath();
+        g.moveTo(x, y - rr - 0.5);
+        g.lineTo(x + rr + 1, y - 0.5);
+        g.lineTo(x - rr - 1, y - 0.5);
+        g.closePath();
+        g.fill();
+        if (!owned) {
+            g.fillStyle = INK;
+            g.font = `900 ${Math.round(rr * 1.3)}px "Archivo", sans-serif`;
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillText('$', x, y + rr * 0.55);
+        }
         return;
     }
     if (kind === 'mall') {

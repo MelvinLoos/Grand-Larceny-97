@@ -36,6 +36,7 @@ export function withCtx(c, fn) {
 import { GRIME } from './grime.js';
 import { drawBridgeDeck, drawRampTile, drawTileBarriers, drawWaterDecor, isRampCell } from './render-river.js';
 import { LANDMARK_INTERIORS, SHELL, shopRectAW, shopToWorld } from './interiors.js';
+import { drawSafehouseFloor } from './render/safehouse.js';
 import {
     CURB,
     APRON,
@@ -849,6 +850,7 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
                 const inr = meta.interior;
                 if (inr.kind === 'mall') drawMallFloor(ctx, inr, tx, ty);
                 else if (inr.kind === 'bank') drawBankFloor(ctx, inr, tx, ty);
+                else if (inr.kind === 'safehouse') drawSafehouseFloor(ctx, inr, tx, ty);
                 else drawShopFloor(ctx, inr, tx, ty);
             }
             // glass panes + counter kiosks live on the building tile, and so do the PR 22.4 signal posts standing on

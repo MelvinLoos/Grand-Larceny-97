@@ -9,6 +9,7 @@ import { addCrime } from './heat.js';
 import { showPager, spawnFloatingText, updateHUD } from './feedback.js';
 import { surfaceAt } from './river.js';
 import { entryWaypoint, shopAt } from './interiors.js';
+import { safehouseExitPoint } from './safehouses.js';
 import { camera, cars, heat, particles, peds, player, roadblocks, spikeStrips } from './state.js';
 import { simRand } from './sim/rng.js';
 import { freeCar } from './ecs/cars.js';
@@ -204,7 +205,14 @@ export function updateLawPed(p, dt, distP, canSee) {
     const hereShop = shopAt(p.x, p.y);
     const targetShop = shopAt(player.x, player.y);
     let portal = null;
-    if (hereShop !== targetShop) {
+    // PR 23 sanctuary: nobody follows the player into a safehouse. Law stakes out the spot just outside the door
+    // (and a cop already inside is herded out the same way), never steering through it and never making an arrest.
+    const sanctuary = targetShop?.kind === 'safehouse' && hereShop !== targetShop;
+    if (sanctuary) {
+        portal = safehouseExitPoint(targetShop);
+        tx = portal.x;
+        ty = portal.y;
+    } else if (hereShop !== targetShop) {
         portal = entryWaypoint(hereShop || targetShop, !hereShop, p.x, p.y);
         tx = portal.x;
         ty = portal.y;
@@ -261,7 +269,7 @@ export function updateLawPed(p, dt, distP, canSee) {
         if (!pc) {
             // On foot: close enough to grab, for a beat, once the exit grace is over
             p.pullT = 0;
-            if (distP <= GRAB_RANGE && player.exitGrace <= 0) {
+            if (distP <= GRAB_RANGE && player.exitGrace <= 0 && !sanctuary) {
                 p.arrestT = (p.arrestT || 0) + dt;
                 if (p.arrestT >= ARREST_TIME) {
                     p.arrestT = 0;

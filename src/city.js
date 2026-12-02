@@ -45,6 +45,7 @@ import {
     stampInteriors,
     stampLandmarkInteriors
 } from './interiors.js';
+import { stampSafehouses } from './safehouses.js';
 import { buildRoadGraph, buildWalkGraph } from './world/roadgraph.js';
 import { buildSignals } from './world/signals.js';
 import { simRand } from './sim/rng.js';
@@ -990,6 +991,8 @@ export function buildCity() {
     stampInteriors();
     // PR 19: turn the landmark blocks into walkable interiors (shell portals, atrium glass, vault room, kiosk bases).
     stampLandmarkInteriors();
+    // PR 23: one ownable safehouse per district (stored apart from the eight shops; no barriers, no simRand).
+    stampSafehouses();
     // PR 22: signal poles stand on the 32-48 px sidewalk setback of an avenue-adjacent corner tile, never in the road.
     // The predicate is evaluated AFTER setbacks/interiors, so a building footprint or shop shell is known exactly.
     buildSignals((x, y, ntx, nty) => {
