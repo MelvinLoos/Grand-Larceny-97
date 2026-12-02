@@ -28,6 +28,10 @@ const HASH = (n) => {
     return (n >>> 0) / 4294967296;
 };
 
+// A shuttered (robbed) shop, or a safehouse whose door is not open for its owner, is a solid steel front.
+export const sealedFront = (shop) =>
+    shop.state === 'robbed' || (shop.kind === 'safehouse' && !(shop.owned && shop.doorOpen));
+
 const PALETTE = {
     gun_shop: {
         floor: '#3a2c22',
@@ -181,7 +185,7 @@ export const INTERIORS = [];
 export const LANDMARK_INTERIORS = [];
 
 // --- normalised (along, depth) <-> world helpers: face 3 (N) => d grows south from rect.y0 ---
-function toWorld(shop, a, d) {
+export function toWorld(shop, a, d) {
     const r = shop.rect;
     switch (shop.face) {
         case 3:
@@ -194,7 +198,7 @@ function toWorld(shop, a, d) {
             return { x: r.x0 + d, y: r.y0 + a };
     }
 }
-function toLocal(shop, wx, wy) {
+export function toLocal(shop, wx, wy) {
     const r = shop.rect;
     switch (shop.face) {
         case 3:
@@ -222,7 +226,7 @@ function tileRect(tx, ty) {
 
 // Stamp a barrier across every tile a world rect crosses (a 2-tile counter / window must be visible to lowBarrierAt in
 // each tile it lies in, exactly like the compound fences split at tile boundaries).
-function addBarrierSpan(rect, kind, top, opts) {
+export function addBarrierSpan(rect, kind, top, opts) {
     const out = [];
     const tx0 = Math.floor(rect.x0 / TILE);
     const tx1 = Math.floor((rect.x1 - 0.001) / TILE);
@@ -953,7 +957,7 @@ export function interiorWallAt(shop, wx, wy) {
     if (a < 0 || a > shop.L || d < 0 || d > shop.D) return false;
     if (a >= SHELL && a <= shop.L - SHELL && d >= SHELL && d <= shop.D - SHELL) return false; // interior floor
     if (d <= SHELL) {
-        if (shop.state === 'robbed') return true; // steel shutter seals the whole front band
+        if (sealedFront(shop)) return true; // steel shutter seals the whole front band
         if (a >= shop.door.a0 && a <= shop.door.a1) return false; // doorway
         for (const w of shop.windows) if (a >= w.a0 && a <= w.a1) return false; // glazed opening
     }
@@ -1130,7 +1134,7 @@ export function interiorSolidRects(shop, walk) {
         out.push(bottom);
         out.push(shop.face === 0 ? left : right);
     }
-    if (shop.state === 'robbed') {
+    if (sealedFront(shop)) {
         out.push(aw(0, 0, shop.L, SHELL)); // steel shutter seals the whole front
     } else {
         const cuts = [[shop.door.a0, shop.door.a1]];
@@ -1148,7 +1152,8 @@ export function interiorSolidRects(shop, walk) {
                 if (shopGlassIntact(shop, wr)) out.push([wr.x0, wr.y0, wr.x1, wr.y1]);
             }
     }
-    if (walk) out.push(aw(shop.counter.a0, shop.counter.d0, shop.counter.a1, shop.counter.d1));
+    if (walk && shop.counter) out.push(aw(shop.counter.a0, shop.counter.d0, shop.counter.a1, shop.counter.d1));
+    if (walk && shop.furniture) for (const f of shop.furniture) out.push(aw(f.a0, f.d0, f.a1, f.d1));
     return out;
 }
 
@@ -1245,7 +1250,7 @@ export function sweepInteriorWall(x0, y0, x1, y1) {
                 continue;
             }
             const { a, d } = toLocal(shop, px, py);
-            if (d >= 0 && d <= SHELL && a >= 0 && a <= shop.L && shop.state !== 'robbed') {
+            if (d >= 0 && d <= SHELL && a >= 0 && a <= shop.L && !sealedFront(shop)) {
                 for (const w of shop.windows)
                     if (a >= w.a0 && a <= w.a1 && shopGlassIntact(shop, rectAW(shop, w.a0, 0, w.a1, SHELL)))
                         return { x: px, y: py, kind: 'glass' };

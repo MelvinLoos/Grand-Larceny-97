@@ -25,7 +25,7 @@ export function impoundableVehicle(car) {
     if (car.hp <= 0 || car.sink > 0 || car.sunk) return false;
     const s = car.spec;
     if (s.isPolice || s.isEmergency || s.isTank) return false;
-    if (car.missionCar) return false;
+    if (car.missionCar || car.serviceLock) return false;
     return true;
 }
 

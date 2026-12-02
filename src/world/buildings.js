@@ -12,7 +12,8 @@ export const BK = {
     GUN_SHOP: 6,
     STORE: 7,
     MALL: 8,
-    BANK: 9
+    BANK: 9,
+    SAFEHOUSE: 10
 };
 
 // Compound capability bits (ENGINE-SPEC §2.6 `flags`)
@@ -50,7 +51,8 @@ const KIND_BY_META = {
     gun_shop: BK.GUN_SHOP,
     store: BK.STORE,
     mall: BK.MALL,
-    bank: BK.BANK
+    bank: BK.BANK,
+    safehouse: BK.SAFEHOUSE
 };
 const kindOf = (meta) => KIND_BY_META[meta.kind] ?? BK.GENERIC;
 

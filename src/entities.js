@@ -29,6 +29,7 @@ import { clearTimers } from './sim/timers.js';
 import { clearTiers } from './sim/tiers.js';
 import { initCitizens } from './sim/citizens.js';
 import { resetInteriorRuntime } from './interiors.js';
+import { inSafehouseAt, resetSafehouseRuntime, safehouseAt, safehouseExitPoint } from './safehouses.js';
 import { buildFleet, linkStationCars } from './sim/fleet.js';
 import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
@@ -191,6 +192,7 @@ export function populateWorld() {
     firePools.length = 0; // no street blaze survives a restart
     impact.nudges = impact.knockdowns = impact.plows = impact.nearMisses = 0;
     initCitizens();
+    resetSafehouseRuntime(); // PR 23: nothing owned, garages empty (no simRand draws)
     resetInteriorRuntime(); // shops back to 'open', glass unbroken, roster staffed (no simRand draws)
 
     // Spawn Player on Central Park's north plaza
@@ -352,6 +354,12 @@ export function spawnRandomPed(role = 'civilian', nearPlayer = false) {
 // On-foot law enforcement / medic: one factory so every role gets the same stats everywhere
 const LAW_HP = { cop: 65, swat: 110, fed: 70, medic: 40 };
 export function spawnLawPed(role, x, y, angle = 0, extra = {}) {
+    // Sanctuary: law never spawns inside a safehouse; it appears at the door instead.
+    if (inSafehouseAt(x, y)) {
+        const out = safehouseExitPoint(safehouseAt(x, y));
+        x = out.x;
+        y = out.y;
+    }
     const p = newPed({
         x,
         y,

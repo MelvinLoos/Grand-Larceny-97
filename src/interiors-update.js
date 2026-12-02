@@ -18,6 +18,7 @@ import {
     burstAtmData,
     nearestInteriorPortal
 } from './interiors.js';
+import { safehouseContextAction, safehousePrompt, updateSafehouses } from './safehouse-update.js';
 import { audio } from './sim/audio.js';
 import { OP, emit } from './sim/events.js';
 import { simClock } from './sim/clock.js';
@@ -106,6 +107,7 @@ export function promptText(shop, zone, touch = game.touchMode) {
 
 // F / E / Enter (ui.js) and #touch-car (touch.js) route through here: interact indoors, else enter/exit a car.
 export function triggerContextAction() {
+    if (safehouseContextAction()) return; // PR 23: buy / rest / stash / swap / retrieve
     if (player.inCar || player.deadTimer > 0) return toggleEnterExitVehicle();
     const z = activeZone(player.x, player.y);
     if (z) return interact(z.shop, z.zone);
@@ -448,7 +450,7 @@ function updateLowReady(now) {
 
 function updatePrompt() {
     const z = activeZone(player.x, player.y);
-    const text = z ? promptText(z.shop, z.zone, game.touchMode) : '';
+    const text = safehousePrompt() ?? (z ? promptText(z.shop, z.zone, game.touchMode) : '');
     if (text !== promptCache) {
         promptCache = text;
         emit(OP.shopPrompt, text);
@@ -846,6 +848,7 @@ export function updateInteriors(dt) {
         else updateBank(i, now, dt);
         updateLandmarkCutaway(i, dt);
     }
+    updateSafehouses(dt);
     updateLowReady(now);
     updatePrompt();
 }

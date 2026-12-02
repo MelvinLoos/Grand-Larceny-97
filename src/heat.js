@@ -187,6 +187,14 @@ export function clearHeat() {
     heat.cooling = false;
     heat.dispatchCd = 0;
     heat.fillTimer = 0;
+    standDownPursuit();
+    setWantedCooling(false);
+    updateHUD();
+}
+
+// Every pursuer stands down and roadblocks dissolve, WITHOUT touching player.wanted: a safehouse rest calls off the
+// current chase but keeps whatever stars are left (the dispatcher refills to the new, lower tier after its cooldown).
+export function standDownPursuit() {
     for (const c of cars) {
         if (c.pursuit) releasePursuer(c);
         if (c.roadblock) {
@@ -197,8 +205,6 @@ export function clearHeat() {
     }
     for (const rb of roadblocks) rb.expire = true;
     for (const p of peds) delete p.cover;
-    setWantedCooling(false);
-    updateHUD();
 }
 
 // --- DISPATCH: pursuit caps, replacements, unit mix ---

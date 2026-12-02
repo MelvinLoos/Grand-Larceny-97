@@ -47,7 +47,8 @@ describe('flat tile storage', () => {
                         'gun_shop',
                         'store',
                         'mall',
-                        'bank'
+                        'bank',
+                        'safehouse'
                     ].includes(m.kind);
                 if (registered) {
                     rows++;
@@ -61,7 +62,8 @@ describe('flat tile storage', () => {
                         gun_shop: BK.GUN_SHOP,
                         store: BK.STORE,
                         mall: BK.MALL,
-                        bank: BK.BANK
+                        bank: BK.BANK,
+                        safehouse: BK.SAFEHOUSE
                     };
                     expect(buildings.kind[id]).toBe(kindOf[m.kind] ?? BK.GENERIC);
                     expect([buildings.tx[id], buildings.ty[id]]).toEqual([x, y]);
