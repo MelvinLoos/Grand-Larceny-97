@@ -110,15 +110,18 @@ Both are read once at boot and then held, so the HUD clock and the wet-road trac
 
 - `index.html` — markup (HUD, title screen, manual) and SVG icon sprite
 - `src/styles/` — CSS split by area
-- `src/*.js` — ES modules: `config`, `palette`, `grime` (procedural art), `audio`, `state`, `city`, `entities`, `ai`, `combat`, `missions`, `update`, `render`, `hud`, `ui`, `telemetry`, `main`
+- `src/*.js` — ES modules: `config`, `palette`, `grime` (procedural art), `audio`, `state`, `city`, `entities`, `ai`, `combat`, `missions` (adapter), `update`, `render`, `hud`, `ui`, `telemetry`, `main`
 - `src/sim/` — headless simulation: RNG, clock, timers, traffic, citizens, parking, weather
+- `src/sim/missions/` — declarative missions: `schema`, `contacts`, `spots`, `registry`, `data/`, the dialogue walker, the stage runner and the stage primitives
+- `src/dialogue/` — the shell presentation: modal briefing frame, comms barks, the typewriter, portraits and story persistence
 - `src/world/` — city geometry, signals, lanes, barriers, decals and the spatial hash
 - `src/ecs/` — bitECS components plus the car/ped/player/bullet stores
 - `src/render/` — the Pixi v8 backend, lighting, particles and HUD sprites
 - `src/types.d.ts` — domain records used by the `// @ts-check` modules (see `tsconfig.json`)
 - `src/assets/sprites/` — optional PNG overrides (see `src/grime.js`)
-- `tests/` — Vitest suites (`golden`, `soak`, `traffic`, …) and their snapshots
-- `e2e/` — Playwright smoke test, driven by `playwright.config.js`
+- `tests/` — Vitest suites (`golden`, `soak`, `traffic`, `missions`, …) and their snapshots
+- `e2e/` — Playwright smoke + dialogue specs, driven by `playwright.config.js`
+- `scripts/` — `missions-graph.mjs` (storyline validator + `docs/storyline.md` generator)
 - `public/` — icons, social image, `robots.txt`
 
 `src/sim/`, `src/world/` and `src/ecs/` are headless: ESLint forbids them from importing the browser shell or Pixi,
