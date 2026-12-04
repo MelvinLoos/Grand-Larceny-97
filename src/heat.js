@@ -118,6 +118,11 @@ function lawNear(x, y, range) {
     return false;
 }
 
+// Fresh (not the 4 Hz cached heat.seen) check: would any cop see this point right now, at the current light / rain?
+export function lawSeesPoint(x, y) {
+    return lawNear(x, y, SIGHT_RANGE * visibilityAt(illuminationAt(x, y)));
+}
+
 function onAvenue(x, y) {
     const t = tileAtWorld(x, y);
     return t === T_ROAD_H || t === T_ROAD_V || t === T_ROAD_X || t === T_PAVEMENT;
