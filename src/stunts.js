@@ -19,6 +19,7 @@ import { addScore, buzz, showBigBanner, showBreath } from './feedback.js';
 import { HAZARD } from './palette.js';
 import { RIVER, groundSurfaceAt, surfaceAt, surfaceBelow } from './river.js';
 import { camera, cars, particles, peds, player } from './state.js';
+import { simClock } from './sim/clock.js';
 import { simRand } from './sim/rng.js';
 import { spillRider } from './sim/bikes.js';
 import { freeCar } from './ecs/cars.js';
@@ -27,6 +28,10 @@ import { hasDecks } from './world/levels.js';
 import { garageAt } from './world/garages.js';
 
 const FISHES = 'SLEEPING WITH THE FISHES';
+
+// Last landing by the player's car, for the mission `stunt_jump` primitive. Written by land(); the runner reads it and
+// never has to intercept the stunt code. Plain numbers only (deterministic, no allocation per frame).
+export const lastStunt = { x: 0, y: 0, dist: 0, fromDeck: false, barge: false, at: -Infinity };
 
 // --- SPLASH: expanding foam rings + droplets + the synthesized plunge ---
 export function splashAt(x, y, heavy = true) {
@@ -282,6 +287,13 @@ function land(c, s) {
     // throws them when it comes down INTO a wall, a barrier or another car, or spun out sideways at speed
     if (c.spec.bike && c === player.inCar && badBikeLanding(c)) spillRider(c, Math.max(impact, 330), 0);
     if (c !== player.inCar || !j) return;
+
+    lastStunt.x = c.x;
+    lastStunt.y = c.y;
+    lastStunt.dist = Math.hypot(c.x - j.sx, c.y - j.sy);
+    lastStunt.fromDeck = !!j.fromDeck;
+    lastStunt.barge = !!s.barge;
+    lastStunt.at = simClock.now;
 
     camera.shake = Math.max(camera.shake, 12);
     buzz([40, 30, 60]);
