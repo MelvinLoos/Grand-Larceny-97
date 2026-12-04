@@ -251,10 +251,16 @@ export function surfaceAt(wx, wy, level = 0) {
 
 // The surface under a grounded body on `level` at height z: the next level's deck or ramp once its surface is within
 // STEP_UP of the wheels / feet (the foot of a garage ramp), else surfaceAt(level). Legacy surfaceAt with no decks.
+// A deck is floor only when its surface is within a step of the feet; a higher one is a CEILING over this spot (the roof
+// slab beyond the foot of a ramp, a floor above a car park), so a body coming down a ramp drops to the floor below
+// instead of stepping up onto the roof. Looked at from the floor above `level` down to the first one that qualifies.
 export function groundSurfaceAt(wx, wy, level, z) {
-    if (decks.length && level < MAX_LEVEL) {
-        const up = deckZAt(wx, wy, level + 1);
-        if (up >= 0 && up <= z + STEP_UP) return surfaceAt(wx, wy, level + 1);
+    if (decks.length) {
+        for (let L = Math.min(level + 1, MAX_LEVEL); L >= 1; L--) {
+            const dz = deckZAt(wx, wy, L);
+            if (dz >= 0 && dz <= z + STEP_UP) return surfaceAt(wx, wy, L);
+        }
+        return surfaceAt(wx, wy, 0);
     }
     return surfaceAt(wx, wy, level);
 }

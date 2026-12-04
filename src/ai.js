@@ -157,7 +157,7 @@ export function driveAICarToward(c, targetX, targetY, desiredSpeed, dt, brakeRat
     }
 
     let desiredAng = Math.atan2(targetY - c.y, targetX - c.x);
-    if (c.aiMode === 'police' || !isRoadTileType(tileAtWorld(c.x, c.y))) {
+    if (!c.level && (c.aiMode === 'police' || !isRoadTileType(tileAtWorld(c.x, c.y)))) {
         desiredAng = applyWallFeelers(c.x, c.y, desiredAng, 68, true);
     }
 
@@ -651,7 +651,8 @@ export function updatePoliceCarAI(c, dt) {
     const level = Math.max(1, Math.min(4, Math.floor(player.wanted)));
     const mul = c.spec.pursuitSpeed ?? WANTED_TIERS[level].speed;
     const distToPlayer = Math.hypot(player.x - c.x, player.y - c.y);
-    const clearSight = distToPlayer < 420 && hasDriveLine(c.x, c.y, player.x, player.y);
+    // on a garage deck the ground-plane flow field means nothing: a cruiser up there always heads straight for the player
+    const clearSight = distToPlayer < 420 && (c.level > 0 || hasDriveLine(c.x, c.y, player.x, player.y));
     const pc = player.inCar;
 
     // The player is on another floor of a garage (or this cruiser is up on one and the player is below): climb or

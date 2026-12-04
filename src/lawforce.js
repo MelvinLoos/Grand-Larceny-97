@@ -244,7 +244,8 @@ export function updateLawPed(p, dt, distP, canSee) {
         }
     } else {
         let moveAng = Math.atan2(ty - p.y, tx - p.x);
-        if (!canSee && !portal) {
+        if (!canSee && !portal && !p.level) {
+            // (on a garage deck the ground-plane flow field means nothing: head straight for the target)
             // Follow flow-field around building corners!
             const ptx = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(p.x / TILE)));
             const pty = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(p.y / TILE)));
@@ -258,7 +259,8 @@ export function updateLawPed(p, dt, distP, canSee) {
                 }
             }
         }
-        p.angle = steerAroundTrunks(p.x, p.y, applyWallFeelers(p.x, p.y, moveAng, 28));
+        // (the wall feelers and trunk steering read the ground plane: up on a deck they would shove him off the route)
+        p.angle = p.level ? moveAng : steerAroundTrunks(p.x, p.y, applyWallFeelers(p.x, p.y, moveAng, 28));
         const holdOff = p.role === 'swat' ? 150 : 135;
         if (portal || (closeIn ? distT > 12 || !canSee : distP > holdOff || !canSee)) {
             const nx = p.x + Math.cos(p.angle) * p.speed * dt;

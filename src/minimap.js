@@ -102,6 +102,16 @@ function bakeCity() {
         g.strokeStyle = INK;
         g.lineWidth = 1;
         g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+        if (gar.entry) {
+            // the way in: a blue plate on the avenue edge, so it is not mistaken for the precinct's 'P'
+            const ex = (gar.entry.x / TILE) * PX;
+            const ey = (gar.entry.y / TILE) * PX;
+            g.fillStyle = '#1d4f9a';
+            g.fillRect(ex - 4, ey - 4, 8, 8);
+            g.strokeStyle = PAPER;
+            g.lineWidth = 1;
+            g.strokeRect(ex - 3.5, ey - 3.5, 7, 7);
+        }
     }
     return c;
 }

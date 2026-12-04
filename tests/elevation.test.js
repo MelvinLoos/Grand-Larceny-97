@@ -113,6 +113,11 @@ describe('car vertical: level transitions and landing', () => {
         stunts.updateCarVertical(c, DT);
         expect(c.level).toBe(1);
         expect(c.airborne).toBe(false);
+        // up the slope in car-sized steps (a deck more than a step above the wheels is a ceiling, not a teleport target)
+        for (let px = x + 5; px <= x + 199; px += 4) {
+            c.x = px;
+            stunts.updateCarVertical(c, DT);
+        }
         c.x = x + 199;
         stunts.updateCarVertical(c, DT);
         expect(c.z).toBeCloseTo(DECK_Z * (199 / 200), 5);

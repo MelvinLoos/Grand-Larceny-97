@@ -29,14 +29,15 @@ export const KICKER_Z = 92; // roof lip height
 export const SKY_Z = 48; // Plaza Skydeck floor
 export const SLAB_T = 14; // visual slab thickness: a deck's underside is SLAB_T below its surface
 export const PARAPET_H = 12; // a deck-edge barrier stands this far above its floor
-const RAIL_T = 6; // barrier thickness
+const RAIL_T = 12; // barrier thickness: thicker than a fast car's 10 px physics sub-step, so it can never tunnel through
 
 /**
  * @typedef {{ x: number, y: number, level: number }} NavNode
  * @typedef {{
  *   id: string, name: string, lotId: string | null, level0: number, top: number,
  *   x0: number, y0: number, x1: number, y1: number,
- *   nav: NavNode[], navEnd: number[], cars: any[], pickups: any[], lamps: {x:number,y:number,level:number}[]
+ *   nav: NavNode[], navEnd: number[], cars: any[], pickups: any[], lamps: {x:number,y:number,level:number}[],
+ *   entry?: { x: number, y: number, dx: number, y0: number, y1: number }
  * }} Garage
  */
 /** @type {Garage[]} */
@@ -46,6 +47,11 @@ export const GARAGES = [];
 // (a tree canopy would otherwise draw straight through a slab). Positions only: no draw from any random stream.
 /** @type {{ x: number, y: number }[]} */
 export const GARAGE_CLEAR = [];
+
+// Pole signs that lead the way to a garage's entrance (world/garages.js builds them with the garage). Static props:
+// drawn by render/garages.js, never collided with, never in LANDMARKS. `angle` is the way the arrow points.
+/** @type {{ garage: string, label: string, x: number, y: number, angle: number }[]} */
+export const GARAGE_SIGNS = [];
 
 export const garageById = (id) => GARAGES.find((g) => g.id === id) ?? null;
 // Lots owned by a garage: the PR 22 ambient parking life (pull-in / pull-out) stays out of them, because its straight
@@ -93,9 +99,9 @@ function addBox(level, x0, y0, x1, y1, top) {
 
 /** Builds one garage from the shared template (mirror = flip east-west). */
 function buildGarage({ id, name, lotId, ox, oy, mirror, kicker, cars, pickups }) {
-    const R0 = [232, 90, 432, 180]; // L1 -> street ramp, foot on the east edge
-    const R1 = [110, 250, 330, 340]; // L1 -> roof ramp, foot on the west
-    const K = [150, 0, 282, 40]; // roof launch kicker (north lip)
+    const R0 = [232, 90, 432, 190]; // street -> L1, a two-lane ramp whose foot is on the east edge
+    const R1 = [110, 332, 330, 432]; // L1 -> roof along the south wall: foot on the west, top in the south-east corner
+    const K = [300, 0, 420, 40]; // roof launch kicker (north lip), straight north of R1's exit: a 290 px run-up
     const FOOT = [0, 0, S, S];
 
     const rect = ([x0, y0, x1, y1]) =>
@@ -139,11 +145,10 @@ function buildGarage({ id, name, lotId, ox, oy, mirror, kicker, cars, pickups })
         box(lvl, [R0[0], R0[1], R0[2], R0[1] + T], top);
         box(lvl, [R0[0], R0[3] - T, R0[2], R0[3]], top);
     }
-    // R1: foot-zone rails on L1 (so nobody climbs on from the side), full-length rails on the ramp itself
+    // R1 runs along the south wall (the perimeter is its south rail): a foot-zone rail on L1 so nobody climbs on from
+    // the north side, and a full-length rail on the ramp itself
     box(1, [R1[0], R1[1], R1[0] + 60, R1[1] + T], t1);
-    box(1, [R1[0], R1[3] - T, R1[0] + 60, R1[3]], t1);
     box(2, [R1[0], R1[1], R1[2], R1[1] + T], t2);
-    box(2, [R1[0], R1[3] - T, R1[2], R1[3]], t2);
     // roof perimeter (the kicker is a gap in the north edge)
     if (kicker) {
         box(2, [0, 0, K[0], T], t2);
@@ -158,13 +163,14 @@ function buildGarage({ id, name, lotId, ox, oy, mirror, kicker, cars, pickups })
     // --- waypoints for the law (up the ramps; reversed to come down) ---
     const node = (x, y, level) => ({ x: px(x), y: py(y), level });
     const nav = [
-        node(452, 135, 0), // out on the east avenue
-        node(340, 135, 1), // up R0
-        node(200, 135, 1), // L1, clear of R0's rails
-        node(56, 135, 1),
-        node(56, 295, 1),
-        node(170, 295, 2), // up R1
-        node(360, 295, 2) // the roof, past R1's top
+        node(452, 140, 0), // out on the avenue, in front of the entrance
+        node(340, 140, 1), // up R0
+        node(200, 140, 1), // L1, clear of R0's rails
+        node(56, 140, 1), // west wall
+        node(56, 382, 1), // down the west side: a straight run to R1's foot, no U-turn
+        node(170, 382, 2), // up R1
+        node(365, 382, 2), // the roof, past R1's top
+        node(385, 290, 2) // and north of R1's rail, in the open: from here a straight line to anywhere on the roof is clear
     ];
     const f0 = rect(FOOT);
 
@@ -180,7 +186,7 @@ function buildGarage({ id, name, lotId, ox, oy, mirror, kicker, cars, pickups })
         x1: f0.x1,
         y1: f0.y1,
         nav,
-        navEnd: [0, 2, 6], // last waypoint to follow when the target stands on level 0 / 1 / 2
+        navEnd: [0, 2, 7], // last waypoint to follow when the target stands on level 0 / 1 / 2
         cars: cars.map((c) => ({
             type: c.type,
             x: px(c.x),
@@ -199,6 +205,18 @@ function buildGarage({ id, name, lotId, ox, oy, mirror, kicker, cars, pickups })
             { x: px(320), y: py(380), level: 1 }
         ]
     };
+    // the entrance: the R0 foot on the avenue edge. `dx` points into the garage; `y0` / `y1` span the opening
+    const ex = px(S);
+    const ey = py((R0[1] + R0[3]) / 2);
+    g.entry = { x: ex, y: ey, dx: mirror ? 1 : -1, y0: py(R0[1]), y1: py(R0[3]) };
+    // signs stand at the avenue edge by the garage: two on each approach (a block and two away) pointing at the
+    // entrance, plus one beside the opening itself pointing in
+    const sx = ex + (mirror ? -12 : 12);
+    for (const d of [230, 460]) {
+        GARAGE_SIGNS.push({ garage: id, label: name, x: sx, y: ey - d, angle: Math.PI / 2 });
+        GARAGE_SIGNS.push({ garage: id, label: name, x: sx, y: ey + d, angle: -Math.PI / 2 });
+    }
+    GARAGE_SIGNS.push({ garage: id, label: name, x: sx, y: ey - 80, angle: mirror ? 0 : Math.PI });
     GARAGES.push(g);
     return g;
 }
@@ -229,6 +247,7 @@ function buildSkydeck() {
         addBox(lvl, RX1 - RAIL_T, RY0, RX1, Y0, top);
     }
     const cx = (RX0 + RX1) / 2;
+    GARAGE_SIGNS.push({ garage: id, label: 'PLAZA SKYDECK', x: RX0 - 18, y: Y0 - 70, angle: Math.PI / 2 });
     GARAGES.push({
         id,
         name: 'PLAZA SKYDECK',
@@ -265,6 +284,7 @@ function buildSkydeck() {
 export function stampGarages(lots) {
     resetDecks();
     GARAGES.length = 0;
+    GARAGE_SIGNS.length = 0;
     const lot = (id) => lots.find((l) => l.id === id);
     const fin = lot('downtown-financial');
     const har = lot('harbor-yard');
@@ -278,11 +298,11 @@ export function stampGarages(lots) {
             mirror: false,
             kicker: true,
             cars: [
-                { type: 'cabbie', x: 300, y: 360, angle: Math.PI, level: 1 },
+                { type: 'cabbie', x: 330, y: 230, angle: Math.PI, level: 1 },
                 { type: 'blitz', x: 80, y: 120, angle: 0, level: 2 }
             ],
             pickups: [
-                { kind: 'armor', color: '#5a8fd6', x: 380, y: 60, level: 2, seed: 0.7 },
+                { kind: 'armor', color: '#5a8fd6', x: 60, y: 60, level: 2, seed: 0.7 },
                 {
                     kind: 'weapon',
                     slot: WIDX.grenade,
@@ -307,10 +327,10 @@ export function stampGarages(lots) {
             mirror: true,
             kicker: false,
             cars: [
-                { type: 'van', x: 300, y: 360, angle: Math.PI, level: 1 },
+                { type: 'van', x: 330, y: 230, angle: Math.PI, level: 1 },
                 { type: 'hauler', x: 80, y: 120, angle: 0, level: 2 }
             ],
-            pickups: [{ kind: 'health', color: '#3fbf5f', x: 380, y: 60, level: 2, seed: 3.3 }]
+            pickups: [{ kind: 'health', color: '#3fbf5f', x: 60, y: 60, level: 2, seed: 3.3 }]
         });
     buildSkydeck();
     finalizeDecks();

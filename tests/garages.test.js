@@ -98,20 +98,21 @@ describe('garage layout', () => {
         expect(z(233, 135, 1)).toBeCloseTo(40, 0);
         expect(z(431, 135, 1)).toBeLessThan(1);
         // R1: L1 at its foot, the roof at its top
-        expect(z(109, 295, 1)).toBe(40);
-        expect(z(111, 295, 2)).toBeCloseTo(40.4, 0);
-        expect(z(329, 295, 2)).toBeCloseTo(79.6, 0);
-        expect(z(331, 295, 2)).toBe(80);
+        expect(z(109, 382, 1)).toBe(40);
+        expect(z(111, 382, 2)).toBeCloseTo(40.4, 0);
+        expect(z(329, 382, 2)).toBeCloseTo(79.6, 0);
+        expect(z(331, 382, 2)).toBe(80);
         // kicker: the roof at its back, 92 at the lip
-        expect(z(216, 41, 2)).toBe(80);
-        expect(z(216, 1, 2)).toBeGreaterThan(91);
+        expect(z(360, 41, 2)).toBe(80);
+        expect(z(360, 1, 2)).toBeGreaterThan(91);
     });
 
     it('keeps the ramps, their walls and the pillars clear of every lot stall, wheel stop, booth and the mouth lane', async () => {
         const { fin, sim, levels, barriers } = await garageSim();
         const lot = sim.city.LANDMARKS.parkingLots.find((l) => l.id === 'downtown-financial');
-        const ramps = levels.decks.filter((d) => d.garage === 'financial' && d.kind === 'ramp');
-        expect(ramps).toHaveLength(2);
+        // R0 is the only ramp that meets the street floor (R1 floats above the south stalls with 29+ px of headroom)
+        const ramps = levels.decks.filter((d) => d.garage === 'financial' && d.kind === 'ramp' && d.level === 1);
+        expect(ramps).toHaveLength(1);
         const solids = [];
         for (const s of lot.stalls) solids.push({ x0: s.x - 32, x1: s.x + 32, y0: s.y - 34, y1: s.y + 34 });
         for (const b of barriers.allBarriers)
@@ -137,7 +138,7 @@ describe('garage layout', () => {
         expect(walls.length).toBeGreaterThan(0);
         for (const w of walls) {
             expect(w.x0).toBeGreaterThanOrEqual(fin.x0 + 232);
-            expect(w.y0 >= fin.y0 + 90 && w.y1 <= fin.y0 + 180).toBe(true);
+            expect(w.y0 >= fin.y0 + 90 && w.y1 <= fin.y0 + 190).toBe(true);
             for (const s of solids) expect(overlap(s, w)).toBe(false);
         }
         const laneX = lot.mouth.x;
@@ -221,8 +222,8 @@ describe('driving the garages', () => {
 
     it('lets a street car into the R0 foot between the walls and takes it up', async () => {
         const { sim, fin } = await garageSim();
-        const c = putCar(sim, 'hauler', fin.x0 + 470, fin.y0 + 135, 0, 0, Math.PI); // the widest rig in the fleet
-        const r = trace(sim, c, [{ x: fin.x0 + 300, y: fin.y0 + 135 }], 140, 400);
+        const c = putCar(sim, 'hauler', fin.x0 + 470, fin.y0 + 140, 0, 0, Math.PI); // the widest rig in the fleet
+        const r = trace(sim, c, [{ x: fin.x0 + 300, y: fin.y0 + 140 }], 140, 400);
         expect(r.reached).toBe(1);
         expect(c.level).toBe(1);
         expect(c.z).toBeGreaterThan(20);
@@ -240,7 +241,7 @@ describe('driving the garages', () => {
     it('never lets ambient traffic or lot cars climb a ramp, but lets the law and the player', async () => {
         const { sim, fin, stunts } = await garageSim();
         const foot = (aiMode) => {
-            const c = putCar(sim, 'hellcrab', fin.x0 + 425, fin.y0 + 135, 0, 0, Math.PI);
+            const c = putCar(sim, 'hellcrab', fin.x0 + 425, fin.y0 + 140, 0, 0, Math.PI);
             c.aiMode = aiMode;
             stunts.updateCarVertical(c, DT);
             return c.level;
@@ -301,6 +302,132 @@ describe('driving the garages', () => {
     });
 });
 
+describe('finding the entrance', () => {
+    it('gives each garage an entrance on its R0 foot and avenue signs that point at it, standing on open ground', async () => {
+        const { sim, garages, fin, har, sky } = await garageSim();
+        for (const g of [fin, har]) {
+            expect(g.entry).toBeTruthy();
+            expect(g.entry.dx).toBe(g === fin ? -1 : 1); // downtown opens east, the mirrored harbor garage west
+            expect(g.entry.y1 - g.entry.y0).toBe(100);
+            const mine = garages.GARAGE_SIGNS.filter((sg) => sg.garage === g.id);
+            expect(mine).toHaveLength(5);
+            for (const sg of mine) {
+                expect(sim.city.isSolidAt(sg.x, sg.y, 10), `${sg.x},${sg.y}`).toBe(false);
+                if (Math.abs(Math.cos(sg.angle)) < 0.01) {
+                    // an avenue sign: stepping the way its arrow points closes the gap to the entrance
+                    const here = Math.hypot(g.entry.x - sg.x, g.entry.y - sg.y);
+                    const step = 40;
+                    const ahead = Math.hypot(
+                        g.entry.x - (sg.x + Math.cos(sg.angle) * step),
+                        g.entry.y - (sg.y + Math.sin(sg.angle) * step)
+                    );
+                    expect(ahead).toBeLessThan(here);
+                } else expect(Math.sign(Math.cos(sg.angle))).toBe(g.entry.dx); // the one beside the opening points in
+            }
+        }
+        const skySign = garages.GARAGE_SIGNS.find((sg) => sg.garage === 'skydeck');
+        expect(sim.city.isSolidAt(skySign.x, skySign.y, 10)).toBe(false);
+        expect(skySign.x).toBeLessThan(sky.x1);
+    });
+});
+
+describe('getting back down', () => {
+    for (const id of ['financial', 'harbor']) {
+        it(`drives ${id}: roof -> R1 -> L1 -> R0 -> street, level by level, never stuck`, async () => {
+            const t = await garageSim({ populate: true });
+            const g = t.garages.garageById(id);
+            const route = [...g.nav].reverse();
+            const c = putCar(t.sim, 'hellcrab', route[0].x, route[0].y, 2, 80, Math.PI);
+            t.player.x = t.camera.x = g.x0 - 120;
+            t.player.y = t.camera.y = g.y0 + 216;
+            const r = trace(t.sim, c, route, 150, 1600);
+            expect(r.reached).toBe(route.length);
+            expect([...r.levels].sort()).toEqual([0, 1, 2]);
+            expect(r.airborne).toBe(false);
+            expect(c.level).toBe(0);
+            expect(c.z).toBeLessThan(2);
+        });
+
+        it(`${id}: every open cell of L1 and the roof can reach the street (and back), at car size`, async () => {
+            const { sim, garages, levels } = await garageSim();
+            const g = garages.garageById(id);
+            const { blockerAt } = sim.city;
+            const STEP = 12;
+            const R = 16;
+            const key = (cx, cy, lv) => (lv * 4096 + cy) * 4096 + cx;
+            const cells = new Map(); // key -> { x, y, lv, z }
+            const open = []; // every drivable cell on a stacked level
+            for (let y = g.y0; y < g.y1; y += STEP)
+                for (let x = g.x0; x < g.x1; x += STEP) {
+                    for (const lv of [1, 2]) {
+                        const s = sim.river.surfaceAt(x, y, lv);
+                        if (s.level !== lv) continue;
+                        // fully on the deck (every hull corner), not hanging over its edge
+                        const on = [-R, R].every((dx) =>
+                            [-R, R].every((dy) => levels.deckZAt(x + dx, y + dy, lv) >= 0)
+                        );
+                        // and not inside a rail: a barrier thinner than the hull slips between the four corner probes
+                        const clear = [
+                            [0, 0],
+                            [R, 0],
+                            [-R, 0],
+                            [0, R],
+                            [0, -R]
+                        ].every(([dx, dy]) => !sim.river.lowBarrierAt(x + dx, y + dy, s.z, false, lv));
+                        // and a spot a car would actually stand on at that level (the first metres of a ramp over L1 are the ramp)
+                        const stands = sim.river.groundSurfaceAt(x, y, lv, s.z).level === lv;
+                        if (on && clear && stands && !blockerAt(x, y, R, s.z, lv)) open.push({ x, y, lv });
+                    }
+                }
+            expect(open.length).toBeGreaterThan(100);
+            // breadth-first drive from `start` over the real surface / collision rules
+            const reach = (start) => {
+                const seen = new Set([key(Math.round(start.x / STEP), Math.round(start.y / STEP), start.lv)]);
+                const q = [{ ...start, z: sim.river.groundSurfaceAt(start.x, start.y, start.lv, start.z).z }];
+                while (q.length) {
+                    const c = q.pop();
+                    for (const [dx, dy] of [
+                        [STEP, 0],
+                        [-STEP, 0],
+                        [0, STEP],
+                        [0, -STEP]
+                    ]) {
+                        const x = c.x + dx;
+                        const y = c.y + dy;
+                        if (x < g.x0 - 160 || x > g.x1 + 160 || y < g.y0 - 160 || y > g.y1 + 160) continue;
+                        const s = sim.river.groundSurfaceAt(x, y, c.lv, c.z);
+                        if (s.water || Math.abs(s.z - c.z) > 8) continue; // a drop is a fall, not a drive
+                        const lv = s.level;
+                        const z = s.z;
+                        if (blockerAt(x, y, R, z, lv)) continue;
+                        const k = key(Math.round(x / STEP), Math.round(y / STEP), lv);
+                        if (seen.has(k)) continue;
+                        seen.add(k);
+                        q.push({ x, y, lv, z });
+                    }
+                }
+                return seen;
+            };
+            const at = (n) => ({
+                x: Math.round(n.x / STEP) * STEP,
+                y: Math.round(n.y / STEP) * STEP,
+                lv: n.level,
+                z: n.level === 2 ? 80 : n.level === 1 ? 40 : 0
+            });
+            const fromStreet = reach(at(g.nav[0]));
+            const fromRoof = reach(at(g.nav[g.nav.length - 1]));
+            const k = (c) => key(Math.round(c.x / STEP), Math.round(c.y / STEP), c.lv);
+            // up: the street reaches every L1 / roof cell; down: from the roof the street is reachable again
+            const lost = open.filter((c) => !fromStreet.has(k(c)));
+            expect(lost.slice(0, 5), `${lost.length} cells not reachable from the street`).toEqual([]);
+            expect(fromRoof.has(k(at(g.nav[0])))).toBe(true);
+            const stuck = open.filter((c) => !fromRoof.has(k(c)));
+            expect(stuck.slice(0, 5), `${stuck.length} cells you could not drive back down from`).toEqual([]);
+            cells.clear();
+        });
+    }
+});
+
 describe('cutaway: slab fade per viewer level', () => {
     it('fades only the slabs above the viewer, and only from inside the garage', async () => {
         const { garages } = await garageSim();
@@ -335,7 +462,7 @@ describe('waypoint navigation for the law', () => {
         const { garages, fin } = await garageSim();
         const body = { x: fin.nav[0].x + 200, y: fin.nav[0].y, level: 0 };
         const v = walk(garages, body, 2, fin.x0 + 216, fin.y0 + 200);
-        expect(v.map((n) => fin.nav.indexOf(n))).toEqual([0, 1, 2, 3, 4, 5, 6]);
+        expect(v.map((n) => fin.nav.indexOf(n))).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
         expect(garages.garageNav(body, 2, fin.x0 + 216, fin.y0 + 200, 99)).toBeNull();
     });
 
@@ -348,9 +475,10 @@ describe('waypoint navigation for the law', () => {
 
     it('comes down by the reverse chain, handing over once on the target floor', async () => {
         const { garages, fin } = await garageSim();
-        const body = { x: fin.nav[6].x, y: fin.nav[6].y, level: 2 };
+        const last = fin.nav.length - 1;
+        const body = { x: fin.nav[last].x, y: fin.nav[last].y, level: 2 };
         const v = walk(garages, body, 0, fin.nav[0].x + 100, fin.nav[0].y);
-        expect(v.map((n) => fin.nav.indexOf(n))).toEqual([5, 4, 3, 2, 1, 0]);
+        expect(v.map((n) => fin.nav.indexOf(n))).toEqual([6, 5, 4, 3, 2, 1, 0]);
         const onL1 = { x: fin.nav[3].x, y: fin.nav[3].y, level: 1 };
         const v1 = walk(garages, onL1, 0, fin.nav[0].x + 100, fin.nav[0].y);
         expect(v1.map((n) => fin.nav.indexOf(n))).toEqual([2, 1, 0]);
@@ -429,7 +557,7 @@ describe('rooftop kicker and the Plaza Skydeck', () => {
     async function fly(speed) {
         const t = await garageSim();
         const { sim, fin, player } = t;
-        const c = putCar(sim, 'hellcrab', fin.x0 + 216, fin.y0 + 110, 2, 80, -Math.PI / 2);
+        const c = putCar(sim, 'hellcrab', fin.x0 + 360, fin.y0 + 110, 2, 80, -Math.PI / 2);
         c.driver = true;
         player.inCar = c;
         player.x = c.x;
