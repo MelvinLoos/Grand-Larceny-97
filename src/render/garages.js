@@ -303,10 +303,12 @@ export class GarageView {
     /** Eases every slab towards its cutaway alpha for a viewer at (x, y) on `viewerLevel`. */
     update(viewerLevel, x, y) {
         if (decks.length && this.built !== decks[0]) this.build();
+        let insideAny = false;
         for (const g of GARAGES) {
             const byLevel = this.boxes.get(g.id);
             if (!byLevel) continue;
             const inside = x >= g.x0 - 24 && x < g.x1 + 24 && y >= g.y0 - 24 && y < g.y1 + 24;
+            insideAny ||= inside;
             for (const [level, b] of byLevel) {
                 const target = slabAlpha(level, viewerLevel, inside);
                 if (b.alpha !== target) {
@@ -316,5 +318,9 @@ export class GarageView {
                 }
             }
         }
+        // inside a garage, whole floors above the viewer are hidden: their slab AND the cars, walkers and pickups on them
+        this.levels.forEach((u, level) => {
+            if (u?.root) u.root.visible = !(insideAny && level > viewerLevel);
+        });
     }
 }

@@ -409,5 +409,6 @@ export function garageNav(b, tlevel, px, py, now, arrive = 56) {
     }
 }
 
-// Slab fade for the cutaway: a deck above the viewer's floor turns see-through while the viewer is inside its garage
-export const slabAlpha = (slabLevel, viewerLevel, inside) => (inside && slabLevel > viewerLevel ? 0.25 : 1);
+// Cutaway: while the viewer is inside a garage, every floor ABOVE theirs is gone (slab, cars, walkers, pickups): you only
+// see your own floor, never a car on the level overhead
+export const slabAlpha = (slabLevel, viewerLevel, inside) => (inside && slabLevel > viewerLevel ? 0 : 1);

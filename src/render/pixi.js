@@ -193,6 +193,7 @@ export async function initPixi(wrapper, gameCanvas) {
         const slab = root.addChild(new Container());
         const items = root.addChild(new Container());
         upperLv[level] = {
+            root,
             slab,
             items,
             walkers: root.addChild(new Container()),

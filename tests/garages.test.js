@@ -428,14 +428,14 @@ describe('getting back down', () => {
     }
 });
 
-describe('cutaway: slab fade per viewer level', () => {
-    it('fades only the slabs above the viewer, and only from inside the garage', async () => {
+describe('cutaway: floors above the viewer disappear', () => {
+    it('hides only the floors above the viewer, and only from inside the garage', async () => {
         const { garages } = await garageSim();
         const { slabAlpha } = garages;
-        // viewer under the decks (level 0): L1 and L2 both see-through
-        expect([slabAlpha(1, 0, true), slabAlpha(2, 0, true)]).toEqual([0.25, 0.25]);
-        // viewer on L1: the roof is see-through, L1 itself solid
-        expect([slabAlpha(1, 1, true), slabAlpha(2, 1, true)]).toEqual([1, 0.25]);
+        // viewer under the decks (level 0): L1 and L2 both gone
+        expect([slabAlpha(1, 0, true), slabAlpha(2, 0, true)]).toEqual([0, 0]);
+        // viewer on L1: the roof is gone, L1 itself solid
+        expect([slabAlpha(1, 1, true), slabAlpha(2, 1, true)]).toEqual([1, 0]);
         // viewer on the roof: everything solid
         expect([slabAlpha(1, 2, true), slabAlpha(2, 2, true)]).toEqual([1, 1]);
         // outside the footprint nothing fades, whatever the level
