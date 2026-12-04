@@ -12,7 +12,7 @@ import {
     SWIM_TIME,
     TILE
 } from './config.js';
-import { isSolidAt, pickRoadSpawnNear } from './city.js';
+import { blockerAt, isSolidAt, normalizeAngle, pickRoadSpawnNear } from './city.js';
 import { getDistrictAt } from './districts.js';
 import { addCar, createCar, pickCarType } from './entities.js';
 import { addScore, buzz, showBigBanner, showBreath } from './feedback.js';
@@ -229,6 +229,19 @@ export function updateCarVertical(c, dt) {
     c.rampBascule = s.ramp && s.bascule;
 }
 
+function badBikeLanding(c) {
+    const sp = Math.hypot(c.vx, c.vy);
+    if (sp > 180 && Math.abs(normalizeAngle(c.angle - Math.atan2(c.vy, c.vx))) > Math.PI * 0.45) return true; // spun out
+    if (blockerAt(c.x, c.y, c.spec.w * 0.52, c.z, c.level)) return true; // came down inside a wall or barrier
+    return cars.some(
+        (o) =>
+            o !== c &&
+            o.hp > 0 &&
+            o.level === c.level &&
+            Math.hypot(o.x - c.x, o.y - c.y) < (c.spec.w + o.spec.w) * 0.78
+    );
+}
+
 function land(c, s) {
     const impact = -c.vz;
     const j = c.jump;
@@ -265,7 +278,9 @@ function land(c, s) {
     }
     const tol = c.spec.landTol ?? 420;
     if (impact > tol) damageCar(c, (impact - tol) * 0.12);
-    spillRider(c, impact, tol); // a bike throws its rider on a hard landing
+    // A bike keeps its rider through a clean upright landing, however hard the drop (the suspension soaks it): it only
+    // throws them when it comes down INTO a wall, a barrier or another car, or spun out sideways at speed
+    if (c.spec.bike && c === player.inCar && badBikeLanding(c)) spillRider(c, Math.max(impact, 330), 0);
     if (c !== player.inCar || !j) return;
 
     camera.shake = Math.max(camera.shake, 12);

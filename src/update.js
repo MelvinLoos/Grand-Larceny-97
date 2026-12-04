@@ -116,6 +116,7 @@ import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
 import { slideGrip, tractionAt } from './sim/traction.js';
 import { SPILL, spillRider } from './sim/bikes.js';
+import { depenetrateCar, depenetrateWalker } from './sim/unstick.js';
 import { towLoad, towTopMul, updateTow } from './sim/tow.js';
 import { PF } from './world/pools.js';
 import { recountResidents } from './world/chunks.js';
@@ -834,26 +835,34 @@ export function update(dt) {
             const { mx, my, pace, moving } = footCommand(it);
             if (moving) {
                 const walkSpeed = (player.swimming ? 95 : 165) * pace;
-                const nx = player.x + mx * walkSpeed * dt;
-                const ny = player.y + my * walkSpeed * dt;
                 const lv = player.level;
-                if (
-                    !walkBlockedAt(nx, player.y, 11, lv, player.z) &&
-                    !trunkBlocks(player.x, player.y, nx, player.y, 11)
-                )
-                    player.x = nx;
-                if (
-                    !walkBlockedAt(player.x, ny, 11, lv, player.z) &&
-                    !trunkBlocks(player.x, player.y, player.x, ny, 11)
-                )
-                    player.y = ny;
+                // 4 px pieces (a normal step is under 3 px, so this only splits a hitch-spike step)
+                const pieces = Math.max(1, Math.ceil((walkSpeed * dt) / 4));
+                const sx = (mx * walkSpeed * dt) / pieces;
+                const sy = (my * walkSpeed * dt) / pieces;
+                for (let k = 0; k < pieces; k++) {
+                    const nx = player.x + sx;
+                    const ny = player.y + sy;
+                    if (
+                        !walkBlockedAt(nx, player.y, 11, lv, player.z) &&
+                        !trunkBlocks(player.x, player.y, nx, player.y, 11)
+                    )
+                        player.x = nx;
+                    if (
+                        !walkBlockedAt(player.x, ny, 11, lv, player.z) &&
+                        !trunkBlocks(player.x, player.y, player.x, ny, 11)
+                    )
+                        player.y = ny;
+                }
                 player.angle = Math.atan2(my, mx);
                 player.walkCycle += dt * 12 * pace;
             }
 
             followWalkerSurface(player);
             updateSwim(dt);
-            if (nearInterior(player.x, player.y)) depenetrateInterior(player, 11); // never wedge on a shop jamb
+            if (nearInterior(player.x, player.y))
+                depenetrateInterior(player, 11); // never wedge on a shop jamb
+            else depenetrateWalker(player); // ...or inside any other wall edge: out to the nearest walkable spot
 
             // Aim toward mouse when firing with mouse
             if (mouse.down) {
@@ -970,7 +979,9 @@ export function update(dt) {
         const safeX = c.x;
         const safeY = c.y;
         // (a hooked car is moved by sim/tow.js after this pass: no integration here)
-        const steps = c.towedBy ? 0 : Math.min(6, Math.max(1, Math.ceil((Math.hypot(c.vx, c.vy) * dt) / 10)));
+        // 4 px pieces: thinner than the 8-12 px parapets and rails, so even a 600 px/s car (or a 1/20 s hitch step) never
+        // jumps a wall; the pieces only exist above 240 px/s, a slower car still takes one
+        const steps = c.towedBy ? 0 : Math.min(24, Math.max(1, Math.ceil((Math.hypot(c.vx, c.vy) * dt) / 4)));
         const sdt = dt / steps;
         // a car in the air meets the barriers of whatever floor it is flying over (the roof kicker's far side)
         const lvl = c.airborne ? airborneLevel(c, rad) : c.level;
@@ -1110,6 +1121,9 @@ export function update(dt) {
                 o.vy = avgVy + nyCol * 90 * (1 - cShare);
             }
         }
+
+        // A hull the shove, a spin or a hitch step left inside a wall is pushed to the nearest clear spot
+        depenetrateCar(c, c === player.inCar);
 
         // Cars vs people on foot. A fast car driving INTO someone hurts and bowls them over;
         // a parked, stopped or creeping car (or one driving away) is just a solid hull that shoves you clear.

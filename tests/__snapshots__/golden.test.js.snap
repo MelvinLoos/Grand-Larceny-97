@@ -65,8 +65,8 @@ exports[`600-tick golden run > plays out the scripted scenario and locks the res
       "bullets": 0,
       "cars": 93,
       "decals": 7,
-      "particles": 25,
-      "peds": 46,
+      "particles": 32,
+      "peds": 44,
     },
     "events": {
       "airHorn": 3,
@@ -92,14 +92,14 @@ exports[`600-tick golden run > plays out the scripted scenario and locks the res
     "peds": [
       [
         "civilian",
-        5059.661,
-        1977.92,
+        5058.493,
+        1977.648,
         25,
       ],
       [
         "civilian",
-        5621.274,
-        1908.951,
+        5621.16,
+        1908.956,
         25,
       ],
       [
@@ -116,8 +116,8 @@ exports[`600-tick golden run > plays out the scripted scenario and locks the res
       ],
       [
         "civilian",
-        5059.83,
-        1932.364,
+        5093.438,
+        1961.239,
         25,
       ],
       [
@@ -150,7 +150,7 @@ exports[`600-tick golden run > plays out the scripted scenario and locks the res
       "x": 6212.468,
       "y": 2378.512,
     },
-    "rng": 3739741954,
+    "rng": 708445998,
     "t": 10,
   },
   "stages": {

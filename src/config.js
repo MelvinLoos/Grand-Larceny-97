@@ -545,7 +545,7 @@ export const CAR_TYPES = {
         grip: 0.88,
         steer: 1.35,
         armor: 1.15,
-        landTol: 340,
+        landTol: 540, // the suspension soaks a normal bridge or roof jump
         hp: 80,
         colors: ['#d23a2a', '#2f6db5', '#e0a21b'],
         bike: true,
