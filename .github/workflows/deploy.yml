@@ -11,16 +11,19 @@ permissions:
     pages: write
     id-token: write
 
+# PRs cancel superseded runs; pushes to main never cancel a deploy in flight.
 concurrency:
-    group: ${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: true
+    group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
     NODE_VERSION: '24'
+    # V8 bytecode cache for vitest / vite / eslint / prettier / tsc (persisted with .cache in the test jobs).
+    NODE_COMPILE_CACHE: ${{ github.workspace }}/.cache/node-compile
 
 jobs:
-    # The gate. Nothing reaches Pages without going green here.
-    test:
+    # Static gate + the one production build. Off PRs it also uploads that build for Pages.
+    checks:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v5
@@ -28,21 +31,49 @@ jobs:
               with:
                   node-version: ${{ env.NODE_VERSION }}
                   cache: npm
-                  check-latest: true
             - run: npm ci
             - run: npm run lint
             - run: npm run format:check
             - run: npm run typecheck
-            - run: npm run test:run
+            - id: pages
+              if: github.event_name != 'pull_request'
+              uses: actions/configure-pages@v6
             - run: npm run build
               env:
-                  # The build reads this for absolute Open Graph URLs; empty off Pages.
-                  SITE_URL: ''
+                  # The build reads this for absolute Open Graph URLs; empty on PRs (the step above is skipped).
+                  SITE_URL: ${{ steps.pages.outputs.base_url }}
+            - if: github.event_name != 'pull_request'
+              uses: actions/upload-pages-artifact@v5
+              with:
+                  path: dist
+
+    # The simulation suite is CPU-bound (~99% test time), so it is split across runners.
+    test:
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2, 3]
+        steps:
+            - uses: actions/checkout@v5
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: ${{ env.NODE_VERSION }}
+                  cache: npm
+            - run: npm ci
+            # After npm ci: .cache holds vitest's transformed modules, results.json (slowest files first) and the
+            # Node compile cache.
+            - uses: actions/cache@v5
+              with:
+                  path: .cache
+                  key: ${{ runner.os }}-vitest-${{ matrix.shard }}-${{ hashFiles('package-lock.json', 'vitest.config.js', 'tests/**/*.test.js') }}
+                  restore-keys: |
+                      ${{ runner.os }}-vitest-${{ matrix.shard }}-${{ hashFiles('package-lock.json') }}-
+                      ${{ runner.os }}-vitest-${{ matrix.shard }}-
+            - run: npx vitest run --shard=${{ matrix.shard }}/3
 
     # Headless Chromium smoke: boot, play, city map, pause menu, zero console errors.
-    # A separate job so the ~170 MB browser download + apt deps never slow the deploy path.
     e2e:
-        needs: test
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v5
@@ -50,7 +81,6 @@ jobs:
               with:
                   node-version: ${{ env.NODE_VERSION }}
                   cache: npm
-                  check-latest: true
             - uses: actions/cache@v5
               id: pw-cache
               with:
@@ -68,29 +98,10 @@ jobs:
                   path: playwright-report/
                   retention-days: 7
 
-    build:
-        needs: [test, e2e]
-        if: github.event_name != 'pull_request'
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@v5
-            - uses: actions/setup-node@v5
-              with:
-                  node-version: ${{ env.NODE_VERSION }}
-                  cache: npm
-                  check-latest: true
-            - run: npm ci
-            - id: pages
-              uses: actions/configure-pages@v6
-            - run: npm run build
-              env:
-                  SITE_URL: ${{ steps.pages.outputs.base_url }}
-            - uses: actions/upload-pages-artifact@v5
-              with:
-                  path: dist
-
+    # Nothing reaches Pages without every gate green.
     deploy:
-        needs: build
+        needs: [checks, test, e2e]
+        if: github.event_name != 'pull_request'
         runs-on: ubuntu-latest
         environment:
             name: github-pages

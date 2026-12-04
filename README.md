@@ -127,9 +127,10 @@ and from calling `Math.random` (the sim must replay exactly from a seed — `tes
 ## Deploying to GitHub Pages
 
 1. In the repository settings, open **Pages** and set **Source** to **GitHub Actions**.
-2. Push to `main`. `.github/workflows/deploy.yml` runs the gate first — `lint`, `format:check`, `typecheck`,
-   `test:run`, `build`, then the Playwright smoke test in a separate job — and only deploys `dist/` if all of it
-   passed. The same jobs run on every pull request, so a red build never reaches `main`.
+2. Push to `main`. `.github/workflows/deploy.yml` runs three gates in parallel — `checks` (`lint`, `format:check`,
+   `typecheck`, `build`), the Vitest suite split across three shards, and the Playwright smoke test — and only
+   deploys `dist/` if all of them passed. The same gates run on every pull request, so a red build never reaches
+   `main`.
 
 The build uses a relative base, so it works under `user.github.io/<repo>/` and on custom domains. A service
 worker makes the game installable and playable offline.
