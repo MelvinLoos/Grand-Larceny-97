@@ -199,7 +199,7 @@ class CarView {
         }
 
         // driver's door flap while jacking / entering / exiting
-        this.flap.visible = c.doorT > 0 && !c.spec.isTank;
+        this.flap.visible = c.doorT > 0 && !c.spec.isTank && !c.spec.bike;
         if (this.flap.visible) {
             this.flap.texture = fromCanvas(doorFor(skin.def.door || c.color));
             this.flap.position.set(l * 0.12, -w / 2);

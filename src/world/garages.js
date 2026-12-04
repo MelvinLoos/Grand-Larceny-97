@@ -284,7 +284,7 @@ export function stampGarages(lots) {
             kicker: true,
             cars: [
                 { type: 'cabbie', x: 330, y: 230, angle: Math.PI, level: 1 },
-                { type: 'blitz', x: 80, y: 120, angle: 0, level: 2 }
+                { type: 'unicorn', x: 80, y: 120, angle: 0, level: 2 } // the one-per-run trophy ride
             ],
             pickups: [
                 { kind: 'armor', color: '#5a8fd6', x: 60, y: 60, level: 2, seed: 0.7 },
@@ -312,7 +312,7 @@ export function stampGarages(lots) {
             mirror: true,
             kicker: false,
             cars: [
-                { type: 'van', x: 330, y: 230, angle: Math.PI, level: 1 },
+                { type: 'towtruck', x: 330, y: 230, angle: Math.PI, level: 1 },
                 { type: 'hauler', x: 80, y: 120, angle: 0, level: 2 }
             ],
             pickups: [{ kind: 'health', color: '#3fbf5f', x: 60, y: 60, level: 2, seed: 3.3 }]

@@ -541,7 +541,7 @@ export function destroyCar(car, byPlayer = true) {
         addScore(car.spec.value, car.x, car.y, 'BOOM!');
         addCrime(car.spec.isPolice ? 'copWreck' : 'wreck', { x: car.x, y: car.y });
         // Armoured van: burst 3-4 $500 cash bags onto the ground around the wreck (physical, on-foot pickup).
-        if (car.armoredLoot) spawnCashBags(car);
+        if (car.armoredLoot || car.spec.cashBags) spawnCashBags(car);
     }
     car.burnT = 20 + simRand() * 10; // the wreck burns until a fire truck douses it
     after(0.06, () => triggerExplosion(car.x, car.y, 130, byPlayer, 1, car.level));
