@@ -255,9 +255,7 @@ export class GarageView {
                 gr.box.addChild(spriteOf(labelCanvas(text, { size: 24 }), node.x + dx, node.y + dy));
             };
             const m = gar.entry.dx; // +1 when the garage opens to the west
-            word('EXIT TO STREET', gar.nav[2], -m * 6, -46, 1);
             word('UP TO ROOF', gar.nav[4], m * 92, -48, 1);
-            word('DOWN / EXIT', gar.nav[6], -m * 6, -46, 2);
             // the entrance: a striped height bar across the foot, with ENTRY painted on the road in front of it
             if (this.signs) {
                 const e = gar.entry;
@@ -269,12 +267,7 @@ export class GarageView {
                 bar.rect(bx - 3, e.y1 - 4, 22, 14).fill(0x14130f);
                 const out = -e.dx; // away from the garage, onto the avenue
                 // ENTRY painted flat on the asphalt in front of the opening (road paint, under the cars)
-                const paint = spriteOf(
-                    labelCanvas('P  ENTRY', { size: 34 }),
-                    e.x + out * 58,
-                    e.y,
-                    -out * (Math.PI / 2)
-                );
+                const paint = spriteOf(labelCanvas('ENTRY', { size: 34 }), e.x + out * 58, e.y, -out * (Math.PI / 2));
                 paint.alpha = 0.85;
                 this.paint?.addChild(paint);
             }
