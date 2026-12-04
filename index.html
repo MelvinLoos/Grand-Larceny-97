@@ -199,7 +199,8 @@
                             </div>
                         </div>
                         <div id="hud-mission-timer" hidden>
-                            <span class="lbl">Job</span><span id="mission-text"></span>
+                            <span class="lbl">Job</span><span id="mission-text"></span
+                            ><span id="mission-time" hidden></span>
                         </div>
                     </div>
                     <div class="hud-btns">
@@ -285,6 +286,29 @@
 
         <!-- Contextual indoor action prompt ([F] UZI SMG $1,200 / [TAP] STICK UP ...) -->
         <div id="shop-prompt" class="shop-prompt" hidden></div>
+
+        <!-- Dialogue: modal briefings (dimmed city, big bust, stacked choice bars) + comms barks -->
+        <section id="dialogue" hidden role="dialog" aria-modal="true" aria-label="Conversation">
+            <div class="dlg-shade" aria-hidden="true"></div>
+            <div class="dlg-frame" tabindex="-1">
+                <figure class="dlg-portrait" data-mood="neutral">
+                    <canvas id="dlg-portrait" width="128" height="128" aria-hidden="true"></canvas>
+                    <figcaption>
+                        <span id="dlg-name">CONTACT</span>
+                        <span id="dlg-role">CONTACT</span>
+                    </figcaption>
+                </figure>
+                <div class="dlg-body">
+                    <p class="dlg-text" id="dlg-text"></p>
+                    <div class="dlg-choices" id="dlg-choices" role="listbox" aria-label="Replies" hidden></div>
+                    <div class="dlg-foot">
+                        <span id="dlg-hint">ENTER</span>
+                        <span id="dlg-next" hidden>ENTER</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <div id="barks" aria-live="polite" aria-atomic="false"></div>
 
         <!-- Title screen: the box front -->
         <section id="box" aria-label="Title screen">

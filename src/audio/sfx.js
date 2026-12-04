@@ -1,6 +1,9 @@
 // --- ONE-SHOT SOUND EFFECTS: every recipe is oscillators + the shared noise buffer ---
 import { VOWELS, clamp } from './core.js';
 
+// Mood -> pitch multiplier for dialogue voice blips. Fixed table: no jitter, no randomness.
+const VOICE_PITCH = { neutral: 1, smirk: 1.04, angry: 0.88, panicked: 1.18 };
+
 // Horn voicings per car class (two-tone chords; vans get an air horn, the tank a klaxon)
 const HORNS = {
     hellcrab: { a: 659, b: 831, type: 'square', dur: 0.34, lp: 3400, gain: 0.05 },
@@ -516,5 +519,33 @@ export const sfx = {
         this.noise(v, { ftype: 'bandpass', freq: 1900, Q: 2, dur: 0.05, at: 0.07, gain: 0.12 });
         this.noise(v, { ftype: 'highpass', freq: 3800, dur: 0.18, at: 0.16, gain: 0.07, attack: 0.02 });
         this.tone(v, { type: 'sine', f0: 520, f1: 760, dur: 0.16, at: 0.16, gain: 0.04 });
+    },
+
+    // --- DIALOGUE VOICE ---
+    // One syllable of synthesized speech per typed character (the caller rate-limits: `contact.voice.every`).
+    // Pitch comes from the contact table and the mood, the vowel from the character index: identical every session,
+    // and it runs on the un-ducked UI bus so a briefing's voices stay crisp.
+    voiceBlip(contact, ch = 0, mood = 'neutral') {
+        if (!this.ctx || !this.ready() || !contact?.voice) return;
+        const v = contact.voice;
+        const pitch = VOICE_PITCH[mood] ?? 1;
+        const voice = this.voiceOn(this.uiGain, this.ctx.currentTime);
+        const vowel = VOWELS[ch % VOWELS.length];
+        this.formant(voice, {
+            at: 0,
+            dur: 0.055,
+            f0: v.f0 * pitch,
+            f1: v.f1 * pitch,
+            vowel,
+            gain: v.gain * 0.9
+        });
+        this.tone(voice, { type: 'square', f0: 1800 + (ch % 5) * 60, dur: 0.012, gain: 0.012 });
+    },
+
+    // A short synth "console" tick for a choice moving under the highlight (no voice, no randomness)
+    choiceTick() {
+        if (!this.ctx || !this.ready()) return;
+        const v = this.voiceOn(this.uiGain, this.ctx.currentTime);
+        this.tone(v, { type: 'square', f0: 2100, dur: 0.018, gain: 0.014 });
     }
 };

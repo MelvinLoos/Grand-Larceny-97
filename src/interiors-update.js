@@ -19,6 +19,7 @@ import {
     nearestInteriorPortal
 } from './interiors.js';
 import { safehouseContextAction, safehousePrompt, updateSafehouses } from './safehouse-update.js';
+import { missionPrompt, storyContextAction } from './sim/missions/index.js';
 import { audio } from './sim/audio.js';
 import { OP, emit } from './sim/events.js';
 import { simClock } from './sim/clock.js';
@@ -107,6 +108,7 @@ export function promptText(shop, zone, touch = game.touchMode) {
 
 // F / E / Enter (ui.js) and #touch-car (touch.js) route through here: interact indoors, else enter/exit a car.
 export function triggerContextAction() {
+    if (storyContextAction()) return; // a contact mission at the safehouse door wins over the house menu
     if (safehouseContextAction()) return; // PR 23: buy / rest / stash / swap / retrieve
     if (player.inCar || player.deadTimer > 0) return toggleEnterExitVehicle();
     const z = activeZone(player.x, player.y);
@@ -450,7 +452,8 @@ function updateLowReady(now) {
 
 function updatePrompt() {
     const z = activeZone(player.x, player.y);
-    const text = safehousePrompt() ?? (z ? promptText(z.shop, z.zone, game.touchMode) : '');
+    const text =
+        missionPrompt(game.touchMode) || safehousePrompt() || (z ? promptText(z.shop, z.zone, game.touchMode) : '');
     if (text !== promptCache) {
         promptCache = text;
         emit(OP.shopPrompt, text);

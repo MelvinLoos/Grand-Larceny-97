@@ -237,10 +237,36 @@ export function updateHUD() {
     $('touch-bomb').hidden = !(car && car.hasBomb && !car.bombArmed);
     $('touch-hook').hidden = !car?.spec.towHook;
     $('hud-mission-timer').hidden = !mission.active;
-    if (mission.active) $('mission-text').textContent = mission.title;
+    if (mission.active) $('mission-text').textContent = mission.objective || mission.title;
     $('hud-mission-timer').classList.toggle('kill', mission.kind === 'kill');
+    updateMissionClock();
 
     updateTouchButtons(car, w);
+}
+
+// Per-frame countdown on the Job sticker. Kept out of updateHUD (which only runs on hudDirty) so a running timer ticks
+// without repainting the whole HUD, and the DOM is only touched when the whole second changes.
+let lastMissionClock = '';
+export function updateMissionClock() {
+    const el = document.getElementById('mission-time');
+    if (!el) return;
+    const show = mission.active && mission.timer > 0;
+    if (!show) {
+        if (lastMissionClock !== '') {
+            lastMissionClock = '';
+            el.hidden = true;
+            el.textContent = '';
+        }
+        return;
+    }
+    const total = Math.ceil(mission.timer);
+    const label = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+    if (label !== lastMissionClock) {
+        lastMissionClock = label;
+        el.hidden = false;
+        el.textContent = label;
+        el.classList.toggle('low', total <= 15);
+    }
 }
 
 // Touch buttons that do something right now: nothing else is drawn

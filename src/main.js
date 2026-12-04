@@ -1,6 +1,7 @@
 import './styles/base.css';
 import './styles/box.css';
 import './styles/hud.css';
+import './styles/dialogue.css';
 import './styles/touch.css';
 import './styles/manual.css';
 import './styles/responsive.css';
@@ -17,6 +18,7 @@ import { populateWorld } from './entities.js';
 import { bakeFoliage, plantFoliage } from './foliage.js';
 import { bakeVehicles } from './vehicles.js';
 import { showPager, updateHUD } from './hud.js';
+import * as missions from './sim/missions/index.js';
 import { canvas } from './canvas.js';
 import * as state from './state.js';
 import { camera, game, player, view } from './state.js';
@@ -87,8 +89,11 @@ function gameLoop(timestamp) {
 
     reloadIfReady();
     audio.setActive(game.state !== 'paused'); // paused / map / hidden tab: suspend every loop and the radio clock
+    // A modal briefing freezes the simulation without pausing the audio graph: `game.state` stays 'play' so the
+    // dialogue's voice blips and the dimmed live city keep running. `comms` barks never freeze anything.
+    const modal = game.dialogue?.mode === 'modal';
     let alpha = 1; // render interpolation between the last two sim steps
-    if (game.state !== 'paused') {
+    if (game.state !== 'paused' && !modal) {
         stepper.frame(raw / 1000, (step) => {
             snapshotPrev();
             update(step);
@@ -96,6 +101,7 @@ function gameLoop(timestamp) {
         alpha = stepper.alpha;
         audio.updateWorld(); // engine, tires, sirens and radio follow the world
     } else stepper.reset();
+    audio.duck(modal && game.state !== 'paused'); // engines/radio/sirens drop under the briefing, voices stay crisp
     drainToShell(); // sim events -> audio / HUD (also while paused, so menu-triggered events still flush)
     if (game.state === 'title') {
         // Attract mode: the camera drifts over Neon Bay behind the box window
@@ -164,6 +170,7 @@ if (import.meta.env.DEV) {
         heat,
         lawforce,
         emergency,
+        missions,
         // Scripted poking for playtests
         setWanted(n) {
             state.player.wanted = n;
