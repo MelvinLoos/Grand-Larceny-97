@@ -2,7 +2,7 @@ import { addComponent, addEntity, removeEntity } from 'bitecs';
 import { colorId, colorStr } from '../world/colors.js';
 import { temperOf } from '../sim/human.js';
 import { bit, en, installFields, num, snapshotFields } from './accessors.js';
-import { AgentAI, Rotation } from './cars.js';
+import { AgentAI, Elevation, Rotation } from './cars.js';
 import { MAX_EID, bumpGen } from './refs.js';
 import { Identity, KIND, Position, PrevPosition, nextSeq, world } from './world.js';
 
@@ -50,7 +50,8 @@ const ALL_ARRAYS = [
     ...Object.values(LawOfficer),
     ...Object.values(Knockback),
     ...Object.values(FactionMember),
-    ...Object.values(Anim)
+    ...Object.values(Anim),
+    ...Object.values(Elevation)
 ];
 const COMPONENTS = [
     Identity,
@@ -64,7 +65,8 @@ const COMPONENTS = [
     LawOfficer,
     Knockback,
     FactionMember,
-    Anim
+    Anim,
+    Elevation
 ];
 
 // A look colour: 0 is "never set" (the old object simply lacked the property), so it reads back as undefined
@@ -76,6 +78,8 @@ const look = (arr) => ({
 const FIELDS = {
     x: num(Position.x),
     y: num(Position.y),
+    z: num(Position.z), // 0 on the ground plane; the deck height while standing on level 1+
+    level: num(Elevation.level),
     angle: num(Rotation.angle),
     speed: num(Character.speed),
     role: en(Character.role, ROLES, 'ped role'),

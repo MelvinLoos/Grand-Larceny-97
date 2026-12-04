@@ -140,7 +140,7 @@ export function drawTileBarriers(g, tx, ty) {
     const list = barriersAt(tx, ty);
     if (!list) return;
     for (const b of list) {
-        if (b.broken || b.open || b.kind === 'rail') continue; // retracted arms (bascule / berth) are passable
+        if (b.broken || b.open || b.kind === 'rail' || b.level > 0) continue; // retracted arms (bascule / berth) are passable; stacked-floor barriers are drawn by render/garages.js
         const w = b.x1 - b.x0;
         const h = b.y1 - b.y0;
         if (b.kind === 'wall' || b.kind === 'ladder') {

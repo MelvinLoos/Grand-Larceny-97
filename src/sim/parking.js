@@ -9,6 +9,7 @@ import { driveAICarToward } from '../ai.js';
 import { simClock } from './clock.js';
 import { getLaneCoord } from '../world/lanes.js';
 import { TILE, T_ROAD_H, T_ROAD_V, T_ROAD_X } from '../config.js';
+import { isGarageLot } from '../world/garages.js';
 
 // --- PR 22 PARK <-> WALK A-LIFE ---
 // Ambient civilians occasionally pull into an open lot stall and step out as a sidewalk pedestrian; a pedestrian
@@ -34,8 +35,20 @@ function reserved(c) {
     return false;
 }
 
+// A car up on a garage deck, or in a lot a garage now covers (world/garages.js), is not part of the ambient pull-in /
+// pull-out life: its straight stall -> mouth lines run through the ramp walls.
+const inGarage = (c) => c.level > 0 || isGarageLot(c.parkLotId);
+
 export function canPedClaimCar(c) {
-    return !!c && c.aiMode === 'parked' && !c.driver && (c.parkCooldown || 0) <= 0 && c.burnT <= 0 && !reserved(c);
+    return (
+        !!c &&
+        c.aiMode === 'parked' &&
+        !c.driver &&
+        (c.parkCooldown || 0) <= 0 &&
+        c.burnT <= 0 &&
+        !reserved(c) &&
+        !inGarage(c)
+    );
 }
 
 function closestSidewalkPoint(x, y) {
@@ -113,6 +126,7 @@ function nearestLot(x, y, max = 180) {
     let best = null;
     let bestD = max;
     for (const lot of LANDMARKS.parkingLots) {
+        if (isGarageLot(lot.id)) continue;
         const d = Math.hypot(lot.mouth.x - x, lot.mouth.y - y);
         if (d < bestD) {
             bestD = d;

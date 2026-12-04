@@ -29,7 +29,6 @@ import {
 } from './combat.js';
 import { collideCarFoliage, steerAroundTrunks, trunkBlocks, updateFoliage } from './foliage.js';
 import {
-    CAR_H,
     CAR_HIT_SPEED,
     CAR_LETHAL_SPEED,
     CAR_MAX_IMPACT,
@@ -76,10 +75,20 @@ import { updateBays } from './shops.js';
 import { updateInteriors } from './interiors-update.js';
 import { depenetrateInterior, inShopRectAt, nearInterior, sealActiveHeistsOnDefeat } from './interiors.js';
 import { applyRespawn } from './respawn.js';
-import { updateRiver, surfaceAt } from './river.js';
+import { updateRiver, surfaceAt, surfaceBelow } from './river.js';
 import { barge, bargeContainerResolve, onPier, stepRiver } from './sim/barge.js';
 import { updatePuddleSplash, updateTireSpray } from './sim/spray.js';
-import { breakBarrier, drownPeds, reapSunk, resetSwim, sameLevel, updateCarVertical, updateSwim } from './stunts.js';
+import {
+    breakBarrier,
+    drownPeds,
+    followWalkerSurface,
+    reapSunk,
+    resetSwim,
+    sameFloor,
+    sameLevel,
+    updateCarVertical,
+    updateSwim
+} from './stunts.js';
 import { tankGeom } from './vehicles.js';
 import {
     camera,
@@ -176,7 +185,7 @@ function updateCarBombs(dt) {
         if (c.bombTimer <= 0) {
             c.bombArmed = false;
             c.hasBomb = false;
-            triggerExplosion(c.x, c.y, 300, true, 2.5);
+            triggerExplosion(c.x, c.y, 300, true, 2.5, c.level);
             if (c.hp > 0) destroyCar(c, true);
             updateHUD();
         }
@@ -409,6 +418,14 @@ function deckClamp(o) {
 // collision would reject both x and y moves and glue it to the edge. Shove y back toward the row centreline and kill
 // ONLY the inward vy, so the car keeps scraping/sliding along the span (vx untouched) instead of pinning.
 const RAIL_INNER = 8; // guardrail band thickness at each row edge (river.js addBarrier 'rail')
+// The floor whose barriers a car in the air can meet: the highest deck under its centre or any hull corner at its height
+function airborneLevel(c, rad) {
+    let lv = surfaceBelow(c.x, c.y, c.z).level;
+    for (const dx of [-rad, rad])
+        for (const dy of [-rad, rad]) lv = Math.max(lv, surfaceBelow(c.x + dx, c.y + dy, c.z).level);
+    return lv;
+}
+
 function unstickBridgeRail(c, rad) {
     const ty = Math.floor(c.y / TILE);
     const tx = Math.floor(c.x / TILE);
@@ -804,6 +821,8 @@ export function update(dt) {
             player.x = car.x;
             player.y = car.y;
             player.angle = car.angle;
+            player.level = car.level; // stepping out lands on the floor the car is on
+            player.z = car.level > 0 ? car.z : 0;
         } else {
             // On-Foot Movement
             const { mx, my, pace, moving } = footCommand(it);
@@ -811,14 +830,22 @@ export function update(dt) {
                 const walkSpeed = (player.swimming ? 95 : 165) * pace;
                 const nx = player.x + mx * walkSpeed * dt;
                 const ny = player.y + my * walkSpeed * dt;
-                if (!walkBlockedAt(nx, player.y, 11) && !trunkBlocks(player.x, player.y, nx, player.y, 11))
+                const lv = player.level;
+                if (
+                    !walkBlockedAt(nx, player.y, 11, lv, player.z) &&
+                    !trunkBlocks(player.x, player.y, nx, player.y, 11)
+                )
                     player.x = nx;
-                if (!walkBlockedAt(player.x, ny, 11) && !trunkBlocks(player.x, player.y, player.x, ny, 11))
+                if (
+                    !walkBlockedAt(player.x, ny, 11, lv, player.z) &&
+                    !trunkBlocks(player.x, player.y, player.x, ny, 11)
+                )
                     player.y = ny;
                 player.angle = Math.atan2(my, mx);
                 player.walkCycle += dt * 12 * pace;
             }
 
+            followWalkerSurface(player);
             updateSwim(dt);
             if (nearInterior(player.x, player.y)) depenetrateInterior(player, 11); // never wedge on a shop jamb
 
@@ -938,9 +965,11 @@ export function update(dt) {
         const safeY = c.y;
         const steps = Math.min(6, Math.max(1, Math.ceil((Math.hypot(c.vx, c.vy) * dt) / 10)));
         const sdt = dt / steps;
+        // a car in the air meets the barriers of whatever floor it is flying over (the roof kicker's far side)
+        const lvl = c.airborne ? airborneLevel(c, rad) : c.level;
         for (let k = 0; k < steps; k++) {
             const nx = c.x + c.vx * sdt;
-            const hx = blockerAt(nx, c.y, rad, c.z);
+            const hx = blockerAt(nx, c.y, rad, c.z, lvl);
             if (!hx) {
                 c.x = nx;
             } else if (carBreaks(c, hx)) {
@@ -965,7 +994,7 @@ export function update(dt) {
             }
 
             const ny = c.y + c.vy * sdt;
-            const hy = blockerAt(c.x, ny, rad, c.z);
+            const hy = blockerAt(c.x, ny, rad, c.z, lvl);
             if (!hy) {
                 c.y = ny;
             } else if (carBreaks(c, hy)) {
@@ -1072,7 +1101,8 @@ export function update(dt) {
 
         // Cars vs people on foot. A fast car driving INTO someone hurts and bowls them over;
         // a parked, stopped or creeping car (or one driving away) is just a solid hull that shoves you clear.
-        if (free && c.z <= CAR_H) {
+        // Only bodies on the same floor touch (sameFloor: same stacked level, within CAR_H): the queries stay as they were.
+        if (free) {
             const carSpd = Math.hypot(c.vx, c.vy);
             const reach = c.spec.l / 2 + 16;
             // Bounded ped query instead of a full sweep (this used to be O(cars x peds) every tick). The +64 slack
@@ -1081,7 +1111,7 @@ export function update(dt) {
             const nearPeds = pedHash.query(c.x, c.y, reach + 64);
             for (let pk = 0; pk < nearPeds; pk++) {
                 const p = peds[pedHash.out[pk]];
-                if (p.hp <= 0 || p.role === 'medic') continue;
+                if (p.hp <= 0 || p.role === 'medic' || !sameFloor(c, p)) continue;
                 if (Math.abs(p.x - c.x) > reach || Math.abs(p.y - c.y) > reach) continue;
                 const ct = carHullContact(c, p.x, p.y, 7);
                 if (!ct) continue;
@@ -1125,7 +1155,12 @@ export function update(dt) {
                     if (c === player.inCar) audio.thump(p.x, p.y);
                 }
             }
-            if (!player.inCar && player.deadTimer <= 0 && Math.abs(player.x - c.x) < reach + 6) {
+            if (
+                !player.inCar &&
+                player.deadTimer <= 0 &&
+                sameFloor(c, player) &&
+                Math.abs(player.x - c.x) < reach + 6
+            ) {
                 const ct = carHullContact(c, player.x, player.y, 11);
                 if (ct && carStrikes(c, carSpd, ct) && player.carHitT <= 0) {
                     player.carHitT = 0.35;
@@ -1133,12 +1168,12 @@ export function update(dt) {
                     damagePlayer(carSpd * 0.12);
                     const kx = player.x + (c.vx / carSpd) * 26;
                     const ky = player.y + (c.vy / carSpd) * 26;
-                    if (!walkBlockedAt(kx, player.y, 11)) player.x = kx;
-                    if (!walkBlockedAt(player.x, ky, 11)) player.y = ky;
+                    if (!walkBlockedAt(kx, player.y, 11, player.level, player.z)) player.x = kx;
+                    if (!walkBlockedAt(player.x, ky, 11, player.level, player.z)) player.y = ky;
                 } else if (ct) {
                     const px = player.x + ct.nx * ct.depth;
                     const py = player.y + ct.ny * ct.depth;
-                    if (!walkBlockedAt(px, py, 11)) {
+                    if (!walkBlockedAt(px, py, 11, player.level, player.z)) {
                         player.x = px;
                         player.y = py;
                     }
@@ -1298,7 +1333,7 @@ export function update(dt) {
             if (canSeePlayer && p.shootTimer <= 0) {
                 p.shootTimer = p.weapon === 'shotgun' ? 1.2 : 0.55;
                 const wslot = p.weapon === 'shotgun' && distP < 220 ? WIDX.shotgun : WIDX.uzi;
-                fireWeapon(p.x, p.y, aimAng, wslot, false);
+                fireWeapon(p.x, p.y, aimAng, wslot, false, p.level);
             }
         } else if (p.role === 'gangster' && !playerIsDown()) {
             p.hostileTimer = Math.max(0, (p.hostileTimer || 0) - dt);
@@ -1318,7 +1353,7 @@ export function update(dt) {
                 if (canSeePlayer && p.shootTimer <= 0) {
                     p.shootTimer = 0.75;
                     p.angle = aimAng;
-                    fireWeapon(p.x, p.y, aimAng, WIDX.pistol, false);
+                    fireWeapon(p.x, p.y, aimAng, WIDX.pistol, false, p.level);
                 }
             } else {
                 // Idle: shuffle around the home courtyard
@@ -1490,6 +1525,7 @@ export function update(dt) {
     for (let i = pickups.length - 1; i >= 0; i--) {
         const pk = pickups[i];
         pk.hintT = Math.max(0, (pk.hintT || 0) - dt);
+        const offFloor = (pk.level || 0) !== player.level; // a pickup on another storey cannot be reached from here
         if (pk.kind === 'cash') {
             // Physical cash wad: ~22 s lifetime, on-foot-only collection (roadkill from a car = $0 auto-cash), never respawns.
             pk.ttl = (pk.ttl ?? 22) - dt;
@@ -1498,7 +1534,7 @@ export function update(dt) {
                 continue;
             }
             if (player.deadTimer > 0 || player.inCar) continue;
-            if (Math.hypot(player.x - pk.x, player.y - pk.y) >= 28) continue;
+            if (offFloor || Math.hypot(player.x - pk.x, player.y - pk.y) >= 28) continue;
             player.cash += pk.amount;
             audio.cash();
             spawnFloatingText(`+$${pk.amount.toLocaleString('en-US')}`, pk.x, pk.y - 20, '#3fbf5f');
@@ -1518,7 +1554,7 @@ export function update(dt) {
             pk.timer -= dt;
             continue;
         }
-        if (player.deadTimer > 0 || Math.hypot(player.x - pk.x, player.y - pk.y) >= 28) continue;
+        if (player.deadTimer > 0 || offFloor || Math.hypot(player.x - pk.x, player.y - pk.y) >= 28) continue;
         const px = player.x;
         const py = player.y - 34;
         let text = null;

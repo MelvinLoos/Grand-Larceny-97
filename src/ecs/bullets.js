@@ -13,6 +13,8 @@ import { addDecal } from '../entities.js';
 import { ignite, spawnFirePool } from '../fire.js';
 import { cars, particles, peds, player } from '../state.js';
 import { carHash, pedHash } from '../world/spatial.js';
+import { deckZAt } from '../world/levels.js';
+import { surfaceAt } from '../river.js';
 import {
     Lifetime,
     PJ,
@@ -27,6 +29,12 @@ import {
 // Reused for maybePopByBullet(car, b), which wants { x, y, damage }
 const shot = { x: 0, y: 0, damage: 0 };
 
+// Stacked floors: a projectile fired on `level` only hits bodies on that level (a car in the air is fair game from any
+// floor). Over its own deck a round flies above the ground-plane walls, shop shells and the barge; off the deck edge
+// the ground walls (building faces) stop it again. Level 0 is the legacy single plane.
+const overDeck = (x, y, level) => level > 0 && deckZAt(x, y, level) >= 0;
+const carOnLevel = (c, level) => c.level === level || c.airborne;
+
 // --- LOB (grenade / molotov) ---
 // A thrown weapon arcs over waist-high cover: it is never tested against counters, and while it is in the air it cannot
 // touch a pedestrian or a car it sails over. Full-height walls (building shells, shop panes) always stop it: a grenade
@@ -34,6 +42,7 @@ const shot = { x: 0, y: 0, damage: 0 };
 function stepLob(e, dt, flags) {
     const fromPlayer = (flags & PJ.FROM_PLAYER) !== 0;
     const molotov = Projectile.weapon[e] === WIDX.molotov;
+    const level = Projectile.level[e];
     const px0 = Position.x[e];
     const py0 = Position.y[e];
     const ovx = Velocity.vx[e];
@@ -47,7 +56,11 @@ function stepLob(e, dt, flags) {
     // Axis-split wall slide: never tunnel a 12 px shop shell or a building wall at any altitude. Each axis is probed on
     // its own so the bounce normal is exact (an x face flips vx, a y face flips vy).
     const wallSpan = (x0, y0, x1, y1) =>
-        isWallAt(x1, y1, 3) ? { x: x1, y: y1, kind: 'wall' } : sweepInteriorWall(x0, y0, x1, y1);
+        overDeck(x1, y1, level)
+            ? null
+            : isWallAt(x1, y1, 3)
+              ? { x: x1, y: y1, kind: 'wall' }
+              : sweepInteriorWall(x0, y0, x1, y1);
     const bx = wallSpan(px0, py0, px0 + ovx * dt, py0);
     const by = wallSpan(px0, py0, px0, py0 + ovy * dt);
     const gx = bx ? px0 : px0 + ovx * dt;
@@ -69,11 +82,13 @@ function stepLob(e, dt, flags) {
         audio.grenadeBounce(gx, gy);
     }
 
-    // Ballistic height: vz loses gravity every step, ground contact bounces (grenade) or bursts (molotov).
+    // Ballistic height: vz loses gravity every step, ground contact bounces (grenade) or bursts (molotov). Thrown on a
+    // deck, the floor is that deck (or whatever lies below once the arc leaves it): z stays absolute.
     vz -= GRAVITY * dt;
     let z = Position.z[e] + vz * dt;
-    if (z <= 0) {
-        z = 0;
+    const floor = level !== 0 ? surfaceAt(gx, gy, level).z : 0;
+    if (z <= floor) {
+        z = floor;
         if (molotov) {
             spawnFirePool(gx, gy, { fromPlayer });
             audio.molotov(gx, gy);
@@ -93,11 +108,11 @@ function stepLob(e, dt, flags) {
     Velocity.vz[e] = vz;
 
     // A molotov that comes down onto someone bursts on them; a grenade is a timed bomb and ignores flesh and steel.
-    if (molotov && z <= 16) {
+    if (molotov && z - floor <= 16) {
         const nearPeds = pedHash.sync(peds).query(gx, gy, 14 + 48); // ascending ped index: same first-hit-wins
         for (let k = 0; k < nearPeds; k++) {
             const p = peds[pedHash.out[k]];
-            if (p.hp <= 0) continue;
+            if (p.hp <= 0 || p.level !== level) continue;
             if (Math.hypot(p.x - gx, p.y - gy) >= 14) continue;
             damagePed(p, damage, fromPlayer);
             spawnFirePool(gx, gy, { fromPlayer });
@@ -108,7 +123,7 @@ function stepLob(e, dt, flags) {
         const nearCars = carHash.query(gx, gy, 60);
         for (let k = 0; k < nearCars; k++) {
             const c = cars[carHash.out[k]];
-            if (c.hp <= 0 || (fromPlayer && c === player.inCar)) continue;
+            if (c.hp <= 0 || (fromPlayer && c === player.inCar) || !carOnLevel(c, level)) continue;
             if (Math.hypot(c.x - gx, c.y - gy) >= c.spec.w * 0.75) continue;
             c.hp -= damage;
             spawnFirePool(gx, gy, { fromPlayer });
@@ -121,7 +136,7 @@ function stepLob(e, dt, flags) {
 
     if (life <= 0) {
         // The 1.3 s fuse: a grenade detonates where it lies, a molotov simply breaks.
-        if (!molotov) triggerExplosion(gx, gy, 110, fromPlayer);
+        if (!molotov) triggerExplosion(gx, gy, 110, fromPlayer, 1, level);
         else {
             spawnFirePool(gx, gy, { fromPlayer });
             audio.molotov(gx, gy);
@@ -136,13 +151,15 @@ function stepLob(e, dt, flags) {
 function stepFlame(e, dt, flags) {
     const fromPlayer = (flags & PJ.FROM_PLAYER) !== 0;
     const damage = Projectile.damage[e];
+    const level = Projectile.level[e];
     const px0 = Position.x[e];
     const py0 = Position.y[e];
     const x = (Position.x[e] += Velocity.vx[e] * dt);
     const y = (Position.y[e] += Velocity.vy[e] * dt);
     const life = (Lifetime.t[e] -= dt);
 
-    if (segmentHitsInteriorTile(px0, py0, x, y)) {
+    const aboveWalls = overDeck(x, y, level);
+    if (!aboveWalls && segmentHitsInteriorTile(px0, py0, x, y)) {
         const sw = sweepInteriorWall(px0, py0, x, y);
         if (sw) {
             addDecal('crater', sw.x, sw.y, 0, 5, 'rgba(24, 18, 12, 0.5)');
@@ -150,7 +167,7 @@ function stepFlame(e, dt, flags) {
             return;
         }
     }
-    if (isWallAt(x, y, 3)) {
+    if (!aboveWalls && isWallAt(x, y, 3)) {
         addDecal('crater', x, y, 0, 5, 'rgba(24, 18, 12, 0.5)');
         removeBullet(e);
         return;
@@ -159,7 +176,7 @@ function stepFlame(e, dt, flags) {
     const nearPeds = pedHash.query(x, y, 40);
     for (let k = 0; k < nearPeds; k++) {
         const p = peds[pedHash.out[k]];
-        if (p.hp <= 0) continue;
+        if (p.hp <= 0 || p.level !== level) continue;
         if (Math.hypot(p.x - x, p.y - y) >= 14) continue;
         damagePed(p, damage, fromPlayer);
         if (p.hp > 0) ignite(p, 2.4, true);
@@ -171,6 +188,7 @@ function stepFlame(e, dt, flags) {
         const c = cars[carHash.out[k]];
         if (c.hp <= 0) continue;
         if (fromPlayer && c === player.inCar) continue; // never roast your own ride
+        if (!carOnLevel(c, level)) continue;
         if (Math.hypot(c.x - x, c.y - y) >= c.spec.w * 0.75) continue;
         c.hp -= damage;
         if (c.hp > 0) ignite(c, 2.0, false);
@@ -204,11 +222,13 @@ export function updateBullets(dt) {
         const explosive = (flags & PJ.EXPLOSIVE) !== 0;
         const fromPlayer = (flags & PJ.FROM_PLAYER) !== 0;
         const elevated = (flags & PJ.ELEVATED) !== 0; // fired from a container roof: rides above the steel
+        const level = Projectile.level[e];
+        const aboveWalls = overDeck(x, y, level);
 
         let hit = false;
         // Enterable shops only: 4 px sub-step sweep from prev->next so a fast Uzi round can never tunnel a 12 px shell.
         // Generic solid buildings keep the exact point test below, so ecs parity / golden stay bit-identical.
-        if (segmentHitsInteriorTile(px0, py0, x, y)) {
+        if (!aboveWalls && segmentHitsInteriorTile(px0, py0, x, y)) {
             const sw = sweepInteriorWall(px0, py0, x, y);
             if (sw) {
                 if (sw.kind === 'glass') shatterGlassAt(sw.x, sw.y);
@@ -219,16 +239,16 @@ export function updateBullets(dt) {
             }
         }
         shootLamp(x, y); // a streetlight shot out; the bullet flies on
-        if (!hit && isWallAt(x, y, 3)) {
+        if (!hit && !aboveWalls && isWallAt(x, y, 3)) {
             hit = true;
             audio.impact(x, y, 'wall');
         }
         // Storefront plate glass: a round shatters the pane and turns it into an escape route (deterministic shards).
-        if (!hit && shatterGlassAt(x, y)) hit = true;
+        if (!hit && !aboveWalls && shatterGlassAt(x, y)) hit = true;
         // Solid steel containers on the barge deck stop a bullet/rocket dead on any approach (E->W, W->E, N->S...).
         // A round fired from a container ROOF is flagged ELEVATED: it rides above the steel and passes over. Fixed spark
         // ring (zero simRand) so a container hit never perturbs the deterministic RNG stream.
-        if (!hit && !elevated && bargeContainerSolid(x, y)) {
+        if (!hit && !elevated && !aboveWalls && bargeContainerSolid(x, y)) {
             hit = true;
             audio.impact(x, y, 'metal');
             for (let k = 0; k < 6; k++) {
@@ -247,7 +267,7 @@ export function updateBullets(dt) {
         }
 
         // PR 19: gunfire can smash the Mall ATM (hp 60) — it bursts 2-3 cash bundles onto the concourse floor.
-        if (!hit) {
+        if (!hit && !aboveWalls) {
             const atmMall = hitMallAtm(x, y, damage);
             if (atmMall) {
                 burstAtmData(atmMall, simClock.now);
@@ -265,6 +285,7 @@ export function updateBullets(dt) {
             const nearPeds = pedHash.query(x, y, 62);
             for (let k = 0; k < nearPeds; k++) {
                 const p = peds[pedHash.out[k]];
+                if (p.level !== level) continue;
                 if (Math.hypot(p.x - x, p.y - y) < 14) {
                     if (!explosive) {
                         damagePed(p, damage, fromPlayer);
@@ -288,7 +309,7 @@ export function updateBullets(dt) {
             const nearCars = carHash.query(x, y, 80);
             for (let k = 0; k < nearCars; k++) {
                 const c = cars[carHash.out[k]];
-                if (c.hp <= 0 || (fromPlayer && c === player.inCar)) continue;
+                if (c.hp <= 0 || (fromPlayer && c === player.inCar) || !carOnLevel(c, level)) continue;
                 if (Math.hypot(c.x - x, c.y - y) < c.spec.w * 0.75) {
                     if (!explosive) {
                         audio.impact(c.x, c.y, 'metal');
@@ -308,11 +329,11 @@ export function updateBullets(dt) {
         // Check Player hit from enemy bullets
         if (!hit && !fromPlayer && player.deadTimer <= 0) {
             if (player.inCar) {
-                if (Math.hypot(player.inCar.x - x, player.inCar.y - y) < 26) {
+                if (carOnLevel(player.inCar, level) && Math.hypot(player.inCar.x - x, player.inCar.y - y) < 26) {
                     player.inCar.hp -= damage * 0.5;
                     hit = true;
                 }
-            } else if (Math.hypot(player.x - x, player.y - y) < 13) {
+            } else if (player.level === level && Math.hypot(player.x - x, player.y - y) < 13) {
                 damagePlayer(damage * 0.45);
                 hit = true;
             }
@@ -324,7 +345,7 @@ export function updateBullets(dt) {
 
         if (hit || life <= 0) {
             if (explosive) {
-                triggerExplosion(x, y, 135, fromPlayer);
+                triggerExplosion(x, y, 135, fromPlayer, 1, level);
             }
             removeBullet(e);
         }

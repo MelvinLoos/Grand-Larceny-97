@@ -63,7 +63,7 @@ exports[`600-tick golden run > plays out the scripted scenario and locks the res
     ],
     "counts": {
       "bullets": 0,
-      "cars": 89,
+      "cars": 93,
       "decals": 7,
       "particles": 26,
       "peds": 49,

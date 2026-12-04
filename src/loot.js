@@ -68,7 +68,8 @@ export function dropPedCash(ped) {
         seed: hash01(id, Math.floor(simClock.now * 60), Math.round(ped.y)) * 6.28318,
         ttl: 22,
         timer: 0,
-        hintT: 0
+        hintT: 0,
+        ...(ped.level ? { level: ped.level } : null) // a body that fell on a garage deck leaves its cash on that deck
     };
     pickups.push(wad);
     return wad;
@@ -90,7 +91,8 @@ export function spawnCashBags(car) {
             seed: b,
             ttl: 22,
             timer: 0,
-            hintT: 0
+            hintT: 0,
+            ...(car.level ? { level: car.level } : null)
         });
     }
     return n;
@@ -141,7 +143,8 @@ export function dropPedWeapon(ped) {
         seed: a,
         ttl: 25, // TEMPORARY: expires with the body, never respawns
         timer: 0,
-        hintT: 0
+        hintT: 0,
+        ...(ped.level ? { level: ped.level } : null)
     };
     pickups.push(pk);
     return pk;

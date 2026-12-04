@@ -42,6 +42,7 @@ import { PF, particles } from '../world/pools.js';
 import { worldClock } from '../sim/worldclock.js';
 import { MiniPool, canvasTexture, drawRegion, makeCanvas } from './bake.js';
 import { CarLayer } from './cars.js';
+import { GarageView } from './garages.js';
 import { PAGE_PX, PageCache } from './decalpages.js';
 import { LAYERS, createLayers } from './layers.js';
 import { Cctv } from './cctv.js';
@@ -66,6 +67,7 @@ const WORLD_LAYERS = new Set([
     'groundProps',
     'street',
     'deck',
+    'upper',
     'projectiles',
     'particles',
     'air'
@@ -81,6 +83,9 @@ let world;
 let scene;
 let carLayer;
 let walkers;
+let upperLv = []; // per stacked level (1+): { slab, items, walkers, shadows, bodies } groups on the 'upper' layer
+let upperItems = []; // pickup pools for those floors
+let garageView;
 let bulletPool;
 let discPool;
 let squarePool;
@@ -179,7 +184,26 @@ export async function initPixi(wrapper, gameCanvas) {
     const shadows = layers.street.addChild(new Container());
     const carBodies = layers.street.addChild(new Container());
     const fallback = carBodies.addChild(new Graphics());
-    carLayer = new CarLayer(carBodies, shadows, layers.air, fallback);
+    // stacked floors mirror the street's order: walkers, then car shadows, then car bodies
+    // (one group per level, drawn in order: a roof slab covers the cars on the floor below it)
+    upperLv = [];
+    upperItems = [];
+    for (let level = 1; level <= 2; level++) {
+        const root = layers.upper.addChild(new Container());
+        const slab = root.addChild(new Container());
+        const items = root.addChild(new Container());
+        upperLv[level] = {
+            root,
+            slab,
+            items,
+            walkers: root.addChild(new Container()),
+            shadows: root.addChild(new Container()),
+            bodies: root.addChild(new Container())
+        };
+        upperItems[level] = new MiniPool(items, 112);
+    }
+    carLayer = new CarLayer(carBodies, shadows, layers.air, fallback, upperLv);
+    garageView = new GarageView(upperLv, layers.deck, layers.groundProps);
     itemMini = new MiniPool(layers.groundProps, 112);
     bigMini = new MiniPool(layers.groundProps, 260);
     missionRing = layers.groundProps.addChild(new Graphics());
@@ -389,13 +413,15 @@ function characterTexture(key, draw) {
     }).tex;
 }
 let pedUsed = 0;
-function drawWalker(x, y, angle, key, draw, knockdownT = 0) {
+function drawWalker(x, y, angle, key, draw, knockdownT = 0, level = 0) {
     let sp = pedSprites[pedUsed];
     if (!sp) {
         sp = pedSprites[pedUsed] = new Sprite(Texture.EMPTY);
         sp.anchor.set(0.5);
         walkers.addChild(sp);
     }
+    const parent = (level > 0 && upperLv[level]?.walkers) || walkers;
+    if (sp.parent !== parent) parent.addChild(sp);
     pedUsed++;
     sp.visible = true;
     sp.texture = characterTexture(key, draw);
@@ -428,7 +454,8 @@ function updateWalkers(halfW, halfH) {
             p.angle,
             key,
             () => drawCharacter(0, 0, 0, p.color, skin, (b / FRAMES) * 6.28318, false, moving, salt, p.hair),
-            p.knockdownT
+            p.knockdownT,
+            p.level
         );
     }
     if (!player.inCar && player.deadTimer <= 0) {
@@ -436,8 +463,14 @@ function updateWalkers(halfW, halfH) {
         player._lastWC = player.walkCycle;
         const b = bucket(player.walkCycle);
         const armed = player.weaponIdx > 0 && !player.lowReady; // visual-only: holstered indoors, weaponIdx untouched
-        drawWalker(player.x, player.y, player.angle, `p|${moving ? b : -1}|${armed}`, () =>
-            drawCharacter(0, 0, 0, HAZARD, '#f1c9a0', (b / FRAMES) * 6.28318, true, moving)
+        drawWalker(
+            player.x,
+            player.y,
+            player.angle,
+            `p|${moving ? b : -1}|${armed}`,
+            () => drawCharacter(0, 0, 0, HAZARD, '#f1c9a0', (b / FRAMES) * 6.28318, true, moving),
+            0,
+            player.level
         );
     }
     for (let i = pedUsed; i < pedSprites.length; i++) {
@@ -450,14 +483,17 @@ function updateWalkers(halfW, halfH) {
 function updateItems(nowSec, halfW, halfH) {
     itemMini.begin();
     bigMini.begin();
+    for (const m of upperItems) m?.begin();
     const near = (o) => (Math.abs(o.x - camera.x) < halfW && Math.abs(o.y - camera.y) < halfH) || inCctv(o.x, o.y, 48);
     for (const ph of payphones) if (near(ph)) itemMini.draw(ph.x, ph.y, () => drawPayphone(ph, nowSec));
-    for (const pk of pickups) if (near(pk)) itemMini.draw(pk.x, pk.y, () => drawPickup(pk, nowSec), 96);
+    for (const pk of pickups)
+        if (near(pk)) (upperItems[pk.level] ?? itemMini).draw(pk.x, pk.y, () => drawPickup(pk, nowSec), 96);
     for (const f of firePools) if (near(f)) itemMini.draw(f.x, f.y, () => drawFirePool(f, nowSec), 110);
     const eb = LANDMARKS.exportBoard;
     if (eb && exportBoard && near(eb)) bigMini.draw(eb.x, eb.y, () => drawExportBoard());
     itemMini.end();
     bigMini.end();
+    for (const m of upperItems) m?.end();
 
     missionRing.clear();
     if (mission.active) {
@@ -580,6 +616,7 @@ export function renderPixi() {
     updateDecals(views);
     updateItems(nowSec, halfW, halfH);
     updateWalkers(halfW, halfH);
+    garageView.update(player.inCar ? player.inCar.level : player.level, player.x, player.y);
     carLayer.update(nowSec);
     riverfx.update(nowSec);
 

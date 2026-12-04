@@ -111,13 +111,17 @@ class CarView {
     hide() {
         this.root.visible = this.shadow.visible = this.turretShadow.visible = false;
     }
-    update(c, skin, nowSec, airLayer) {
+    update(c, skin, nowSec, airLayer, upper = null) {
         const l = skin.dh;
         const w = skin.dw;
         const z = Math.max(0, c.z);
         const sink = c.sink || 0;
-        const target = c.airborne ? airLayer : this.bodyLayer;
+        // a car parked or driving on a stacked floor draws (with its shadow) over everything on the ground plane
+        const up = (!c.airborne && c.level > 0 && upper?.[c.level]) || null; // that floor's { shadows, bodies }
+        const target = c.airborne ? airLayer : up ? up.bodies : this.bodyLayer;
         if (this.root.parent !== target) target.addChild(this.root);
+        const shadowParent = up ? up.shadows : this.shadowLayer;
+        if (this.shadow.parent !== shadowParent) shadowParent.addChild(this.shadow, this.turretShadow);
         this.root.visible = true;
         this.root.position.set(c.x, c.y);
         this.root.rotation = c.angle;
@@ -219,14 +223,15 @@ class CarView {
         this.shadow.visible = showShadow;
         this.turretShadow.visible = showShadow && !!t;
         if (showShadow) {
-            const off = 6 + z * 0.6;
-            const ks = 1 - Math.min(0.18, z / 300);
+            const zs = up ? 0 : z; // on a deck the shadow falls on the deck, not on the street far below
+            const off = 6 + zs * 0.6;
+            const ks = 1 - Math.min(0.18, zs / 300);
             this.shadow.texture = fromCanvas(skin.shadow);
             this.shadow.position.set(c.x + off, c.y + off);
             this.shadow.rotation = c.angle + Math.PI / 2;
             this.shadow.width = skin.dw * ks;
             this.shadow.height = skin.dh * ks;
-            this.shadow.alpha = Math.max(0.4, 1 - z / 190) * (1 - sink);
+            this.shadow.alpha = Math.max(0.4, 1 - zs / 190) * (1 - sink);
             if (t) {
                 this.turretShadow.texture = fromCanvas(t.shadow);
                 this.turretShadow.anchor.set(t.ox / skin.dw, t.oy / skin.dh);
@@ -244,10 +249,12 @@ class CarView {
 }
 
 export class CarLayer {
-    constructor(bodyLayer, shadowLayer, airLayer, fallback) {
+    // upper: per stacked level, { shadows, bodies } containers on the 'upper' layer for cars on that floor (null = all on street)
+    constructor(bodyLayer, shadowLayer, airLayer, fallback, upper = null) {
         this.bodyLayer = bodyLayer;
         this.shadowLayer = shadowLayer;
         this.airLayer = airLayer;
+        this.upper = upper;
         this.views = [];
         this.fallback = fallback; // Graphics for cars with no sprite art
         this.fallbackUsed = false;
@@ -270,7 +277,7 @@ export class CarLayer {
             let v = this.views[n];
             if (!v) v = this.views[n] = new CarView(this.bodyLayer, this.shadowLayer);
             n++;
-            v.update(c, skin, nowSec, this.airLayer);
+            v.update(c, skin, nowSec, this.airLayer, this.upper);
         }
         for (let i = n; i < this.views.length; i++) this.views[i].hide();
     }

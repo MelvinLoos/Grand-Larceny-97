@@ -11,6 +11,7 @@ import {
 } from './sim/barge.js';
 import { addBarrier, allBarriers, barriersAt, finalizeBarriers, resetBarriers } from './world/barriers.js';
 import { setMeta } from './world/grid.js';
+import { MAX_LEVEL, STEP_UP, deckAt, deckHeight, deckZAt, decks, resetDecks, topLevelAt } from './world/levels.js';
 
 // --- THE NEON BAY RIVER ---
 // A 3-tile channel (x 27..29) running north-south through the sea at both ends. Three intact steel bridges keep the
@@ -46,6 +47,7 @@ export const isBridgeTile = (tx, ty) => bldgMeta[ty]?.[tx]?.kind === 'bridge';
 
 export function carveRiver() {
     resetBarriers();
+    resetDecks();
     const T = TILE;
     initBarge(RIVER); // bridge rows + span for the quays, the bascule gates and the live surfaceAt tables
 
@@ -147,9 +149,13 @@ export function sealBarriers() {
     breakables = allBarriers.filter((b) => b.breakable);
 }
 
-// Reused result: copy fields out immediately
+// Reused result: copy fields out immediately. `level` is the stacked floor the surface belongs to (0 = ground plane);
+// `upper` marks a world/levels.js deck or ramp (never a bridge deck, so onBridge / bridge audio stay ground-only).
 const S = {
     z: 0,
+    level: 0,
+    upper: false,
+    garage: null, // id of the world/garages.js structure the deck belongs to
     water: false,
     deck: false,
     ramp: false,
@@ -163,8 +169,26 @@ const smoothK = (k) => k * k * (3 - 2 * k);
 // Priority (PR 17): bounds -> the fixed bank approach deck -> closed intact deck -> a lifted bascule leaf (exactly the
 // visible foreshortened leaf) -> the barge under an open span -> barge deck / container roof / permanent pier over
 // water -> the broken drawbridge ramp -> plain water. The barge never wins over a CLOSED bridge or a leaf.
-export function surfaceAt(wx, wy) {
+// `level` (default 0): the highest surface at or below that stacked floor, so a body on level 1 that rolls past the
+// edge of its deck gets the ground (or a lower deck) back and falls. Level 0 is exactly the legacy single plane.
+export function surfaceAt(wx, wy, level = 0) {
+    if (level > 0 && decks.length) {
+        for (let L = level; L >= 1; L--) {
+            const d = deckAt(wx, wy, L);
+            if (!d) continue;
+            S.water = S.deck = S.ramp = S.gap = S.barge = S.bascule = S.gang = S.container = false;
+            S.z = deckHeight(d, wx, wy);
+            S.level = L;
+            S.upper = true;
+            S.garage = d.garage;
+            S.ramp = d.kind === 'kicker'; // a launch lip: stunts.js flies off its edge like any ramp
+            return S;
+        }
+    }
     S.z = 0;
+    S.level = 0;
+    S.upper = false;
+    S.garage = null;
     S.water = S.deck = S.ramp = S.gap = S.barge = S.bascule = S.gang = S.container = false;
     const tx = Math.floor(wx / TILE);
     const ty = Math.floor(wy / TILE);
@@ -225,14 +249,43 @@ export function surfaceAt(wx, wy) {
     return S;
 }
 
+// The surface under a grounded body on `level` at height z: the next level's deck or ramp once its surface is within
+// STEP_UP of the wheels / feet (the foot of a garage ramp), else surfaceAt(level). Legacy surfaceAt with no decks.
+// A deck is floor only when its surface is within a step of the feet; a higher one is a CEILING over this spot (the roof
+// slab beyond the foot of a ramp, a floor above a car park), so a body coming down a ramp drops to the floor below
+// instead of stepping up onto the roof. Looked at from the floor above `level` down to the first one that qualifies.
+export function groundSurfaceAt(wx, wy, level, z) {
+    if (decks.length) {
+        for (let L = Math.min(level + 1, MAX_LEVEL); L >= 1; L--) {
+            const dz = deckZAt(wx, wy, L);
+            if (dz >= 0 && dz <= z + STEP_UP) return surfaceAt(wx, wy, L);
+        }
+        return surfaceAt(wx, wy, 0);
+    }
+    return surfaceAt(wx, wy, level);
+}
+
+// What a falling body that was at height z meets first: the highest deck whose top is at or below z, else the ground
+// plane. This is how a jump picks "landed on the next garage roof" versus "fell to the street".
+export function surfaceBelow(wx, wy, z) {
+    if (decks.length) {
+        for (let L = topLevelAt(wx, wy); L >= 1; L--) {
+            const dz = deckZAt(wx, wy, L);
+            if (dz >= 0 && dz <= z + 0.001) return surfaceAt(wx, wy, L);
+        }
+    }
+    return surfaceAt(wx, wy);
+}
+
 // True over the drawbridge's open water, where a cop at speed can still make the jump
 export function isGapWater(wx, wy) {
     return surfaceAt(wx, wy).gap;
 }
 
 // The intact low barrier covering a point that stops something at height z, or null.
-// mode 'walk' lets climbable ladders through.
-export function lowBarrierAt(px, py, z, walk = false) {
+// mode 'walk' lets climbable ladders through. Only barriers of the same stacked `level` count (a barrier without a
+// `level` stands on the ground plane, as every legacy one does); `top` is an absolute height either way.
+export function lowBarrierAt(px, py, z, walk = false, level = 0) {
     const tx = Math.floor(px / TILE);
     const ty = Math.floor(py / TILE);
     const list = barriersAt(tx, ty);
@@ -241,7 +294,7 @@ export function lowBarrierAt(px, py, z, walk = false) {
         // A smashed barrier is gone. `walk` = on foot: a climbable segment is an opening (seawall ladder, the impound
         // pedestrian wicket), while a chain-link fence, a gate arm, a bollard or a sawhorse stops walkers exactly like
         // cars do - so nobody phases through the yard fence, only through the wicket or a broken gate.
-        if (b.broken || b.open || z >= b.top || (walk && b.climb)) continue;
+        if (b.broken || b.open || z >= b.top || (walk && b.climb) || (b.level ?? 0) !== level) continue;
         // A road-side signal post is a thin street fixture: walkers brush past it (a 32 px sidewalk leaves no room to
         // squeeze by), while cars still smash it on impact in update.js.
         if (walk && b.kind === 'signal') continue;

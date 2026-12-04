@@ -96,6 +96,7 @@ function impoundAt(spot) {
     car.throttle = 0;
     car.spin = 0;
     car.z = 0;
+    car.level = 0;
     car.airborne = false;
     car.angle = Math.PI * 0.5;
     car.aiMode = 'parked';
@@ -117,6 +118,8 @@ export function applyRespawn(busted) {
     player.armor = 25;
     player.x = spot.x;
     player.y = spot.y;
+    player.level = 0; // every respawn anchor is on the ground plane
+    player.z = 0;
     // PrevPosition = Position, and no previous pose for the interpolator to lerp from (sim/interp.js does not smooth
     // jumps over 200 px, so a short hop would otherwise smear the player across the screen)
     PrevPosition.x[player.eid] = spot.x;

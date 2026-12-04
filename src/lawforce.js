@@ -10,6 +10,9 @@ import { showPager, spawnFloatingText, updateHUD } from './feedback.js';
 import { surfaceAt } from './river.js';
 import { entryWaypoint, shopAt } from './interiors.js';
 import { safehouseExitPoint } from './safehouses.js';
+import { followWalkerSurface } from './stunts.js';
+import { garageNav } from './world/garages.js';
+import { simClock } from './sim/clock.js';
 import { camera, cars, heat, particles, peds, player, roadblocks, spikeStrips } from './state.js';
 import { simRand } from './sim/rng.js';
 import { freeCar } from './ecs/cars.js';
@@ -111,16 +114,17 @@ export function deployCrew(c) {
         const back = c.angle + Math.PI;
         let x = c.x + Math.cos(c.angle + (Math.PI / 2) * side) * reach + Math.cos(back) * Math.floor(i / 2) * 14;
         let y = c.y + Math.sin(c.angle + (Math.PI / 2) * side) * reach + Math.sin(back) * Math.floor(i / 2) * 14;
-        if (isSolidAt(x, y, 8)) {
+        const lz = c.level > 0 ? c.z : 0;
+        if (isSolidAt(x, y, 8, c.level, lz)) {
             // that side is walled in: try the other door, else climb out where the car stands
             x = c.x + Math.cos(c.angle - (Math.PI / 2) * side) * reach;
             y = c.y + Math.sin(c.angle - (Math.PI / 2) * side) * reach;
-            if (isSolidAt(x, y, 8)) {
+            if (isSolidAt(x, y, 8, c.level, lz)) {
                 x = c.x;
                 y = c.y;
             }
         }
-        spawnLawPed(role, x, y, Math.atan2(player.y - y, player.x - x), { cruiser: c });
+        spawnLawPed(role, x, y, Math.atan2(player.y - y, player.x - x), { cruiser: c, level: c.level, z: lz });
     }
     audio.door(c);
 }
@@ -217,6 +221,16 @@ export function updateLawPed(p, dt, distP, canSee) {
         tx = portal.x;
         ty = portal.y;
     }
+    // The player stands on another floor of a garage (or this officer is up on one): take the ramp waypoints on foot
+    const tLevel = pc ? pc.level : player.level;
+    if (!sanctuary && !p.cover) {
+        const nav = garageNav(p, tLevel, player.x, player.y, simClock.now, 22);
+        if (nav) {
+            portal = nav;
+            tx = nav.x;
+            ty = nav.y;
+        }
+    }
     const distT = Math.hypot(tx - p.x, ty - p.y);
     const closeIn = isCop && level <= 2; // levels 1-2: arrest, don't stand off and shoot
 
@@ -230,7 +244,8 @@ export function updateLawPed(p, dt, distP, canSee) {
         }
     } else {
         let moveAng = Math.atan2(ty - p.y, tx - p.x);
-        if (!canSee && !portal) {
+        if (!canSee && !portal && !p.level) {
+            // (on a garage deck the ground-plane flow field means nothing: head straight for the target)
             // Follow flow-field around building corners!
             const ptx = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(p.x / TILE)));
             const pty = Math.max(0, Math.min(MAP_SIZE - 1, Math.floor(p.y / TILE)));
@@ -244,14 +259,16 @@ export function updateLawPed(p, dt, distP, canSee) {
                 }
             }
         }
-        p.angle = steerAroundTrunks(p.x, p.y, applyWallFeelers(p.x, p.y, moveAng, 28));
+        // (the wall feelers and trunk steering read the ground plane: up on a deck they would shove him off the route)
+        p.angle = p.level ? moveAng : steerAroundTrunks(p.x, p.y, applyWallFeelers(p.x, p.y, moveAng, 28));
         const holdOff = p.role === 'swat' ? 150 : 135;
         if (portal || (closeIn ? distT > 12 || !canSee : distP > holdOff || !canSee)) {
             const nx = p.x + Math.cos(p.angle) * p.speed * dt;
             const ny = p.y + Math.sin(p.angle) * p.speed * dt;
-            if (!isSolidAt(nx, ny, 8) && !trunkBlocks(p.x, p.y, nx, ny, 8)) {
+            if (!isSolidAt(nx, ny, 8, p.level, p.z) && !trunkBlocks(p.x, p.y, nx, ny, 8)) {
                 p.x = nx;
                 p.y = ny;
+                followWalkerSurface(p);
             }
         }
     }
@@ -301,15 +318,15 @@ export function updateLawPed(p, dt, distP, canSee) {
     p.shootTimer -= dt;
     // Beat cops on a low heat hold fire unless you shot first or ran from them
     const mayFire = !isCop || level >= 3 || p.provoked;
-    if (mayFire && canSee && p.shootTimer <= 0 && distP < range) {
+    if (mayFire && canSee && p.shootTimer <= 0 && distP < range && p.level === tLevel) {
         p.angle = aim;
         if (p.role === 'swat') {
             // Pump shotgun at close/mid range, uzi burst beyond it.
             if (distP < 220) {
-                fireWeapon(p.x, p.y, aim, WIDX.shotgun, false);
+                fireWeapon(p.x, p.y, aim, WIDX.shotgun, false, p.level);
                 p.shootTimer = 1.2;
             } else {
-                fireWeapon(p.x, p.y, aim, WIDX.uzi, false);
+                fireWeapon(p.x, p.y, aim, WIDX.uzi, false, p.level);
                 p.burst = (p.burst || 0) + 1;
                 if (p.burst >= 3) {
                     p.burst = 0;
@@ -318,7 +335,7 @@ export function updateLawPed(p, dt, distP, canSee) {
             }
         } else {
             p.shootTimer = p.role === 'fed' ? 0.55 : WANTED_TIERS[level].fire;
-            fireWeapon(p.x, p.y, aim, WIDX.pistol, false);
+            fireWeapon(p.x, p.y, aim, WIDX.pistol, false, p.level);
         }
     }
 }
