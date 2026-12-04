@@ -170,3 +170,74 @@ describe('mission runner lifecycle', () => {
         expect(sim.rng.getState()).toEqual(before);
     });
 });
+
+describe('fail, respawn and answer again', () => {
+    // Regression: a death used to flag `phase = 'aborted'` while `mission.active` stayed true, so `updateMissions`
+    // never reached the payphone loop again — the job line stuck, every booth went grey and no phone could be answered.
+    it('clears a died-in mission and lets the next payphone hand the job back', async () => {
+        const { sim, missions, mission, player, story } = await open();
+        missions.startMission('act1.pinkslip');
+        missions.dialogueClose();
+        sim.tick(1);
+        expect(mission.phase).toBe('active');
+
+        sim.combat.damagePlayer(999); // WASTED! -> combat flags the mission aborted
+        sim.tick(2);
+        expect(mission.active).toBe(false);
+        expect(mission.phase).toBe('failed');
+        expect(mission.failReason).toBe('WASTED!');
+        expect(story.retry).toEqual({ id: 'act1.pinkslip', stage: 0 });
+
+        // Respawned on foot somewhere else: answering the nearest ringing booth must start work again.
+        player.deadTimer = 0;
+        player.inCar = null;
+        const phone = sim.state.payphones[2];
+        player.x = phone.x;
+        player.y = phone.y;
+        sim.tick(2);
+        expect(mission.active).toBe(true);
+        expect(mission.targetEntity).toBeDefined();
+        expect(mission.targetEntity.missionCar).toBe(true);
+    });
+
+    it('resumes the failed stage and re-spawns the car the delivery needs', async () => {
+        const { sim, missions, mission, player, story } = await open();
+        missions.startMission('act1.pinkslip');
+        missions.dialogueClose();
+        sim.tick(1);
+        const car = mission.targetEntity;
+        player.inCar = car;
+        player.x = car.x;
+        player.y = car.y;
+        sim.tick(2);
+        expect(mission.stage).toBe(1); // delivery stage, bound to stage 0's car
+        sim.combat.damagePlayer(999);
+        sim.tick(2);
+        expect(mission.active).toBe(false);
+        expect(story.retry).toEqual({ id: 'act1.pinkslip', stage: 1 });
+
+        player.deadTimer = 0;
+        player.inCar = null;
+        const phone = sim.state.payphones[0];
+        player.x = phone.x;
+        player.y = phone.y;
+        sim.tick(2);
+        expect(mission.active).toBe(true);
+        expect(mission.stage).toBe(1);
+        expect(mission.entities.car).toBeDefined();
+        expect(mission.entities.car.hp).toBeGreaterThan(0);
+        expect(mission.targetEntity).toBe(mission.entities.car);
+    });
+
+    it('hands the available payphone job out at any booth, not just the one it names', async () => {
+        const { sim, missions } = await open();
+        const runner = await import('../src/sim/missions/runner.js');
+        expect(missions.missionById('act1.pinkslip').trigger.spot).toBe('payphone:central-park-north');
+        // The park booth is the named one; the Financial Plaza booth has no job of its own but still answers.
+        expect(runner.nextPayphoneMission(sim.state.payphones[0])?.id).toBe('act1.pinkslip');
+        expect(runner.nextPayphoneMission(sim.state.payphones[2])?.id).toBe('act1.pinkslip');
+        // With every payphone job done there is nothing to hand out, so no booth becomes answerable.
+        sim.state.story.completed.push('act1.pinkslip');
+        expect(runner.nextPayphoneMission(sim.state.payphones[2])).toBeNull();
+    });
+});

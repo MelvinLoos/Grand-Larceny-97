@@ -8,7 +8,15 @@ import { simClock } from '../clock.js';
 import { audio } from '../audio.js';
 import { OP, emit } from '../events.js';
 import { applyEffects, dialogueAdvance, dialogueClose, dlg, openDialogue } from './dialogue.js';
-import { chainedMissions, contactById, missionById, missionForTrigger, missionList, requiresMet } from './registry.js';
+import {
+    availableMissions,
+    chainedMissions,
+    contactById,
+    missionById,
+    missionForTrigger,
+    missionList,
+    requiresMet
+} from './registry.js';
 import { payphoneSpotId, resolveSpot, spotLabel } from './spots.js';
 import { evalStage } from './stages.js';
 import { setFlag, storySeen } from './story.js';
@@ -97,6 +105,22 @@ function prepareStage(index) {
     updateHUD();
 }
 
+// Re-spawns the cars of every *earlier* stage when a retry resumes mid-mission: a delivery stage binds to the car its
+// theft stage spawned, so without this the resumed job would have nothing to deliver.
+function replaySpawns(index) {
+    const def = mission.definition;
+    for (let i = 0; i < index; i++) {
+        const s = def.stages[i];
+        if (!s.spawn) continue;
+        if (s.spawn.truck) {
+            spawnEntity(s.truck, s.spawn.truck);
+            spawnEntity(s.entity ?? 'van', s.spawn.target);
+        } else {
+            spawnEntity(s.entity ?? 'car', s.spawn);
+        }
+    }
+}
+
 /**
  * Starts a mission by id. Stage 0's entities are spawned *before* the briefing opens, so a headless caller (and the
  * `cars.test.js` retry assertion) sees `mission.targetEntity` immediately.
@@ -105,6 +129,11 @@ export function startMission(id, { retry = false } = {}) {
     const def = missionById(id);
     if (!def) return false;
     clearMissionCars();
+
+    // Answering the phone after a failure resumes the stage you failed on, even without the explicit retry flag:
+    // `story.retry` is the player's intent to try again.
+    const resume = retry || (story.retry && story.retry.id === id);
+    const resumeStage = resume ? (story.retry?.stage ?? 0) : 0;
 
     mission.active = true;
     mission.id = id;
@@ -115,9 +144,10 @@ export function startMission(id, { retry = false } = {}) {
     mission.entities = {};
     mission.pins = [];
     mission.alerted = false;
-    prepareStage(retry ? (story.retry?.stage ?? 0) : 0);
+    replaySpawns(resumeStage);
+    prepareStage(resumeStage);
 
-    const graph = retry && def.retry.intro ? def.retry.intro : def.briefing;
+    const graph = resume && def.retry.intro ? def.retry.intro : def.briefing;
     if (graph && !storySeen(graph)) {
         mission.phase = 'briefing';
         openDialogue(graph, { missionId: id });
@@ -174,6 +204,7 @@ export function failMission(reason) {
     mission.stageDef = null;
     clearMissionCars();
     showBigBanner('MISSION FAILED!', reason, '#d23a2a');
+    showPager('JOB FAILED — ANSWER A RINGING PAYPHONE TO TRY AGAIN.');
     updateHUD();
 }
 
@@ -212,8 +243,11 @@ export function completeMission() {
 }
 
 export function updateMissions(dt) {
+    // A death flags the mission 'aborted' but leaves it active (combat.js never touches mission state beyond that).
+    // Resolve it here *before* the active-branch, otherwise the mission stays active forever: no payphone can be
+    // answered, the booth art stays grey and the HUD job line never clears.
+    if (mission.phase === 'aborted') failMission(mission.failReason || 'MISSION ABORTED');
     if (!mission.active) {
-        if (mission.phase === 'aborted') failMission(mission.failReason || 'MISSION ABORTED');
         updatePayphones(dt);
         return;
     }
@@ -259,17 +293,31 @@ export function updateMissions(dt) {
 
 // --- TRIGGERS ---------------------------------------------------------------------------
 
+/**
+ * Which job a booth hands out. The booth named by the trigger wins; any other ringing booth falls back to the first
+ * available payphone job, so respawning across town (or answering the wrong corner) never leaves the player stuck.
+ */
+export function nextPayphoneMission(phone) {
+    const spot = payphoneSpotId(phone);
+    const bound = spot ? missionForTrigger('payphone', spot) : null;
+    if (bound) return bound;
+    return availableMissions().find((m) => m.trigger.kind === 'payphone') ?? null;
+}
+
 // The legacy payphone loop, preserved bit-for-bit: the ringing cadence is part of the golden-run event totals.
 function updatePayphones(dt) {
+    const jobs = availableMissions().filter((m) => m.trigger.kind === 'payphone');
     for (const ph of payphones) {
+        // Stamped for the nav arrow / booth art: does this booth hand out work right now? (The renderer reads the flag
+        // instead of importing the mission registry, which keeps the draw path free of the sim's module graph.)
+        ph.hasJob = jobs.some((m) => m.trigger.spot === payphoneSpotId(ph));
         ph.ringPhase += dt;
         const d = Math.hypot(player.x - ph.x, player.y - ph.y);
         const ringing = ph.ringPhase % PHONE_RING_PERIOD < PHONE_RING_ON;
         if (ringing && !ph.wasRinging) audio.phoneRing(ph.x, ph.y);
         ph.wasRinging = ringing;
         if (!player.inCar && d < 44 && player.deadTimer <= 0) {
-            const spot = payphoneSpotId(ph);
-            const m = spot ? missionForTrigger('payphone', spot) : null;
+            const m = nextPayphoneMission(ph);
             if (m) {
                 audio.hushPhones();
                 startMission(m.id);

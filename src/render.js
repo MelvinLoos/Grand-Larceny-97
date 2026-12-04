@@ -1930,14 +1930,26 @@ export function drawNavigationArrows(shakeX, shakeY, out) {
         targetY = mission.targetY;
         arrowColor = mission.kind === 'kill' ? ROUTE : HAZARD;
     } else {
+        // Point at a booth that actually hands out a job. The runner stamps `ph.hasJob` while no mission is active, so the
+        // renderer stays free of mission imports and a failed job (or a respawn across town) still guides you to work.
         let bestD = Infinity;
+        let fallbackD = Infinity;
+        let fallback = null;
         for (const ph of payphones) {
             const d = Math.hypot(ph.x - player.x, ph.y - player.y);
-            if (d < bestD) {
+            if (ph.hasJob && d < bestD) {
                 bestD = d;
                 targetX = ph.x;
                 targetY = ph.y;
             }
+            if (d < fallbackD) {
+                fallbackD = d;
+                fallback = ph;
+            }
+        }
+        if (targetX === null && fallback) {
+            targetX = fallback.x;
+            targetY = fallback.y;
         }
         arrowColor = PHONE;
     }

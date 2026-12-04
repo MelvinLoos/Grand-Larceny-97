@@ -27,4 +27,4 @@ export {
 };
 export { CONTACTS, contactById } from './contacts.js';
 export { availableMissions, dialogueById, dialogueList, missionById, missionList, requiresMet } from './registry.js';
-export { SPOT_IDS, resolveSpot, spotLabel } from './spots.js';
+export { SPOT_IDS, resolveSpot, spotLabel, payphoneSpotId } from './spots.js';
