@@ -6,8 +6,7 @@ import { camera, cars, firePools, peds } from './state.js';
 //
 // Cost when hidden is one boolean test per frame. The DOM node is not even created until the first
 // toggle, and while visible the whole readout lives in ONE text node written at 4 Hz, so there is no
-// innerHTML churn, no per-frame node allocation and no layout thrash. `contain: strict` plus
-// `position: fixed` keep it out of the document flow even once it is on screen.
+// innerHTML churn, no per-frame node allocation and no layout thrash.
 
 /** Cars that have been blocked long enough to count as stuck (matches the PR 22 impatience threshold). */
 const STUCK_T = 1.8;
@@ -24,11 +23,16 @@ function createEl() {
     node.setAttribute('role', 'status');
     node.setAttribute('aria-live', 'off');
     // Inline so no stylesheet, selector match or extra request is involved.
+    //
+    // NOTE: do NOT add `contain: strict` (or `contain: size`) here. `strict` implies SIZE containment,
+    // which makes the element lay out as if it had no contents — the box collapses to 0x0 plus padding
+    // and the readout is invisible. `position: fixed` is all that is needed to keep it out of the flow.
     node.style.cssText =
         'position:fixed;top:8px;right:8px;z-index:9999;pointer-events:none;display:none;' +
-        'padding:6px 8px;border-radius:4px;background:rgba(0,0,0,.74);color:#9ae6b4;' +
-        'font:600 11px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;' +
-        'contain:strict;text-align:left;';
+        'padding:7px 10px;border-radius:5px;border:1px solid rgba(154,230,180,.35);' +
+        'background:rgba(8,10,9,.93);color:#9ae6b4;' +
+        'font:600 12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;' +
+        'text-align:left;text-shadow:0 1px 2px rgba(0,0,0,.9);box-shadow:0 2px 10px rgba(0,0,0,.5);';
     document.body.appendChild(node);
     return node;
 }

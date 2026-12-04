@@ -61,6 +61,14 @@ test('boots, plays, opens map + pause menu, zero errors', async ({ page }) => {
     await expect(telemetry).toBeVisible();
     await expect(telemetry).toContainText(/fps/i);
     await expect(telemetry).toContainText(/\d+ ms/);
+
+    // Size guard: `toBeVisible()` passes for a collapsed box whose text is clipped out of sight, so assert the
+    // readout is actually large enough to read. Catches regressions like `contain: strict` (which implies size
+    // containment and shrinks the element to 0x0 plus padding).
+    const box = await telemetry.boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThan(120);
+    expect(box?.height ?? 0).toBeGreaterThan(50);
+
     await page.keyboard.press('F3');
     await expect(telemetry).toBeHidden();
 
