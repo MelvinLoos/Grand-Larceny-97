@@ -75,6 +75,10 @@ const WORLD_LAYERS = new Set([
 const GROUND_TILES = 4; // a ground page is 4 x 4 tiles
 const GROUND_PX = GROUND_TILES * TILE;
 const GROUND_RES = 0.75; // canvas px per world px for ground pages
+// Page keys are packed as row * PAGES_STRIDE + col, so the page grid must fit the stride on both axes.
+const PAGES_STRIDE = 64;
+if (Math.ceil(MAP_SIZE / GROUND_TILES) > PAGES_STRIDE)
+    throw new Error(`MAP_SIZE ${MAP_SIZE} needs more than ${PAGES_STRIDE} ground pages per axis`);
 const DECAL_RES = 0.5;
 
 let app;
@@ -289,13 +293,18 @@ function updateGround(rects) {
             const tile = barrierDirty.tiles[i];
             const btx = tile % MAP_SIZE;
             const bty = (tile / MAP_SIZE) | 0;
-            const key = Math.floor(bty / GROUND_TILES) * 64 + Math.floor(btx / GROUND_TILES);
+            const key = Math.floor(bty / GROUND_TILES) * PAGES_STRIDE + Math.floor(btx / GROUND_TILES);
             groundPages.delete(key);
         }
         barrierDirty.n = 0;
     }
     // Pages outside every view are hidden rather than re-baked (render-group friendly)
-    cullPages(groundPages, GROUND_PX, (key) => [(key % 64) * GROUND_PX, Math.floor(key / 64) * GROUND_PX], rects);
+    cullPages(
+        groundPages,
+        GROUND_PX,
+        (key) => [(key % PAGES_STRIDE) * GROUND_PX, Math.floor(key / PAGES_STRIDE) * GROUND_PX],
+        rects
+    );
     let budget = 8;
     for (const r of rects) {
         const minTY = Math.max(0, Math.floor(r.y0 / TILE));
@@ -304,7 +313,7 @@ function updateGround(rects) {
         const maxTX = Math.min(MAP_SIZE - 1, Math.floor(r.x1 / TILE));
         for (let py = Math.floor(minTY / GROUND_TILES); py <= Math.floor(maxTY / GROUND_TILES); py++)
             for (let px = Math.floor(minTX / GROUND_TILES); px <= Math.floor(maxTX / GROUND_TILES); px++) {
-                const key = py * 64 + px;
+                const key = py * PAGES_STRIDE + px;
                 if (!groundPages.has(key) && budget-- <= 0) continue; // spread first-sight bakes over a few frames
                 groundPages.touch(key, () => bakeGround(px, py));
             }

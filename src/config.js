@@ -3,9 +3,17 @@
 import { simRand } from './sim/rng.js';
 // --- CONFIGURATION & CONSTANTS ---
 export const TILE = 144; // Size of one city tile in world pixels
-export const MAP_SIZE = 60; // 60x60 city grid (8640 x 8640 world)
+export const MAP_SIZE = 60; // city grid side in tiles (60 -> 8640 x 8640 world)
 export const DISTRICT_SPLIT = 30; // avenue that splits the city into 4 quadrant districts
 export const WORLD_SIZE = TILE * MAP_SIZE;
+// Block grid: one 3x3 block per four tiles, separated by a one-tile avenue, with a one-tile promenade /
+// water ring outside the outermost avenue (tiles 0 and MAP_SIZE-1 are sea). Derived, so MAP_SIZE is the only knob:
+//   60 -> 14 blocks/axis (block origins 3 + 4n, n = 0..13), 84 -> 20, 96 -> 23.
+export const BLOCKS = (MAP_SIZE - 4) / 4;
+if (!Number.isInteger(BLOCKS) || BLOCKS < 1)
+    throw new Error(`MAP_SIZE (${MAP_SIZE}) must be 4 * blocks + 4 so the avenue/block grid closes exactly`);
+// The district id column and several packed tile keys are stored in typed arrays; keep the map inside their range.
+if (MAP_SIZE > 255) throw new Error(`MAP_SIZE (${MAP_SIZE}) exceeds the 255-tile limit of the Uint16 tile keys`);
 
 // --- CAMERA (see update.js + camera-zoom.js): close when idle, zoom out with speed ---
 // On foot: standing still frames the street tight; moving interpolates out toward the run framing. Phones additionally

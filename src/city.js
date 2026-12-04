@@ -1,4 +1,5 @@
 import {
+    BLOCKS,
     MAP_SIZE,
     PHONE_RING_PERIOD,
     TILE,
@@ -25,11 +26,11 @@ import { MinHeap, policeFlowDist } from './world/flow.js';
 import { resetLamps } from './world/lamps.js';
 import { BF, buildings } from './world/buildings.js';
 import { AK, addAnchor, anchors, resetAnchors } from './world/anchors.js';
-import { addBarrier, linkBarriers } from './world/barriers.js';
+import { addBarrier, barrierTable, linkBarriers } from './world/barriers.js';
 import { STEP_UP, deckZAt, hasDecks } from './world/levels.js';
 import { stampGarages } from './world/garages.js';
 import { APRON, CURB, apron, apronSide, buildingId, curb, curbSide, resetGrid, setMeta } from './world/grid.js';
-import { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType } from './world/lanes.js';
+import { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType, junctionKey } from './world/lanes.js';
 import {
     BANK_DEF,
     INTERIORS,
@@ -48,7 +49,8 @@ import {
     stampLandmarkInteriors
 } from './interiors.js';
 import { stampSafehouses } from './safehouses.js';
-import { buildRoadGraph, buildWalkGraph } from './world/roadgraph.js';
+import { BARRIER_MAX } from './world/barriers.js';
+import { buildRoadGraph, buildWalkGraph, walkNodeAt } from './world/roadgraph.js';
 import { buildSignals } from './world/signals.js';
 import { simRand } from './sim/rng.js';
 
@@ -56,7 +58,7 @@ import { simRand } from './sim/rng.js';
 // 60x60 tiles. Avenues every 4 tiles (x or y % 4 === 2) incl. a full perimeter loop (2 and 58),
 // so every road tile has at least two road neighbours: zero dead-end stubs for the traffic AI.
 // Blocks are 3x3 tiles at 3 + 4n. Three superblocks swallow their interior avenues (T-junctions).
-const BLOCKS = 14;
+// BLOCKS is derived from MAP_SIZE in config.js (14 at 60 tiles, 23 at 96).
 const SIDEWALK = 32; // building setback from an avenue (+10px curb painted on the road tile): fits player (r11) and peds (r8)
 const SIDEWALK_WIDE = 48; // wider promenade faces
 const blockOrigin = (n) => 3 + 4 * n;
@@ -998,6 +1000,11 @@ export function buildCity() {
     // Multi-story garages over the downtown and harbor lots + the Plaza Skydeck: stacked decks and level barriers
     // (world/garages.js). Nothing here touches mapGrid / LANDMARKS / simRand; it must precede sealBarriers().
     stampGarages(LANDMARKS.parkingLots);
+    // 3g. Re-type every junction tile. Organic layouts (a superblock that swallows one arm, a cross-town arterial
+    // crossing an avenue) produce a 3-arm or corner crossing from ordinary H/V stamps, but every consumer keys off the
+    // TILE TYPE: the traffic AI only rolls turns on T_ROAD_X, render.js paints zebra crossings / kerbs per arriving arm,
+    // and buildSignals only signals T_ROAD_X. Doing it once here means every stamp site stays type-agnostic.
+    normaliseJunctions();
     // PR 22: signal poles stand on the 32-48 px sidewalk setback of an avenue-adjacent corner tile, never in the road.
     // The predicate is evaluated AFTER setbacks/interiors, so a building footprint or shop shell is known exactly.
     buildSignals((x, y, ntx, nty) => {
@@ -1147,9 +1154,53 @@ export function buildCity() {
     }
 
     if (import.meta.env?.DEV) {
-        const v = validateRoadNetwork();
-        if (!v.ok) console.error('Road network invalid', v);
+        const v = validateCity();
+        if (!v.ok) console.error('City invalid', v.errors);
     }
+}
+
+// Re-types a road tile from its arms, so every stamp site can stay type-agnostic: a straight E-W run is T_ROAD_H, a
+// straight N-S run is T_ROAD_V, and everything else (a T, a cross, a 90-degree corner) is T_ROAD_X. Bridge decks and
+// stunt ramps are skipped: they keep their own surface semantics and the bascule queue.
+function normaliseJunctions() {
+    for (let ty = 1; ty < MAP_SIZE - 1; ty++)
+        for (let tx = 1; tx < MAP_SIZE - 1; tx++) {
+            if (!isRoadTileType(mapGrid[ty][tx]) || mapGrid[ty][tx] === T_ROAD_X || bldgMeta[ty][tx]) continue;
+            const ns = isRoadCell(tx, ty - 1) && isRoadCell(tx, ty + 1);
+            const ew = isRoadCell(tx - 1, ty) && isRoadCell(tx + 1, ty);
+            if (!ns && !ew) mapGrid[ty][tx] = T_ROAD_X;
+            else if (ns && !ew) mapGrid[ty][tx] = T_ROAD_V;
+            else if (ew && !ns) mapGrid[ty][tx] = T_ROAD_H;
+            else mapGrid[ty][tx] = T_ROAD_X;
+        }
+}
+
+// Structural invariants the simulation and the AI rely on. Dev-only: a broken layout should fail loudly at build time
+// rather than surface later as a mystery traffic jam or an unreachable payphone.
+export function validateCity() {
+    const errors = [];
+    const net = validateRoadNetwork();
+    if (!net.ok)
+        errors.push(
+            `road network: ${net.deadEnds.length} dead end(s), ${net.connected}/${net.total} tiles connected` +
+                (net.deadEnds.length ? ` (first at ${net.deadEnds[0].join(',')})` : '')
+        );
+    for (let ty = 0; ty < MAP_SIZE; ty++)
+        for (let tx = 0; tx < MAP_SIZE; tx++) {
+            if (!isRoadTileType(mapGrid[ty][tx])) continue;
+            let n = 0;
+            for (const dv of DIR_VECS) if (isRoadCell(tx + dv.dx, ty + dv.dy)) n++;
+            if (n < 2) errors.push(`road tile ${tx},${ty} has ${n} road neighbour(s)`);
+            if (n >= 3 && mapGrid[ty][tx] !== T_ROAD_X) errors.push(`junction ${tx},${ty} is not T_ROAD_X`);
+        }
+    const spot = LANDMARKS.playerSpawn;
+    if (walkNodeAt[Math.floor(spot.y / TILE) * MAP_SIZE + Math.floor(spot.x / TILE)] < 0)
+        errors.push('playerSpawn is not on a walk node');
+    for (const ph of payphones)
+        if (walkNodeAt[Math.floor(ph.y / TILE) * MAP_SIZE + Math.floor(ph.x / TILE)] < 0)
+            errors.push(`payphone "${ph.label}" is not on a walk node`);
+    if (barrierTable.count >= BARRIER_MAX) errors.push('barrier table is full');
+    return { ok: errors.length === 0, errors };
 }
 
 // Pull each building's footprint back from any avenue it touches, so the pavement under the tile becomes a walkable
@@ -1359,7 +1410,7 @@ export function walkBlockedAt(wx, wy, radius, level = 0, z = 0) {
 const walkPoint = (px, py) => offWorld(px, py) || isWallPoint(px, py) || !!lowBarrierAt(px, py, 0, true);
 
 // --- ROAD LANE & AI NAVIGATION HELPERS ---
-export { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType };
+export { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType, junctionKey };
 
 export function normalizeAngle(a) {
     return Math.atan2(Math.sin(a), Math.cos(a));

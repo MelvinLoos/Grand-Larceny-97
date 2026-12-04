@@ -20,6 +20,11 @@ export function isRoadCell(tx, ty) {
     return isRoadTileType(mapGrid[ty][tx]);
 }
 
+// One injective key per tile, for junction bookkeeping (traffic AI turn memory, the signal table). This used to be a
+// hardcoded `tx * 100 + ty`, which silently capped the grid at 99 tiles; the stride form scales with MAP_SIZE.
+// Callers only ever compare keys for equality, so the encoding itself is free to change.
+export const junctionKey = (tx, ty) => ty * MAP_SIZE + tx;
+
 // Returns the right-hand traffic lane coordinate for a given tile & cardinal direction
 export function getLaneCoord(tileIdx, dir) {
     const center = (tileIdx + 0.5) * TILE;
