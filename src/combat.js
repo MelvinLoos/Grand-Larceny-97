@@ -150,24 +150,29 @@ export function toggleEnterExitVehicle() {
             player.hp = Math.min(player.maxHp, player.hp + 25);
             spawnFloatingText('+25 HP MEDKIT', bestCar.x, bestCar.y - 30, '#f87171');
         }
-        // Whatever it was doing (hunting you, blocking the road, rescuing) is over
-        bestCar.pursuit = false;
-        bestCar.roadblock = null;
-        bestCar.lightsOnly = false;
-        bestCar.rescue = null;
-        bestCar.stranded = false; // a cruiser stolen from its crew stays stolen
-        bestCar.crewCount = 0;
-        bestCar.aiMode = 'player';
-        bestCar.driver = true;
-        bestCar.doorT = 0.5;
-        bestCar.impounded = false; // an impounded car loses its claim the moment the player takes it
-        resetSwim(); // climbing aboard ends any swim: never leave a stale breath bar behind
-        player.inCar = bestCar;
-        player.lastDrivenCar = bestCar;
-        showRadio(bestCar.radioStation);
-        audio.door(bestCar);
-        updateHUD();
+        boardCar(bestCar);
     }
+}
+
+// The player takes the wheel of `car` (hijack, or a stored garage car rolling out with them already inside).
+export function boardCar(car) {
+    // Whatever it was doing (hunting you, blocking the road, rescuing) is over
+    car.pursuit = false;
+    car.roadblock = null;
+    car.lightsOnly = false;
+    car.rescue = null;
+    car.stranded = false; // a cruiser stolen from its crew stays stolen
+    car.crewCount = 0;
+    car.aiMode = 'player';
+    car.driver = true;
+    car.doorT = 0.5;
+    car.impounded = false; // an impounded car loses its claim the moment the player takes it
+    resetSwim(); // climbing aboard ends any swim: never leave a stale breath bar behind
+    player.inCar = car;
+    player.lastDrivenCar = car;
+    showRadio(car.radioStation);
+    audio.door(car);
+    updateHUD();
 }
 
 // Where a driver thrown out of a car lands: the door side, the other door, the tail, then a ring around the hull.

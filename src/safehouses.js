@@ -11,9 +11,14 @@ import { DOOR_W, SHELL, shopAt, toWorld, shopRectAW } from './interiors.js';
 // front has NO glass: unowned (or door closed) the whole front band is solid steel, so cops can never see in. All
 // geometry is deterministic: no simRand draws anywhere in this file.
 export const SAFEHOUSES = [];
+// Sim-time gate for the "slipped in unseen" heat drop, shared by every garage so driving in and out cannot farm stars.
+export const garageHeat = { readyAt: 0 };
 
 const BACK_PAD = 14; // furniture clears the 12 px shell by this much
 export const SLOT_SPACING = 80; // lateral gap between the two garage stalls
+export const BAY_W = 40; // inner width of one garage bay: the widest car (hauler) is 36
+export const PART = 4; // partition wall between / behind the bays
+const BAY_D_MAX = 84; // deepest a bay runs into the house (the 72 px hauler fits with room)
 const STALL_CURB = 4; // stall centre sits this far into the road tile: the car straddles the sidewalk strip and the 10 px curb, 23 px short of where lane traffic runs
 
 // Sites verified on seed 1997 (tests/safehouses.test.js re-checks): free T_BLDG masses facing a T_ROAD_H avenue.
@@ -135,19 +140,21 @@ function furnish(style, L, D) {
     const dB = D - BACK_PAD;
     const f = [];
     const add = (kind, a0, d0, a1, d1, extra) => f.push({ kind, a0, d0, a1, d1, ...extra });
+    // Every layout keeps clear of the garage box (the east end of the frontage, see stampSafehouses), so the living
+    // area is whatever lies west of it (plus everything behind it, in the penthouse).
     if (style === 'bunk') {
-        add('bed', BACK_PAD, dB - 42, BACK_PAD + 30, dB, { rest: 'bed' }); // mattress on pallets
-        add('couch', aMax - 42, dB - 16, aMax, dB, { rest: 'couch' }); // sagging couch
-        add('prop', aMax - 14, 30, aMax, 44); // oil drum
+        add('bed', BACK_PAD, dB - 28, BACK_PAD + 26, dB, { rest: 'bed' }); // mattress on pallets
+        add('couch', BACK_PAD, 40, BACK_PAD + 10, 62, { rest: 'couch' }); // sagging armchair against the west wall
+        add('prop', 46, dB - 14, 54, dB); // oil drum
     } else if (style === 'loft') {
         add('bed', BACK_PAD, dB - 40, BACK_PAD + 42, dB, { rest: 'bed' }); // round bed
-        add('couch', aMax - 60, dB - 18, aMax, dB, { rest: 'couch' }); // velvet couch
-        add('prop', L / 2 - 20, dB - 14, L / 2 + 20, dB); // bar cart
+        add('couch', 110, dB - 18, 170, dB, { rest: 'couch' }); // velvet couch
+        add('prop', 64, dB - 14, 96, dB); // bar cart
     } else if (style === 'bungalow') {
         add('bed', BACK_PAD, dB - 52, BACK_PAD + 48, dB, { rest: 'bed' }); // quilt bed
-        add('couch', aMax - 64, dB - 20, aMax, dB, { rest: 'couch' }); // sofa
-        add('table', L / 2 - 24, 44, L / 2 + 24, 64); // dining table
-        add('prop', 72, dB - 14, 86, dB); // potted plant
+        add('couch', 84, dB - 20, 130, dB, { rest: 'couch' }); // sofa
+        add('table', 70, 40, 96, 56); // dining table
+        add('prop', 66, dB - 14, 78, dB); // potted plant
     } else {
         add('bed', BACK_PAD, dB - 70, BACK_PAD + 64, dB, { rest: 'bed' }); // king bed
         add('couch', aMax - 90, dB - 26, aMax, dB, { rest: 'couch' }); // L-sectional, long arm
@@ -202,6 +209,7 @@ export function stampSafehouses() {
             cutA: 1,
             restLock: 0,
             pendingSwap: null,
+            driveIn: null,
             garage: new Array(def.slots).fill(null),
             zones: [],
             stalls: [],
@@ -211,8 +219,29 @@ export function stampSafehouses() {
         house.D = rect.y1 - rect.y0;
         const L = house.L;
         // The pedestrian door sits at the west end of the frontage; the garage doors take the east end.
-        house.door = { a0: SHELL + 6, a1: SHELL + 6 + DOOR_W };
+        // The Harbor bunkhouse is only 112 px wide, so its door sits flush against the west shell to leave room for the bay.
+        const doorA0 = L < 128 ? SHELL : SHELL + 6;
+        house.door = { a0: doorA0, a1: doorA0 + DOOR_W };
         house.furniture = furnish(def.style, L, house.D);
+
+        // Garage bays: solid, non-enterable boxes packed against the east shell behind the garage doors. Each holds the
+        // stored car as a painted prop. `garageBox` is the one solid rect (bays + partitions); the car is never a body.
+        const bayD1 = Math.min(SHELL + BAY_D_MAX, house.D - SHELL);
+        const bay1A0 = L - SHELL - BAY_W;
+        house.bays = [];
+        for (let k = 0; k < def.slots; k++) {
+            const a0 = bay1A0 - (def.slots - 1 - k) * (BAY_W + PART);
+            house.bays.push({ slot: k, a0, a1: a0 + BAY_W, d0: SHELL, d1: bayD1, access: { a: 0, d: 0 }, open: false });
+        }
+        const boxD1 = bayD1 + (bayD1 < house.D - SHELL ? PART : 0);
+        house.garageBox = { a0: house.bays[0].a0 - PART, a1: L - SHELL, d0: SHELL, d1: boxD1 };
+        // Where the owner stands inside to reach each bay: behind the box when there is room, else on its west face.
+        const behind = house.D - SHELL - boxD1 >= 28;
+        house.bays.forEach((b, k) => {
+            b.access = behind
+                ? { a: (b.a0 + b.a1) / 2, d: boxD1 + 14 }
+                : { a: house.garageBox.a0 - 14, d: SHELL + 18 + k * 32 };
+        });
 
         // Garage stalls: spread laterally across the frontage (slot 0 west of slot 1), on the curb side of the avenue.
         const roadY = (Math.max(...def.tiles.map((t) => t[1])) + 1) * TILE + STALL_CURB; // measured from the tile's south edge
@@ -229,14 +258,13 @@ export function stampSafehouses() {
             const p = toWorld(house, (f.a0 + f.a1) / 2, f.d0 - 14);
             house.zones.push({ kind: 'rest', rest: f.rest, x: p.x, y: p.y, r: 30 });
         }
-        for (const st of house.stalls)
-            house.zones.push({
-                kind: 'retrieve',
-                slot: st.slot,
-                x: st.x,
-                y: (rect.y1 + st.y) / 2,
-                r: 46
-            });
+        for (const st of house.stalls) {
+            // outside: at the garage door, on the curb stall
+            house.zones.push({ kind: 'retrieve', side: 'out', slot: st.slot, x: st.x, y: (rect.y1 + st.y) / 2, r: 46 });
+            // inside: at the bay box
+            const acc = toWorld(house, house.bays[st.slot].access.a, house.bays[st.slot].access.d);
+            house.zones.push({ kind: 'retrieve', side: 'in', slot: st.slot, x: acc.x, y: acc.y, r: 16 });
+        }
 
         const meta = {
             kind: 'safehouse',
@@ -272,7 +300,10 @@ export function stampSafehouses() {
 
 // Fresh run: nothing owned, every garage empty, doors shut, roofs back on.
 export function resetSafehouseRuntime() {
+    garageHeat.readyAt = 0;
     for (const h of SAFEHOUSES) {
+        h.driveIn = null;
+        for (const b of h.bays) b.open = false;
         h.owned = false;
         h.doorOpen = false;
         h.cutA = 1;
@@ -293,6 +324,22 @@ export const ownedSafehouseAt = (x, y) => {
 };
 
 // Just outside the pedestrian door: where a repelled cop stands, and where a cop spawn inside the house is moved to.
+// World point at a bay's inside access spot (where the owner stands after parking, and where they take a car out).
+export function bayAccessPoint(h, slot) {
+    const b = h.bays[slot];
+    return toWorld(h, b.access.a, b.access.d);
+}
+
+// Outer face of a bay's garage door, and the middle of the bay itself (where a driven-in car comes to rest).
+export function bayDoorPoint(h, slot) {
+    const b = h.bays[slot];
+    return toWorld(h, (b.a0 + b.a1) / 2, 0);
+}
+export function bayCentre(h, slot) {
+    const b = h.bays[slot];
+    return toWorld(h, (b.a0 + b.a1) / 2, (b.d0 + b.d1) / 2);
+}
+
 export function safehouseExitPoint(h) {
     return toWorld(h, (h.door.a0 + h.door.a1) / 2, -26);
 }

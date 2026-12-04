@@ -955,7 +955,10 @@ export function interiorWallAt(shop, wx, wy) {
     if (shop.kind === 'mall' || shop.kind === 'bank') return landmarkWallAt(shop, wx, wy);
     const { a, d } = toLocal(shop, wx, wy);
     if (a < 0 || a > shop.L || d < 0 || d > shop.D) return false;
-    if (a >= SHELL && a <= shop.L - SHELL && d >= SHELL && d <= shop.D - SHELL) return false; // interior floor
+    if (a >= SHELL && a <= shop.L - SHELL && d >= SHELL && d <= shop.D - SHELL) {
+        const g = shop.garageBox; // a safehouse's parked-car bays: a solid block inside the floor
+        return !!g && a >= g.a0 && a <= g.a1 && d >= g.d0 && d <= g.d1;
+    }
     if (d <= SHELL) {
         if (sealedFront(shop)) return true; // steel shutter seals the whole front band
         if (a >= shop.door.a0 && a <= shop.door.a1) return false; // doorway
@@ -1152,6 +1155,7 @@ export function interiorSolidRects(shop, walk) {
                 if (shopGlassIntact(shop, wr)) out.push([wr.x0, wr.y0, wr.x1, wr.y1]);
             }
     }
+    if (shop.garageBox) out.push(aw(shop.garageBox.a0, shop.garageBox.d0, shop.garageBox.a1, shop.garageBox.d1)); // bays: solid for everyone
     if (walk && shop.counter) out.push(aw(shop.counter.a0, shop.counter.d0, shop.counter.a1, shop.counter.d1));
     if (walk && shop.furniture) for (const f of shop.furniture) out.push(aw(f.a0, f.d0, f.a1, f.d1));
     return out;

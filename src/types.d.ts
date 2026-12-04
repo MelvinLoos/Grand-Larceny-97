@@ -194,6 +194,10 @@ export interface Safehouse {
     slots: number;
     price: number;
     furniture: any[];
+    /** One solid, non-enterable parking bay per garage slot (local along/depth frame), with the owner's inside access point. */
+    bays: { slot: number; a0: number; a1: number; d0: number; d1: number; access: { a: number; d: number } }[];
+    /** The single solid rect covering every bay and its partitions. */
+    garageBox: { a0: number; a1: number; d0: number; d1: number };
     [key: string]: any;
 }
 

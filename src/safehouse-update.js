@@ -1,14 +1,23 @@
 // @ts-check
 
 import { CAR_TYPES, WANTED_TIERS, isLaw } from './config.js';
-import { isSolidAt } from './city.js';
 import { createStationRig } from './entities.js';
 import { freeCar } from './ecs/cars.js';
 import { hideRadio, showBigBanner, showPager, spawnFloatingText, updateHUD } from './feedback.js';
-import { clearHeat, standDownPursuit } from './heat.js';
-import { markShopDirty } from './interiors.js';
+import { boardCar } from './combat.js';
+import { clearHeat, lawSeesPoint, standDownPursuit } from './heat.js';
+import { markShopDirty, toWorld } from './interiors.js';
 import { impoundableVehicle } from './respawn.js';
-import { SAFEHOUSES, safehouseAt, safehouseDoorCentre, safehouseExitPoint } from './safehouses.js';
+import {
+    SAFEHOUSES,
+    bayAccessPoint,
+    bayCentre,
+    bayDoorPoint,
+    garageHeat,
+    safehouseAt,
+    safehouseDoorCentre,
+    safehouseExitPoint
+} from './safehouses.js';
 import { audio } from './sim/audio.js';
 import { simClock } from './sim/clock.js';
 import { worldClock } from './sim/worldclock.js';
@@ -25,6 +34,7 @@ const SWAP_ARM_GAP = 0.3; // a second press inside this gap is the same tap, not
 const STALL_REACH = 60; // a car this close to a stall may be stashed
 const STASH_SPEED = 25;
 const DOOR_REACH = 56;
+export const UNSEEN_PARK_COOLDOWN = 300; // sim seconds between "slipped in unseen" heat drops: no driving in and out for stars
 const fmt = (n) => `$${n.toLocaleString('en-US')}`;
 const inRect = (x, y, r) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
 const carName = (rec) => CAR_TYPES[rec.typeKey]?.name ?? rec.typeKey.toUpperCase();
@@ -77,6 +87,7 @@ function onFootTarget() {
                 if (home !== house) continue; // furniture only works from inside the house
                 if (d < bestD) ((bestD = d), (best = { house, zone: z }));
             } else if (z.kind === 'retrieve') {
+                if (z.side === 'in' && home !== house) continue; // the bay box only works from inside the house
                 // Retrieval prefers an OCCUPIED slot: standing between two stalls never offers an empty one when the
                 // other holds a car.
                 if (house.garage[z.slot]) {
@@ -161,6 +172,22 @@ function buy(house) {
 }
 
 // ------------------------------------------------------------------------------------------------------ rest
+// Takes `amount` stars off the heat (clearing it entirely at zero) and calls off the current chase; the dispatcher then
+// refills only to the new, lower tier after its cooldown.
+function coolHeat(amount) {
+    const before = player.wanted;
+    if (before <= 0) return;
+    const after = Math.max(0, before - amount);
+    if (after <= 0) clearHeat();
+    else {
+        player.wanted = after;
+        player.unseenTimer = 0;
+        standDownPursuit();
+        heat.dispatchCd = Math.max(heat.dispatchCd, WANTED_TIERS[Math.floor(after)].replace);
+        heat.fillTimer = 0;
+    }
+}
+
 // Repeatable, never capped. Costs clock time, heals, and takes the edge off the heat without wiping it.
 export function rest(house, kind) {
     const now = simClock.now;
@@ -168,17 +195,7 @@ export function rest(house, kind) {
     house.restLock = now + REST_LOCK;
     const before = player.wanted;
     player.hp = Math.min(player.maxHp, player.hp + kind.hp);
-    if (before > 0) {
-        const after = Math.max(0, before - kind.heat);
-        if (after <= 0) clearHeat();
-        else {
-            player.wanted = after;
-            player.unseenTimer = 0;
-            standDownPursuit(); // the chase is called off; the dispatcher refills only to the new, lower tier
-            heat.dispatchCd = Math.max(heat.dispatchCd, WANTED_TIERS[Math.floor(after)].replace);
-            heat.fillTimer = 0;
-        }
-    }
+    coolHeat(kind.heat);
     worldClock.advanceHours(kind.hours); // simClock.now is untouched: weather, timers and every RNG stream stay put
     audio.chime();
     const stars = before > 0 ? ` · HEAT ${before.toFixed(2)}★ → ${player.wanted.toFixed(2)}★` : '';
@@ -199,25 +216,12 @@ const snapshot = (car) => ({
     hasBomb: !!car.hasBomb
 });
 
-// A free on-foot point beside a stall (not inside a wall, not inside another car).
-function footSpot(st) {
-    for (const [dx, dy] of [
-        [0, -40],
-        [0, 40],
-        [-52, 0],
-        [52, 0]
-    ]) {
-        const x = st.x + dx;
-        const y = st.y + dy;
-        if (isSolidAt(x, y, 11)) continue;
-        if (cars.some((c) => c.hp > 0 && Math.hypot(c.x - x, c.y - y) < 34)) continue;
-        return { x, y };
-    }
-    return { x: st.x, y: st.y + 40 };
-}
-
-function stash(house, slot, car) {
-    const st = house.stalls[slot];
+// Parks `car` in its bay and puts the player inside the house. `park` is false for a swap (the player stays outside).
+function stash(house, slot, car, park = true, seenOverride) {
+    const now = simClock.now;
+    // Seen parking never cools the heat; unseen parking takes a star off, at most once per cooldown window.
+    const hot = player.wanted > 0;
+    const seen = hot && (seenOverride ?? lawSeesPoint(car.x, car.y));
     house.garage[slot] = snapshot(car);
     house.pendingSwap = null;
     // Nothing may keep a pointer to a freed car (a BUSTED! right after must never try to impound it).
@@ -228,13 +232,27 @@ function stash(house, slot, car) {
     const i = cars.indexOf(car);
     if (i >= 0) cars.splice(i, 1);
     freeCar(car);
-    const spot = footSpot(st);
-    player.x = spot.x;
-    player.y = spot.y;
-    player.vx = player.vy = 0;
-    player.px0 = player.py0 = player.pa0 = undefined;
+    if (park) {
+        const spot = bayAccessPoint(house, slot);
+        player.x = spot.x;
+        player.y = spot.y;
+        player.vx = player.vy = 0;
+        player.px0 = player.py0 = player.pa0 = undefined;
+    }
+    markShopDirty(house);
     hideRadio();
-    showBigBanner('STASHED IN GARAGE', `${carName(house.garage[slot])} — SAFE FROM IMPOUND`, '#7fb2f0');
+    let sub = `${carName(house.garage[slot])} — SAFE FROM IMPOUND`;
+    if (park && hot) {
+        if (seen) sub = 'THEY SAW YOU PULL IN — HEAT UNCHANGED';
+        else if (now < garageHeat.readyAt) sub = 'UNSEEN, BUT YOU DUCKED IN RECENTLY — HEAT UNCHANGED';
+        else {
+            const before = player.wanted;
+            garageHeat.readyAt = now + UNSEEN_PARK_COOLDOWN;
+            coolHeat(1);
+            sub = `SLIPPED IN UNSEEN · HEAT ${before.toFixed(2)}★ → ${player.wanted.toFixed(2)}★`;
+        }
+    }
+    showBigBanner('STASHED IN GARAGE', sub, '#7fb2f0');
     updateHUD();
 }
 
@@ -252,6 +270,7 @@ function spawnStored(house, slot) {
     car.aiMode = 'parked';
     car.driver = false;
     house.garage[slot] = null;
+    markShopDirty(house);
     return car;
 }
 
@@ -262,11 +281,17 @@ function stallBlocked(st) {
 
 function swap(house, slot, car) {
     const old = house.garage[slot];
-    stash(house, slot, car); // writes the new record, frees the car, puts the player on foot beside the stall
+    stash(house, slot, car, false); // writes the new record and frees the car; the player stays outside
     const incoming = house.garage[slot];
     house.garage[slot] = old;
-    spawnStored(house, slot); // old car rolls out onto the stall (garage[slot] -> null)
+    const out = spawnStored(house, slot); // old car rolls out onto the stall (garage[slot] -> null)
     house.garage[slot] = incoming;
+    player.x = out.x;
+    player.y = out.y;
+    player.vx = player.vy = 0;
+    player.px0 = player.py0 = player.pa0 = undefined;
+    boardCar(out);
+    markShopDirty(house);
     showBigBanner('GARAGE SWAPPED', `${carName(incoming)} STORED — ${carName(old)} OUT`, '#7fb2f0');
 }
 
@@ -280,15 +305,98 @@ function retrieve(house, slot) {
         return;
     }
     const car = spawnStored(house, slot);
-    audio.door(car);
+    // From the doorstep or from inside the bay box alike, the owner ends up behind the wheel on the curb stall.
+    player.x = car.x;
+    player.y = car.y;
+    player.vx = player.vy = 0;
+    player.px0 = player.py0 = player.pa0 = undefined;
+    boardCar(car);
     showBigBanner('TAKEN OUT', carName(rec), '#7fb2f0');
     updateHUD();
+}
+
+// ------------------------------------------------------------------------------------------------------ drive in
+// Same idea as the spray / export bays: an owner's car nosing up to a free bay's garage door makes it roll up, the car
+// is captured and glides in, and the owner ends up inside. Pure positional glide (like shops.js), so the solid garage
+// box never blocks it.
+const DOOR_OPEN_RANGE = 150;
+const DOOR_CAPTURE = 66;
+const DRIVE_IN_TIME = 0.9;
+const parkable = (car) =>
+    impoundableVehicle(car) && !car.bombArmed && !car.onBarge && !car.airborne && car !== mission.targetEntity;
+
+function updateDriveIn(house, dt) {
+    const di = house.driveIn;
+    const car = di.car;
+    if (player.inCar !== car || car.hp <= 0 || player.deadTimer > 0) {
+        car.serviceLock = false;
+        house.driveIn = null;
+        return;
+    }
+    const to = bayCentre(house, di.slot);
+    const a0 = toWorld(house, 0, 0);
+    const a1 = toWorld(house, 0, 1);
+    const k = Math.min(1, 7 * dt);
+    car.x += (to.x - car.x) * k;
+    car.y += (to.y - car.y) * k;
+    car.angle += (Math.atan2(a1.y - a0.y, a1.x - a0.x) - car.angle) * k; // nose to the back wall
+    car.vx = car.vy = car.speed = 0;
+    player.x = car.x;
+    player.y = car.y;
+    di.t += dt;
+    if (di.t >= DRIVE_IN_TIME) {
+        car.serviceLock = false;
+        house.driveIn = null;
+        stash(house, di.slot, car, true, di.seen);
+    }
+}
+
+// Opens the door of a free bay the owner's car is approaching; returns { slot } once the car is lined up to go in.
+function approachingBay(house, car) {
+    let open = -1;
+    let capture = -1;
+    if (house.owned && car && parkable(car) && !house.driveIn) {
+        const a0 = toWorld(house, 0, 0);
+        const a1 = toWorld(house, 0, 1);
+        const ix = a1.x - a0.x;
+        const iy = a1.y - a0.y; // unit vector into the house
+        let bestLat = Infinity;
+        for (const b of house.bays) {
+            if (house.garage[b.slot]) continue;
+            const door = bayDoorPoint(house, b.slot);
+            const d = Math.hypot(car.x - door.x, car.y - door.y);
+            if (d > DOOR_OPEN_RANGE) continue;
+            const lateral = Math.abs((car.x - door.x) * -iy + (car.y - door.y) * ix);
+            const facing = Math.cos(car.angle) * ix + Math.sin(car.angle) * iy > 0.6; // driving past along the kerb never rolls a door up
+            if (!facing || lateral >= bestLat) continue;
+            bestLat = lateral; // the best-aligned free bay wins
+            open = b.slot;
+            capture = d < DOOR_CAPTURE && lateral < 24 ? b.slot : -1;
+        }
+    }
+    return { open, capture };
 }
 
 // --------------------------------------------------------------------------------------------------- per tick
 export function updateSafehouses(dt) {
     const now = simClock.now;
+    const driven = player.inCar && player.inCar.hp > 0 && player.deadTimer <= 0 ? player.inCar : null;
     for (const house of SAFEHOUSES) {
+        if (house.driveIn) updateDriveIn(house, dt);
+        const { open: wantOpen, capture } = approachingBay(house, driven);
+        if (capture >= 0) {
+            const seen = player.wanted > 0 && lawSeesPoint(driven.x, driven.y); // judged at the door, not from inside
+            driven.serviceLock = true;
+            house.driveIn = { car: driven, slot: capture, t: 0, seen };
+            audio.shutter(driven.x, driven.y);
+        }
+        for (const b of house.bays) {
+            const o = wantOpen === b.slot || house.driveIn?.slot === b.slot;
+            if (o !== b.open) {
+                b.open = o;
+                markShopDirty(house);
+            }
+        }
         const inside = !player.inCar && player.deadTimer <= 0 && inRect(player.x, player.y, house.rect);
         // Only an owner ever opens the door, and it stays open for as long as they are inside (so it can never seal on
         // them mid-doorway) or standing at the threshold outside.
@@ -302,8 +410,9 @@ export function updateSafehouses(dt) {
         // Unowned homes keep their roof on at all times.
         const r = house.rect;
         const th = 14;
+        const driving = house.owned && (!!house.driveIn || house.bays.some((b) => b.open));
         const reveal =
-            house.owned && inside
+            driving || (house.owned && inside)
                 ? true
                 : house.owned &&
                   !player.inCar &&

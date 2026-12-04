@@ -155,7 +155,7 @@ describe('safehouses — sites, size and furniture', () => {
             if (h.slots === 2) {
                 expect(h.stalls[1].x - h.stalls[0].x).toBeGreaterThanOrEqual(80);
                 expect(h.stalls[0].a).toBeGreaterThan(h.door.a1 + 20);
-                const rz = h.zones.filter((q) => q.kind === 'retrieve');
+                const rz = h.zones.filter((q) => q.kind === 'retrieve' && q.side === 'out');
                 expect(rz).toHaveLength(2);
                 expect(rz[1].x).toBeGreaterThan(rz[0].x);
             }
@@ -401,6 +401,10 @@ describe('safehouses — garage', () => {
         expect(h.garage[1]).toBeNull();
         expect(sim.rng.getState()).toEqual(rng0);
         expect(sim.city.isSolidAt(player.x, player.y, 11)).toBe(false);
+        // parking puts the owner INSIDE the house, at the bay's access point
+        expect(sh.safehouseAt(player.x, player.y)).toBe(h);
+        const acc = sh.bayAccessPoint(h, 0);
+        expect(Math.hypot(player.x - acc.x, player.y - acc.y)).toBeLessThan(1);
     });
 
     it('does not stash a moving car, a wreck or a cruiser', async () => {
@@ -448,13 +452,13 @@ describe('safehouses — garage', () => {
         expect(h.garage[0]).toMatchObject({ typeKey: 'hauler', hp: 33 });
         expect(h.garage[1].typeKey).toBe('van');
         expect(cars.includes(c)).toBe(false);
-        expect(player.inCar).toBeNull();
-        // the displaced cabbie rolled out onto the stall, parked, with its record restored
+        // the displaced cabbie rolled out onto the stall and the player is behind its wheel (still outside)
         const out = cars.find(
             (q) => q.typeKey === 'cabbie' && Math.hypot(q.x - h.stalls[0].x, q.y - h.stalls[0].y) < 1
         );
         expect(out).toBeTruthy();
-        expect(out.aiMode).toBe('parked');
+        expect(player.inCar).toBe(out);
+        expect(out.aiMode).toBe('player');
         expect(Math.hypot(out.x - h.stalls[0].x, out.y - h.stalls[0].y)).toBeLessThan(1);
         expect(h.pendingSwap).toBeNull();
         expect(sim.rng.getState()).toEqual(rng0);
@@ -494,8 +498,8 @@ describe('safehouses — garage', () => {
         up.safehouseContextAction(); // slot 1 holds the van, slot 0 is empty
         expect(h.garage.map((r) => !!r)).toEqual([false, true]);
         // stand where the empty slot's zone is the nearest one, but the occupied slot's zone still reaches
-        const z0 = h.zones.find((q) => q.kind === 'retrieve' && q.slot === 0);
-        const z1 = h.zones.find((q) => q.kind === 'retrieve' && q.slot === 1);
+        const z0 = h.zones.find((q) => q.kind === 'retrieve' && q.side === 'out' && q.slot === 0);
+        const z1 = h.zones.find((q) => q.kind === 'retrieve' && q.side === 'out' && q.slot === 1);
         player.x = z1.x - (z1.x - z0.x) * 0.55;
         player.y = z1.y;
         expect(Math.hypot(player.x - z0.x, player.y - z0.y)).toBeLessThan(Math.hypot(player.x - z1.x, player.y - z1.y));
@@ -506,7 +510,9 @@ describe('safehouses — garage', () => {
         expect(h.garage[1]).toBeNull();
         const van = cars.find((q) => q.typeKey === 'van' && Math.hypot(q.x - h.stalls[1].x, q.y - h.stalls[1].y) < 1);
         expect(van).toBeTruthy();
+        expect(player.inCar).toBe(van); // taken out from the doorstep: straight behind the wheel
         expect(sim.rng.getState()).toEqual(rng0);
+        player.inCar = null;
         // standing at an empty slot with nothing stored anywhere says so
         player.x = z0.x;
         player.y = z0.y;
@@ -523,7 +529,7 @@ describe('safehouses — garage', () => {
         const st = h.stalls[0];
         const blocker = sim.entities.createCar('van', st.x, st.y, 0, 'parked');
         sim.entities.addCar(blocker);
-        const z = h.zones.find((q) => q.kind === 'retrieve');
+        const z = h.zones.find((q) => q.kind === 'retrieve' && q.side === 'out');
         sim.state.player.x = z.x;
         sim.state.player.y = z.y;
         up.safehouseContextAction();
@@ -560,5 +566,287 @@ describe('safehouses — garage', () => {
         expect(h.doorOpen).toBe(false);
         expect(h.cutA).toBe(1);
         expect(h.pendingSwap).toBeNull();
+    });
+});
+
+describe('safehouses — garage bays', () => {
+    it('gives every slot a solid, non-enterable bay that fits the widest car, behind its own garage door', async () => {
+        const { sim, sh, interiors } = await open();
+        for (const h of sh.SAFEHOUSES) {
+            expect(h.bays).toHaveLength(h.slots);
+            for (const b of h.bays) {
+                expect(b.a1 - b.a0).toBeGreaterThanOrEqual(36 + 4);
+                expect(b.a0).toBeGreaterThanOrEqual(h.garageBox.a0);
+                expect(b.a1).toBeLessThanOrEqual(h.L - interiors.SHELL);
+                expect(b.d1).toBeLessThanOrEqual(h.D - interiors.SHELL);
+                expect(b.d1 - b.d0).toBeGreaterThanOrEqual(72);
+                const c = floorPoint(sh, h, (b.a0 + b.a1) / 2, (b.d0 + b.d1) / 2);
+                expect(sim.city.walkBlockedAt(c.x, c.y, 11)).toBe(true);
+                expect(sim.city.isSolidAt(c.x, c.y, 8)).toBe(true);
+                expect(sim.city.isWallPoint(c.x, c.y)).toBe(true);
+            }
+            // the pedestrian door never overlaps the garage box, and no furniture sits in it
+            expect(h.door.a1).toBeLessThanOrEqual(h.garageBox.a0);
+            for (const f of h.furniture) {
+                const hit =
+                    f.a1 > h.garageBox.a0 && f.a0 < h.garageBox.a1 && f.d1 > h.garageBox.d0 && f.d0 < h.garageBox.d1;
+                expect(hit).toBe(false);
+            }
+        }
+    });
+
+    it('lets a walker reach every inside access point but never enter the box', async () => {
+        const { sim, sh } = await open();
+        for (const h of sh.SAFEHOUSES) {
+            h.owned = true;
+            h.doorOpen = true;
+            const start = floorPoint(sh, h, (h.door.a0 + h.door.a1) / 2, 26);
+            const STEP = 4;
+            const key = (x, y) => `${Math.round(x / STEP)},${Math.round(y / STEP)}`;
+            const seen = new Set([key(start.x, start.y)]);
+            const queue = [[start.x, start.y]];
+            const reached = [];
+            while (queue.length) {
+                const [x, y] = queue.pop();
+                reached.push([x, y]);
+                for (const [dx, dy] of [
+                    [STEP, 0],
+                    [-STEP, 0],
+                    [0, STEP],
+                    [0, -STEP]
+                ]) {
+                    const nx = x + dx;
+                    const ny = y + dy;
+                    if (nx < h.rect.x0 || nx > h.rect.x1 || ny < h.rect.y0 || ny > h.rect.y1) continue;
+                    if (seen.has(key(nx, ny))) continue;
+                    seen.add(key(nx, ny));
+                    if (!sim.city.walkBlockedAt(nx, ny, 11)) queue.push([nx, ny]);
+                }
+            }
+            const g = h.garageBox;
+            for (const [x, y] of reached) {
+                const la = x - h.rect.x0; // every safehouse faces south (face 1): d grows north from rect.y1
+                const ld = h.rect.y1 - y;
+                expect(la >= g.a0 && la <= g.a1 && ld >= g.d0 && ld <= g.d1).toBe(false);
+            }
+            for (const z of h.zones.filter((q) => q.kind === 'retrieve' && q.side === 'in'))
+                expect(reached.some(([x, y]) => Math.hypot(x - z.x, y - z.y) <= z.r)).toBe(true);
+        }
+    });
+
+    it('takes a car out from inside at the bay box: seated on the curb stall, refused when blocked', async () => {
+        const ctx = await open();
+        const { sim, sh, up } = ctx;
+        const h = house(sh, 'sh-parkside');
+        h.owned = true;
+        const { player, cars } = sim.state;
+        await driveTo(ctx, h, 1, 'van');
+        up.safehouseContextAction(); // park: the player is inside at the slot 1 access
+        expect(sh.safehouseAt(player.x, player.y)).toBe(h);
+        expect(up.safehousePrompt()).toMatch(/TAKE OUT/);
+        // block the stall first: refused, the player stays inside
+        const st = h.stalls[1];
+        const blocker = sim.entities.createCar('van', st.x, st.y, 0, 'parked');
+        sim.entities.addCar(blocker);
+        up.safehouseContextAction();
+        expect(h.garage[1]).toBeTruthy();
+        expect(player.inCar).toBeNull();
+        expect(sh.safehouseAt(player.x, player.y)).toBe(h);
+        cars.splice(cars.indexOf(blocker), 1);
+        const rng0 = sim.rng.getState();
+        up.safehouseContextAction();
+        const van = player.inCar;
+        expect(van).toBeTruthy();
+        expect(van.typeKey).toBe('van');
+        expect(Math.hypot(van.x - st.x, van.y - st.y)).toBeLessThan(1);
+        expect(h.garage[1]).toBeNull();
+        expect(sim.rng.getState()).toEqual(rng0);
+    });
+
+    it('does not offer the inside take-out from outside the house', async () => {
+        const ctx = await open();
+        const { sim, sh, up } = ctx;
+        const h = house(sh, 'sh-parkside');
+        h.owned = true;
+        await driveTo(ctx, h, 0, 'van');
+        up.safehouseContextAction();
+        // on foot, far from the house: no inside zone can reach
+        sim.state.player.x = h.rect.x0 - 200;
+        sim.state.player.y = h.rect.y1 + 300;
+        expect(up.safehousePrompt()).toBeNull();
+    });
+});
+
+describe('safehouses — parking and heat', () => {
+    const heatAt = async (ctx, h, stars) => {
+        ctx.sim.state.player.wanted = stars;
+        ctx.sim.state.player.unseenTimer = 0;
+        return driveTo(ctx, h, 0, 'cabbie');
+    };
+
+    it('parking unseen takes one star off, once per cooldown window', async () => {
+        const ctx = await open();
+        const { sim, sh, up } = ctx;
+        const h = house(sh, 'sh-harbor');
+        h.owned = true;
+        const { player } = sim.state;
+        await heatAt(ctx, h, 2.5);
+        up.safehouseContextAction();
+        expect(player.wanted).toBeCloseTo(1.5, 5);
+        // out again, re-park immediately: no further drop
+        const z = h.zones.find((q) => q.kind === 'retrieve' && q.side === 'in');
+        player.x = z.x;
+        player.y = z.y;
+        up.safehouseContextAction();
+        expect(player.inCar).toBeTruthy();
+        up.safehouseContextAction();
+        expect(player.wanted).toBeCloseTo(1.5, 5);
+        // after the cooldown, a clean park drops again
+        player.inCar = null;
+        const z2 = h.zones.find((q) => q.kind === 'retrieve' && q.side === 'in');
+        player.x = z2.x;
+        player.y = z2.y;
+        up.safehouseContextAction();
+        sim.clock.simClock.now += 301;
+        up.safehouseContextAction();
+        expect(player.wanted).toBeCloseTo(0.5, 5);
+    });
+
+    it('parking while a cop can see you drops nothing and does not start the cooldown', async () => {
+        const ctx = await open();
+        const { sim, sh, up } = ctx;
+        const h = house(sh, 'sh-harbor');
+        h.owned = true;
+        const { player, peds } = sim.state;
+        await heatAt(ctx, h, 2.5);
+        const { newPed } = await import('../src/ecs/peds.js');
+        const st = h.stalls[0];
+        peds.push(newPed({ x: st.x + 60, y: st.y, role: 'cop', hp: 100 }));
+        up.safehouseContextAction();
+        expect(player.wanted).toBeCloseTo(2.5, 5);
+        expect((await import('../src/safehouses.js')).garageHeat.readyAt).toBe(0);
+    });
+
+    it('clears the heat entirely when the one star was the last, and ignores a zero-heat park', async () => {
+        const ctx = await open();
+        const { sim, sh, up } = ctx;
+        const h = house(sh, 'sh-harbor');
+        h.owned = true;
+        const { player } = sim.state;
+        await heatAt(ctx, h, 0.6);
+        up.safehouseContextAction();
+        expect(player.wanted).toBe(0);
+        const g = await import('../src/safehouses.js');
+        expect(g.garageHeat.readyAt).toBeGreaterThan(0);
+        sh.resetSafehouseRuntime();
+        expect(g.garageHeat.readyAt).toBe(0);
+    });
+});
+
+describe('safehouses — rest spots stay usable with a car parked', () => {
+    it('shows the bed / couch prompt (not the garage one) when standing at each rest spot', async () => {
+        const ctx = await open();
+        const { sim, sh, up } = ctx;
+        const { player } = sim.state;
+        for (const h of sh.SAFEHOUSES) {
+            h.owned = true;
+            h.doorOpen = true;
+            h.garage.fill({ typeKey: 'cabbie', paletteID: 0, color: '#fff', hp: 100, maxHp: 100, poppedTires: 0 });
+            for (const z of h.zones.filter((q) => q.kind === 'rest')) {
+                player.x = z.x;
+                player.y = z.y;
+                expect(up.safehousePrompt()).toMatch(z.rest === 'bed' ? /SLEEP/ : /REST ON COUCH/);
+            }
+            // the inside access spots stay clear of every rest zone's centre
+            for (const b of h.bays) {
+                const a = sh.bayAccessPoint(h, b.slot);
+                for (const z of h.zones.filter((q) => q.kind === 'rest'))
+                    expect(Math.hypot(a.x - z.x, a.y - z.y)).toBeGreaterThan(16);
+            }
+        }
+    });
+});
+
+describe('safehouses — driving in', () => {
+    const approach = async (ctx, h, slot, off = 40) => {
+        const { createCar, addCar } = ctx.sim.entities;
+        const { player } = ctx.sim.state;
+        const door = ctx.sh.bayDoorPoint(h, slot);
+        const car = createCar('cabbie', door.x, door.y + off, -Math.PI / 2, 'player'); // nosed at the door, south of it
+        car.driver = true;
+        addCar(car);
+        player.inCar = car;
+        player.x = car.x;
+        player.y = car.y;
+        return car;
+    };
+    const run = (ctx, n = 90) => {
+        for (let i = 0; i < n; i++) ctx.up.updateSafehouses(1 / 60);
+    };
+
+    it('rolls the door up as an owner nears, then glides the car in and leaves the player inside', async () => {
+        const ctx = await open();
+        const { sim, sh } = ctx;
+        const h = house(sh, 'sh-parkside');
+        h.owned = true;
+        const { player } = sim.state;
+        const car = await approach(ctx, h, 0, 110);
+        run(ctx, 1);
+        expect(h.bays[0].open).toBe(true);
+        expect(h.driveIn).toBeNull(); // not yet lined up close enough
+        car.y = sh.bayDoorPoint(h, 0).y + 40;
+        run(ctx, 90);
+        expect(h.garage[0]).toMatchObject({ typeKey: 'cabbie' });
+        expect(sim.state.cars.includes(car)).toBe(false);
+        expect(player.inCar).toBeNull();
+        expect(sh.safehouseAt(player.x, player.y)).toBe(h);
+        expect(h.bays[0].open).toBe(false);
+        expect(h.driveIn).toBeNull();
+    });
+
+    it('does not capture a car that is not nosed in, a full bay, or an unowned house', async () => {
+        const ctx = await open();
+        const { sim, sh } = ctx;
+        const h = house(sh, 'sh-harbor');
+        const car = await approach(ctx, h, 0);
+        run(ctx, 5);
+        expect(h.driveIn).toBeNull(); // unowned
+        h.owned = true;
+        car.angle = Math.PI / 2; // facing away
+        run(ctx, 5);
+        expect(h.driveIn).toBeNull();
+        car.angle = -Math.PI / 2;
+        h.garage[0] = { typeKey: 'van', paletteID: 0, color: '#fff', hp: 100, maxHp: 100, poppedTires: 0 };
+        run(ctx, 5);
+        expect(h.driveIn).toBeNull();
+        expect(h.bays[0].open).toBe(false);
+        void sim;
+    });
+
+    it('drops a star for an unseen drive-in, and nothing when a cop watches the door', async () => {
+        const ctx = await open();
+        const { sim, sh } = ctx;
+        const h = house(sh, 'sh-harbor');
+        h.owned = true;
+        const { player, peds } = sim.state;
+        player.wanted = 2.5;
+        await approach(ctx, h, 0);
+        run(ctx, 90);
+        expect(player.wanted).toBeCloseTo(1.5, 5);
+
+        // second house, with a cop in plain view of the door
+        const h2 = house(sh, 'sh-midtown');
+        h2.owned = true;
+        const { garageHeat } = await import('../src/safehouses.js');
+        garageHeat.readyAt = 0;
+        player.wanted = 2.5;
+        const { newPed } = await import('../src/ecs/peds.js');
+        const door = sh.bayDoorPoint(h2, 0);
+        peds.push(newPed({ x: door.x + 80, y: door.y + 60, role: 'cop', hp: 100 }));
+        await approach(ctx, h2, 0);
+        run(ctx, 90);
+        expect(h2.garage[0]).toBeTruthy();
+        expect(player.wanted).toBeCloseTo(2.5, 5);
+        expect(garageHeat.readyAt).toBe(0);
     });
 });
