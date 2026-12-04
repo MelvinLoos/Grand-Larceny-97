@@ -2,7 +2,7 @@ import { addComponent, addEntity, removeEntity } from 'bitecs';
 import { START_AMMO } from '../config.js';
 import { installFields, num, bit, en } from './accessors.js';
 import { Anim, HF, Health, Loadout } from './peds.js';
-import { Rotation } from './cars.js';
+import { Elevation, Rotation } from './cars.js';
 import { MAX_EID } from './refs.js';
 import { Identity, KIND, Position, PrevPosition, Velocity, nextSeq, world } from './world.js';
 
@@ -32,6 +32,8 @@ export const PlayerLoadout = { ammo: new Float64Array(MAX_EID * AMMO_SLOTS) }; /
 const FIELDS = {
     x: num(Position.x),
     y: num(Position.y),
+    z: num(Position.z), // 0 on the ground plane; the deck height while standing on level 1+
+    level: num(Elevation.level),
     vx: num(Velocity.vx),
     vy: num(Velocity.vy),
     angle: num(Rotation.angle),
@@ -89,12 +91,12 @@ export function createPlayer() {
         removeEntity(world, eid);
         throw new Error('Entity table full');
     }
-    for (const c of [Identity, Position, PrevPosition, Velocity, Rotation, Health, Loadout, Anim])
+    for (const c of [Identity, Position, PrevPosition, Velocity, Rotation, Health, Loadout, Anim, Elevation])
         addComponent(world, eid, c);
     Identity.kind[eid] = KIND.PLAYER;
     Identity.seq[eid] = nextSeq();
     const p = new Player(eid);
-    p.x = p.y = p.vx = p.vy = p.angle = 0;
+    p.x = p.y = p.z = p.level = p.vx = p.vy = p.angle = 0;
     p.hp = p.maxHp = p.hpSeen = 100;
     p.armor = 25;
     p.breath = 3.5;

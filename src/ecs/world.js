@@ -27,7 +27,8 @@ export const Projectile = {
     radius: f32(),
     ownerRef: new Uint32Array(MAX_EID), // Ref of the shooter (reserved, 0 = unknown)
     flags: new Uint8Array(MAX_EID),
-    fuse: f32() // PR 21: seconds left before a lobbed grenade detonates (0 = no fuse)
+    fuse: f32(), // PR 21: seconds left before a lobbed grenade detonates (0 = no fuse)
+    level: new Uint8Array(MAX_EID) // the stacked floor it was fired on: it only hits things on that level
 };
 export const PJ = { EXPLOSIVE: 1, FROM_PLAYER: 2, ELEVATED: 4, LOB: 8, FLAME: 16 }; // Projectile.flags
 
@@ -88,6 +89,7 @@ export function spawnBullet(
     Projectile.damage[e] = damage;
     Projectile.ownerRef[e] = 0;
     Projectile.fuse[e] = opts?.fuse ?? 0;
+    Projectile.level[e] = opts?.level ?? 0;
     Projectile.flags[e] =
         (explosive ? PJ.EXPLOSIVE : 0) |
         (fromPlayer ? PJ.FROM_PLAYER : 0) |
@@ -108,6 +110,7 @@ export function spawnBullet(
     v.explosive = !!explosive;
     v.lob = lob;
     v.flame = flame;
+    v.level = opts?.level ?? 0;
     v.fromPlayer = !!fromPlayer;
     v.life = life;
     v.px0 = undefined; // drawn where it is until it has a previous pose

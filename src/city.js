@@ -26,6 +26,7 @@ import { resetLamps } from './world/lamps.js';
 import { BF, buildings } from './world/buildings.js';
 import { AK, addAnchor, anchors, resetAnchors } from './world/anchors.js';
 import { addBarrier, linkBarriers } from './world/barriers.js';
+import { STEP_UP, deckZAt, hasDecks } from './world/levels.js';
 import { APRON, CURB, apron, apronSide, buildingId, curb, curbSide, resetGrid, setMeta } from './world/grid.js';
 import { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType } from './world/lanes.js';
 import {
@@ -1254,7 +1255,10 @@ export function isSidewalkAt(wx, wy) {
     return isSidewalkTile(t);
 }
 
-export function isSolidAt(wx, wy, radius = 12) {
+// level / z: the stacked floor and feet height of the body (see upperBlocked). Level 0 is the legacy ground-plane test.
+export function isSolidAt(wx, wy, radius = 12, level = 0, z = 0) {
+    if (level > 0 && hasDecks())
+        return cornersHit(wx, wy, radius, (px, py) => upperBlocked(px, py, level, z, isSolidPoint));
     if (interiorBlocksCircle(wx, wy, radius, true)) return true; // exact circle-vs-AABB for enterable shell/counter/glass
     const pts = [
         [wx - radius, wy - radius],
@@ -1275,6 +1279,20 @@ const cornersHit = (wx, wy, radius, fn) =>
     fn(wx + radius, wy + radius);
 const offWorld = (px, py) => px < 0 || py < 0 || px >= WORLD_SIZE || py >= WORLD_SIZE;
 
+// A point for a walker on stacked `level` (> 0) with its feet at z: open floor wherever that level's deck or ramp
+// covers it. Off the deck it is only a step down when the surface below is within STEP_UP of the feet (the foot of a
+// ramp), and then that lower floor's own rules apply; anything deeper is the deck edge, which blocks (no walking off).
+function upperBlocked(px, py, level, z, groundFn) {
+    if (offWorld(px, py)) return true;
+    for (let L = level; L > 0; L--) {
+        if (deckZAt(px, py, L) >= 0) return false;
+        const below = surfaceAt(px, py, L - 1).z;
+        if (below < z - STEP_UP) return true;
+        z = below;
+    }
+    return groundFn(px, py);
+}
+
 // Hard walls only (bullets pass over rails and water, and shatter glass rather than stopping dead on it)
 export function isWallAt(wx, wy, radius = 3) {
     if (interiorBlocksCircle(wx, wy, radius, false)) return true; // exact shell/shutter test for thin interior walls
@@ -1282,13 +1300,14 @@ export function isWallAt(wx, wy, radius = 3) {
 }
 
 // What stops a car of radius `radius` at height z: true (hard wall / world edge), a low barrier object, or null.
-// Open water does not stop a car: it falls in.
+// Open water does not stop a car: it falls in. On stacked `level` > 0 a corner over that level's deck only meets the
+// deck's own barriers; a corner past the deck edge meets the ground walls (a car may drive off the edge and fall).
 // PR 19: the mall's concourse is drive-through-able. Its doorway rules are applied per corner BEFORE the generic wall
 // test: E/W foot portals stop every vehicle, N/S atrium portals stop heavy rigs (radius >= 17) but let a compact car
 // reach the breakable atrium glass, and once inside the concourse the fountain / columns / kiosks / shell all collide.
-export function blockerAt(wx, wy, radius, z) {
+export function blockerAt(wx, wy, radius, z, level = 0) {
     let low = null;
-    if (typeof radius === 'number' && radius > 0) {
+    if (level === 0 && typeof radius === 'number' && radius > 0) {
         const lm = landmarkAt(wx, wy, radius + 12);
         if (lm && lm.kind === 'mall') {
             const mb = mallCarRuleBox(lm, wx, wy, radius);
@@ -1311,6 +1330,11 @@ export function blockerAt(wx, wy, radius, z) {
         [wx + radius, wy + radius]
     ]) {
         if (offWorld(px, py)) return true;
+        if (level > 0 && deckZAt(px, py, level) >= 0) {
+            const d = lowBarrierAt(px, py, z, false, level);
+            if (d && !low) low = d;
+            continue;
+        }
         if (isWallPoint(px, py) || inShopRectAt(px, py)) return true;
         const b = lowBarrierAt(px, py, z, false);
         if (b && !low) low = b;
@@ -1318,16 +1342,15 @@ export function blockerAt(wx, wy, radius, z) {
     return low;
 }
 
-// On foot (or swimming): walls, the world edge and non-climbable barriers stop you; water does not
-export function walkBlockedAt(wx, wy, radius) {
+// On foot (or swimming): walls, the world edge and non-climbable barriers stop you; water does not.
+// level / z: as isSolidAt (a walker on a deck stays on it, and steps down only at the foot of a ramp).
+export function walkBlockedAt(wx, wy, radius, level = 0, z = 0) {
+    if (level > 0 && hasDecks())
+        return cornersHit(wx, wy, radius, (px, py) => upperBlocked(px, py, level, z, walkPoint));
     if (interiorBlocksCircle(wx, wy, radius, true)) return true; // exact circle-vs-AABB: thin shell / jamb can never wedge
-    return cornersHit(
-        wx,
-        wy,
-        radius,
-        (px, py) => offWorld(px, py) || isWallPoint(px, py) || !!lowBarrierAt(px, py, 0, true)
-    );
+    return cornersHit(wx, wy, radius, walkPoint);
 }
+const walkPoint = (px, py) => offWorld(px, py) || isWallPoint(px, py) || !!lowBarrierAt(px, py, 0, true);
 
 // --- ROAD LANE & AI NAVIGATION HELPERS ---
 export { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType };

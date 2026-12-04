@@ -36,6 +36,7 @@ export const barrierTable = {
     flags: new Uint8Array(MAX),
     tile: new Uint16Array(MAX),
     link: new Uint16Array(MAX), // partner id + 1 (0 = none): a two-tile gate smashes and heals as one
+    level: new Uint8Array(MAX), // stacked floor it stands on (world/levels.js): 0 = the ground plane
     count: 0,
     tileStart: new Uint16Array(MAP_SIZE * MAP_SIZE + 1),
     order: new Uint16Array(MAX) // barrier ids grouped by tile
@@ -78,6 +79,9 @@ class Barrier {
     }
     get top() {
         return T.top[this.id];
+    }
+    get level() {
+        return T.level[this.id];
     }
     get d() {
         const d = T.dir[this.id];
@@ -165,9 +169,19 @@ export function linkBarriers(a, b) {
  * @param {number} y1
  * @param {string} kind
  * @param {number} top
- * @param {{ breakable?: boolean, climb?: boolean, d?: number, dirs?: number[] }} [opts]
+ * @param {{ breakable?: boolean, climb?: boolean, d?: number, dirs?: number[], level?: number }} [opts]
  */
-export function addBarrier(tx, ty, x0, y0, x1, y1, kind, top, { breakable = false, climb = false, d, dirs } = {}) {
+export function addBarrier(
+    tx,
+    ty,
+    x0,
+    y0,
+    x1,
+    y1,
+    kind,
+    top,
+    { breakable = false, climb = false, d, dirs, level = 0 } = {}
+) {
     const id = T.count++;
     if (id >= MAX) throw new Error('BarrierTable full');
     T.x0[id] = x0;
@@ -179,6 +193,7 @@ export function addBarrier(tx, ty, x0, y0, x1, y1, kind, top, { breakable = fals
     T.dir[id] = d === undefined ? NO_DIR : d;
     T.flags[id] = (breakable ? F_BREAKABLE : 0) | (climb ? F_CLIMB : 0);
     T.tile[id] = ty * MAP_SIZE + tx;
+    T.level[id] = level;
     handles.push(new Barrier(id));
     const h = handles[id];
     // PR 22.5: a merged signal housing serves every approach whose lens shares that corner, so it carries the list

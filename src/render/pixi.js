@@ -66,6 +66,7 @@ const WORLD_LAYERS = new Set([
     'groundProps',
     'street',
     'deck',
+    'upper',
     'projectiles',
     'particles',
     'air'
@@ -81,6 +82,7 @@ let world;
 let scene;
 let carLayer;
 let walkers;
+let upperWalkers; // walkers on a stacked floor (level 1+), on the 'upper' layer
 let bulletPool;
 let discPool;
 let squarePool;
@@ -179,7 +181,10 @@ export async function initPixi(wrapper, gameCanvas) {
     const shadows = layers.street.addChild(new Container());
     const carBodies = layers.street.addChild(new Container());
     const fallback = carBodies.addChild(new Graphics());
-    carLayer = new CarLayer(carBodies, shadows, layers.air, fallback);
+    // stacked floors mirror the street's order: walkers, then car shadows, then car bodies
+    upperWalkers = layers.upper.addChild(new Container());
+    const upper = { shadows: layers.upper.addChild(new Container()), bodies: layers.upper.addChild(new Container()) };
+    carLayer = new CarLayer(carBodies, shadows, layers.air, fallback, upper);
     itemMini = new MiniPool(layers.groundProps, 112);
     bigMini = new MiniPool(layers.groundProps, 260);
     missionRing = layers.groundProps.addChild(new Graphics());
@@ -389,13 +394,15 @@ function characterTexture(key, draw) {
     }).tex;
 }
 let pedUsed = 0;
-function drawWalker(x, y, angle, key, draw, knockdownT = 0) {
+function drawWalker(x, y, angle, key, draw, knockdownT = 0, level = 0) {
     let sp = pedSprites[pedUsed];
     if (!sp) {
         sp = pedSprites[pedUsed] = new Sprite(Texture.EMPTY);
         sp.anchor.set(0.5);
         walkers.addChild(sp);
     }
+    const parent = level > 0 ? upperWalkers : walkers;
+    if (sp.parent !== parent) parent.addChild(sp);
     pedUsed++;
     sp.visible = true;
     sp.texture = characterTexture(key, draw);
@@ -428,7 +435,8 @@ function updateWalkers(halfW, halfH) {
             p.angle,
             key,
             () => drawCharacter(0, 0, 0, p.color, skin, (b / FRAMES) * 6.28318, false, moving, salt, p.hair),
-            p.knockdownT
+            p.knockdownT,
+            p.level
         );
     }
     if (!player.inCar && player.deadTimer <= 0) {
@@ -436,8 +444,14 @@ function updateWalkers(halfW, halfH) {
         player._lastWC = player.walkCycle;
         const b = bucket(player.walkCycle);
         const armed = player.weaponIdx > 0 && !player.lowReady; // visual-only: holstered indoors, weaponIdx untouched
-        drawWalker(player.x, player.y, player.angle, `p|${moving ? b : -1}|${armed}`, () =>
-            drawCharacter(0, 0, 0, HAZARD, '#f1c9a0', (b / FRAMES) * 6.28318, true, moving)
+        drawWalker(
+            player.x,
+            player.y,
+            player.angle,
+            `p|${moving ? b : -1}|${armed}`,
+            () => drawCharacter(0, 0, 0, HAZARD, '#f1c9a0', (b / FRAMES) * 6.28318, true, moving),
+            0,
+            player.level
         );
     }
     for (let i = pedUsed; i < pedSprites.length; i++) {

@@ -53,6 +53,7 @@ export const records = {
     station: new Uint8Array(CAP),
     legacyId: new Uint32Array(CAP),
     grimeSeed: new Uint32Array(CAP),
+    level: new Uint8Array(CAP), // stacked floor (world/levels.js): a car parked on a garage deck comes back up there
     count: 0
 };
 const TYPE_KEYS = Object.keys(CAR_TYPES);
@@ -116,6 +117,7 @@ function dehydrate(c, i) {
     records.station[r] = STATION_KEYS.indexOf(c.radioStation);
     records.legacyId[r] = c.id;
     records.grimeSeed[r] = c._gs;
+    records.level[r] = c.level;
     const ch = chunkOf(c.x, c.y);
     records.next[r] = chunks.vehHead[ch] - 1;
     chunks.vehHead[ch] = r + 1;
@@ -147,8 +149,9 @@ function rehydrate(r) {
     c.x = records.x[r];
     c.y = records.y[r];
     c.angle = c.turretAngle = c.targetAngle = records.angle[r];
-    const surf = surfaceAt(c.x, c.y);
+    const surf = surfaceAt(c.x, c.y, records.level[r]);
     c.z = surf.z;
+    c.level = surf.level;
     c.onBridge = surf.deck && !surf.barge;
     c.onRamp = surf.ramp;
     c.onBarge = surf.barge;

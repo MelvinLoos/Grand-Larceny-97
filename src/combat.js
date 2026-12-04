@@ -89,7 +89,10 @@ export function toggleEnterExitVehicle() {
         const exitX = car.x + Math.cos(sideAngle) * (car.spec.w * 0.9 + 14);
         const exitY = car.y + Math.sin(sideAngle) * (car.spec.w * 0.9 + 14);
 
-        if (!isSolidAt(exitX, exitY, 10)) {
+        // the driver steps out onto the floor the car stands on (a garage deck keeps its walker up on the deck)
+        player.level = car.level;
+        player.z = car.level > 0 ? car.z : 0;
+        if (!isSolidAt(exitX, exitY, 10, player.level, player.z)) {
             player.x = exitX;
             player.y = exitY;
         } else {
@@ -181,7 +184,9 @@ export function boardCar(car) {
 function ejectSeatPoint(car, sideAng) {
     const reach = car.spec.w / 2 + 17;
     // A car parked on a container roof ejects onto the open deck beside it: never drop the driver inside the box.
-    const ok = (x, y) => !isSolidAt(x, y, 8) && !surfaceAt(x, y).water && !bargeContainerSolid(x, y, 12);
+    const lz = car.level > 0 ? car.z : 0;
+    const ok = (x, y) =>
+        !isSolidAt(x, y, 8, car.level, lz) && !surfaceAt(x, y, car.level).water && !bargeContainerSolid(x, y, 12);
     for (const ang of [sideAng, sideAng + Math.PI, car.angle + Math.PI]) {
         const x = car.x + Math.cos(ang) * reach;
         const y = car.y + Math.sin(ang) * reach;
@@ -231,14 +236,14 @@ function bailOutOfSinking(car) {
 // --- WEAPONS & EXPLOSIONS ---
 // One bullet / pellet from the muzzle, with the interior-shell sweep that keeps a shot from appearing on the far side of
 // a 12 px shop wall. Shared by pistol, uzi, shotgun pellets and rockets.
-function spawnShot(x, y, finalAng, w, fromPlayer, weaponIdx, pellets) {
+function spawnShot(x, y, finalAng, w, fromPlayer, weaponIdx, pellets, level = 0) {
     // A shot from on top of a barge container roof rides above the steel and must not self-block at the muzzle.
     const elevated = !!surfaceAt(x, y).container;
     const mx = x + Math.cos(finalAng) * 20;
     const my = y + Math.sin(finalAng) * 20;
     // Never spawn the round on the far side of a 12 px shop shell: sweep the shooter->muzzle segment. A wall consumes the
     // shot at the wall face; an intact glass pane shatters instead of letting the round appear outside.
-    const blocked = sweepInteriorWall(x, y, mx, my);
+    const blocked = level === 0 && sweepInteriorWall(x, y, mx, my); // shop shells stand on the ground plane
     if (blocked) {
         if (blocked.kind === 'glass') shatterGlassAt(blocked.x, blocked.y);
         else audio.impact(blocked.x, blocked.y, 'wall');
@@ -263,7 +268,8 @@ function spawnShot(x, y, finalAng, w, fromPlayer, weaponIdx, pellets) {
         fromPlayer,
         w.range / w.speed,
         weaponIdx,
-        elevated
+        elevated,
+        level ? { level } : null
     );
     particles.spawn(
         x + Math.cos(finalAng) * 22,
@@ -280,7 +286,7 @@ function spawnShot(x, y, finalAng, w, fromPlayer, weaponIdx, pellets) {
 // Thrown weapons: a 0.75 s ballistic arc that clears waist-high cover. Distance follows the cursor on a desktop, and is
 // a fixed 210 px lob along the facing on touch / keyboard-only. Peak height G*T^2/8 = 43.6 px.
 const LOB_T = 0.75;
-function fireLob(x, y, angle, w, weaponIdx, fromPlayer) {
+function fireLob(x, y, angle, w, weaponIdx, fromPlayer, level = 0) {
     let aim = angle;
     let dist = 210;
     if (fromPlayer && !game.touchMode && simClock.now - mouse.movedAt < 3) {
@@ -304,17 +310,24 @@ function fireLob(x, y, angle, w, weaponIdx, fromPlayer) {
         w.fuse ?? 3,
         weaponIdx,
         false,
-        { lob: true, z: 2, vz: 0.5 * GRAVITY * LOB_T, fuse: w.fuse ?? 0 }
+        // thrown from a deck: the arc starts at the thrower's floor (z is absolute, the ground plane is 0)
+        {
+            lob: true,
+            z: 2 + (level ? surfaceAt(x, y, level).z : 0),
+            vz: 0.5 * GRAVITY * LOB_T,
+            fuse: w.fuse ?? 0,
+            level
+        }
     );
 }
 
 // Flamethrower: a short drifting stream of flame packets, spawned 22 px ahead (never inside the player), blocked by the
 // same 12 px shop shells bullets respect. Drift is hashed, so the RNG stream is untouched.
 let flameSeq = 0;
-function fireStream(x, y, angle, w, weaponIdx, fromPlayer) {
+function fireStream(x, y, angle, w, weaponIdx, fromPlayer, level = 0) {
     const mx = x + Math.cos(angle) * 22;
     const my = y + Math.sin(angle) * 22;
-    if (sweepInteriorWall(x, y, mx, my)) {
+    if (level === 0 && sweepInteriorWall(x, y, mx, my)) {
         audio.impact(mx, my, 'wall');
         return;
     }
@@ -335,7 +348,7 @@ function fireStream(x, y, angle, w, weaponIdx, fromPlayer) {
             life,
             weaponIdx,
             false,
-            { flame: true }
+            { flame: true, level }
         );
         particles.spawn(
             mx,
@@ -349,7 +362,15 @@ function fireStream(x, y, angle, w, weaponIdx, fromPlayer) {
     }
 }
 
-export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
+// level: the stacked floor the shooter stands on; the player's own (or their car's) unless a ped shooter passes theirs
+export function fireWeapon(
+    x,
+    y,
+    angle,
+    weaponIdx,
+    fromPlayer = true,
+    level = fromPlayer ? (player.inCar ? player.inCar.level : player.level) : 0
+) {
     const w = WEAPONS[weaponIdx];
     audio.shoot(weaponIdx, x, y);
     if (fromPlayer) {
@@ -362,22 +383,22 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
         const hitX = x + Math.cos(angle) * 28;
         const hitY = y + Math.sin(angle) * 28;
         for (const p of peds) {
-            if (Math.hypot(p.x - hitX, p.y - hitY) < 26) {
+            if (p.level === level && Math.hypot(p.x - hitX, p.y - hitY) < 26) {
                 damagePed(p, w.damage, fromPlayer);
             }
         }
-        shatterGlassAt(hitX, hitY); // a punch shatters a storefront pane
+        if (level === 0) shatterGlassAt(hitX, hitY); // a punch shatters a storefront pane
         return;
     }
 
     if (w.lob) {
-        fireLob(x, y, angle, w, weaponIdx, fromPlayer);
+        fireLob(x, y, angle, w, weaponIdx, fromPlayer, level);
         if (fromPlayer) afterPlayerShot(x, y);
         return;
     }
 
     if (w.stream) {
-        fireStream(x, y, angle, w, weaponIdx, fromPlayer);
+        fireStream(x, y, angle, w, weaponIdx, fromPlayer, level);
         if (fromPlayer) afterPlayerShot(x, y);
         return;
     }
@@ -387,12 +408,12 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
         const half = (w.spreadDeg * Math.PI) / 360;
         const stepA = (2 * half) / (w.pellets - 1);
         for (let k = 0; k < w.pellets; k++)
-            spawnShot(x, y, angle - half + stepA * k, w, fromPlayer, weaponIdx, w.pellets);
+            spawnShot(x, y, angle - half + stepA * k, w, fromPlayer, weaponIdx, w.pellets, level);
     } else {
         // The pistol / uzi spread is the ONE gameplay RNG draw in the weapon code — kept bit-identical so the golden
         // seeded run replays exactly.
         const spread = w.key === 'uzi' ? (simRand() - 0.5) * 0.14 : 0.02 * (simRand() - 0.5);
-        spawnShot(x, y, angle + spread, w, fromPlayer, weaponIdx, 1);
+        spawnShot(x, y, angle + spread, w, fromPlayer, weaponIdx, 1, level);
     }
 
     if (fromPlayer) afterPlayerShot(x, y);
@@ -424,17 +445,19 @@ function afterPlayerShot(x, y) {
     }
 }
 
-export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul = 1) {
+// level: the stacked floor the blast goes off on. It only hurts bodies on that floor (and cars in the air); storefront
+// glass and the bank vault are ground-plane fixtures, so a blast up on a deck leaves them alone.
+export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul = 1, level = 0) {
     audio.explosion(x, y, dmgMul > 1);
     blasts.add(x, y, radius, dmgMul > 1 ? 1.5 : 1); // the renderer's shockwave
     blastLamps(x, y, radius * 1.2);
-    shatterGlassAt(x, y, 2); // a blast blows every storefront pane in reach
+    if (level === 0) shatterGlassAt(x, y, 2); // a blast blows every storefront pane in reach
     camera.shake = Math.max(camera.shake, 18);
     addDecal('crater', x, y, simRand() * 6.28, radius * 0.42, 'rgba(15, 15, 15, 0.72)');
 
     // PR 19: a blast that lands on the bank vault door, or in the rear alley within 110 px of the vault's rear wall,
     // breaches the vault instantly (blast path -> 3 stars SWAT). Disjoint from the drill's 2-star start, so no 4-star stack.
-    const breached = breachVaultDoorAt(x, y) || breachBankVaultAt(x, y);
+    const breached = level === 0 && (breachVaultDoorAt(x, y) || breachBankVaultAt(x, y));
     if (breached) {
         breached.hostile = true;
         breached.alarmT = 3.6;
@@ -467,6 +490,7 @@ export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul =
     const pedHits = snapshotOut(pedHash, nearPeds);
     for (let k = 0; k < nearPeds; k++) {
         const p = peds[pedHits[k]];
+        if (p.level !== level) continue;
         const d = Math.hypot(p.x - x, p.y - y);
         if (d < radius) {
             damagePed(p, (1 - d / radius) * 220 * dmgMul, fromPlayer);
@@ -478,7 +502,7 @@ export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul =
     const carHits = snapshotOut(carHash, nearCars);
     for (let k = 0; k < nearCars; k++) {
         const c = cars[carHits[k]];
-        if (c.hp <= 0) continue;
+        if (c.hp <= 0 || (c.level !== level && !c.airborne)) continue;
         const d = Math.hypot(c.x - x, c.y - y);
         if (d < radius * 1.1) {
             c.hp -= (1 - d / (radius * 1.15)) * 210 * dmgMul;
@@ -487,7 +511,7 @@ export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul =
     }
 
     // Damage player if on foot nearby
-    if (!player.inCar && player.deadTimer <= 0) {
+    if (!player.inCar && player.deadTimer <= 0 && player.level === level) {
         const dp = Math.hypot(player.x - x, player.y - y);
         if (dp < radius) {
             damagePlayer((1 - dp / radius) * 95 * dmgMul);
@@ -509,7 +533,7 @@ export function destroyCar(car, byPlayer = true) {
         if (car.armoredLoot) spawnCashBags(car);
     }
     car.burnT = 20 + simRand() * 10; // the wreck burns until a fire truck douses it
-    after(0.06, () => triggerExplosion(car.x, car.y, 130, byPlayer));
+    after(0.06, () => triggerExplosion(car.x, car.y, 130, byPlayer, 1, car.level));
 }
 
 export function damagePed(ped, amount, byPlayer = true) {

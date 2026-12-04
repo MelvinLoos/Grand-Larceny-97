@@ -306,10 +306,10 @@ export function updateLawPed(p, dt, distP, canSee) {
         if (p.role === 'swat') {
             // Pump shotgun at close/mid range, uzi burst beyond it.
             if (distP < 220) {
-                fireWeapon(p.x, p.y, aim, WIDX.shotgun, false);
+                fireWeapon(p.x, p.y, aim, WIDX.shotgun, false, p.level);
                 p.shootTimer = 1.2;
             } else {
-                fireWeapon(p.x, p.y, aim, WIDX.uzi, false);
+                fireWeapon(p.x, p.y, aim, WIDX.uzi, false, p.level);
                 p.burst = (p.burst || 0) + 1;
                 if (p.burst >= 3) {
                     p.burst = 0;
@@ -318,7 +318,7 @@ export function updateLawPed(p, dt, distP, canSee) {
             }
         } else {
             p.shootTimer = p.role === 'fed' ? 0.55 : WANTED_TIERS[level].fire;
-            fireWeapon(p.x, p.y, aim, WIDX.pistol, false);
+            fireWeapon(p.x, p.y, aim, WIDX.pistol, false, p.level);
         }
     }
 }

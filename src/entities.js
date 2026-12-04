@@ -90,6 +90,7 @@ export function initCar(c, typeKey, x, y, angle = 0, aiMode = 'traffic') {
     c.speed = 0;
     c.angle = angle;
     c.z = surf.z; // height above the ground plane (bridge decks and ramps lift it)
+    c.level = surf.level; // stacked floor: 0 here (spawns use the ground plane), re-set on traffic recycling
     c.vz = 0;
     c.spin = 0; // airborne yaw rate
     c.airborne = false;
@@ -198,6 +199,8 @@ export function populateWorld() {
     // Spawn Player on Central Park's north plaza
     player.x = LANDMARKS.playerSpawn.x;
     player.y = LANDMARKS.playerSpawn.y;
+    player.level = 0;
+    player.z = 0;
     player.vx = 0;
     player.vy = 0;
     player.hp = 100;

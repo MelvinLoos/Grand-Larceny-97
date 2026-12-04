@@ -17,11 +17,12 @@ import { getDistrictAt } from './districts.js';
 import { addCar, createCar, pickCarType } from './entities.js';
 import { addScore, buzz, showBigBanner, showBreath } from './feedback.js';
 import { HAZARD } from './palette.js';
-import { RIVER, surfaceAt } from './river.js';
+import { RIVER, groundSurfaceAt, surfaceAt, surfaceBelow } from './river.js';
 import { camera, cars, particles, peds, player } from './state.js';
 import { simRand } from './sim/rng.js';
 import { freeCar } from './ecs/cars.js';
 import { PF } from './world/pools.js';
+import { hasDecks } from './world/levels.js';
 
 const FISHES = 'SLEEPING WITH THE FISHES';
 
@@ -100,6 +101,7 @@ function startSink(c) {
     c.airborne = false;
     c.vz = 0;
     c.z = 0;
+    c.level = 0;
     c.jump = null;
     c.sink = 0.001;
     c.sirenOn = false;
@@ -141,10 +143,11 @@ function updateSink(c, dt) {
     }
 }
 
-// Per car, after XY integration: surface following, ramp launch, flight, landing, plunging
+// Per car, after XY integration: surface following, ramp launch, flight, landing, plunging. `c.level` is the stacked
+// floor (world/levels.js) the car drives on; it holds through a jump and is re-picked from the surface it lands on.
 export function updateCarVertical(c, dt) {
     if (c.sink > 0) return updateSink(c, dt);
-    const s = surfaceAt(c.x, c.y);
+    const s = c.airborne ? surfaceAt(c.x, c.y, c.level) : groundSurfaceAt(c.x, c.y, c.level, c.z);
 
     if (c.airborne) {
         // Ran into the face of the far ramp: bounce off and drop into the river
@@ -157,6 +160,7 @@ export function updateCarVertical(c, dt) {
             c.hp -= 12;
             if (c === player.inCar) camera.shake = Math.max(camera.shake, 10);
         }
+        const zPrev = c.z;
         c.vz -= GRAVITY * dt;
         c.z += c.vz * dt;
         const drag = Math.max(0, 1 - 0.18 * dt);
@@ -169,7 +173,7 @@ export function updateCarVertical(c, dt) {
             j.maxH = Math.max(j.maxH, c.z);
             j.rot += Math.abs(c.spin) * dt;
         }
-        const here = surfaceAt(c.x, c.y);
+        const here = surfaceBelow(c.x, c.y, zPrev);
         if (c.z <= here.z) land(c, here);
         return;
     }
@@ -210,6 +214,7 @@ export function updateCarVertical(c, dt) {
         return;
     }
     c.z = s.z;
+    c.level = s.level;
     c.onBridge = s.deck && !s.barge;
     c.onRamp = s.ramp;
     c.onBarge = s.barge;
@@ -223,6 +228,7 @@ function land(c, s) {
     c.vz = 0;
     c.spin = 0;
     c.z = s.z;
+    c.level = s.level;
     c.jump = null;
     if (s.water) {
         startSink(c);
@@ -293,9 +299,27 @@ function land(c, s) {
 }
 
 // Two cars only touch when their heights overlap; a sinking car is out of play and a barge rider never touches the
-// traffic driving over the bridge above it (z 10 vs 18 is inside CAR_H, so the deck is the discriminator).
+// traffic driving over the bridge above it (z 10 vs 18 is inside CAR_H, so the deck is the discriminator). Grounded
+// cars on different stacked floors never touch; a car in the air is judged by its height alone.
 export const sameLevel = (a, b) =>
-    a.sink === 0 && b.sink === 0 && a.onBarge === b.onBarge && Math.abs(a.z - b.z) <= CAR_H;
+    a.sink === 0 &&
+    b.sink === 0 &&
+    (a.level === b.level || a.airborne || b.airborne) &&
+    a.onBarge === b.onBarge &&
+    Math.abs(a.z - b.z) <= CAR_H;
+
+// A grounded car and a body on foot share a floor: same stacked level and within CAR_H of each other. Walkers on the
+// ground plane keep z = 0, so a car up on a bridge deck (z 18) still sails past them exactly as before.
+export const sameFloor = (c, o) => c.level === o.level && Math.abs(c.z - o.z) <= CAR_H;
+
+// On foot: keep a walker on its stacked floor, climb onto the next one at a ramp foot, drop to the floor below where
+// walkBlockedAt let it off a deck. Ground-plane walkers keep z = 0 (their legacy meaning); nothing runs with no decks.
+export function followWalkerSurface(o) {
+    if (o.level === 0 && !hasDecks()) return;
+    const s = groundSurfaceAt(o.x, o.y, o.level, o.z);
+    o.level = s.level;
+    o.z = s.level > 0 ? s.z : 0;
+}
 
 // Sunk cars leave the world; traffic is topped back up out of sight
 export function reapSunk() {
@@ -321,7 +345,7 @@ export function resetSwim() {
 }
 
 export function updateSwim(dt) {
-    const s = surfaceAt(player.x, player.y);
+    const s = surfaceAt(player.x, player.y, player.level);
     if (s.water && !s.deck) {
         if (!player.swimming) {
             player.swimming = true;
@@ -339,7 +363,7 @@ export function updateSwim(dt) {
 export function drownPeds() {
     for (const p of peds) {
         if (p.hp <= 0) continue;
-        if (surfaceAt(p.x, p.y).water) {
+        if (surfaceAt(p.x, p.y, p.level).water) {
             splashAt(p.x, p.y, false);
             p.hp = 0;
             p.drowned = true;

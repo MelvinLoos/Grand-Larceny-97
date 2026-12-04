@@ -57,7 +57,8 @@ export const AgentAI = {
     leaderIdx: new Int16Array(MAX_EID), // peds: conga leader (-1 = none)
     flags: u8() // peds: AIF bits
 };
-export const Elevation = { flags: u8(), sink: f64() };
+// level: discrete stacked floor (0 = the ground plane, 1+ = a deck in world/levels.js); z stays the continuous height
+export const Elevation = { flags: u8(), sink: f64(), level: u8() };
 
 export const VDF = { MEDKIT_USED: 1, SERVICE_LOCK: 2, MISSION_CAR: 4, DESPAWN: 8, IMPOUNDED: 16 }; // VehicleDamage.flags
 export const GF = { SIREN_ON: 1, LIGHTS_ONLY: 2, HEADLIGHTS_OFF: 4 }; // Gadgets.flags
@@ -191,6 +192,7 @@ const FIELDS = {
     rampBascule: bit(Elevation.flags, ELF.RAMP_BASCULE), // the ramp under the wheels is a lifting bascule leaf
     sunk: bit(Elevation.flags, ELF.SUNK),
     sink: num(Elevation.sink),
+    level: num(Elevation.level),
     _gs: num(Vehicle.grimeSeed),
     // derived / enum-backed
     color: { get: (e) => colorStr[Vehicle.colorIdx[e]], set: (e, v) => void (Vehicle.colorIdx[e] = colorId(v)) },

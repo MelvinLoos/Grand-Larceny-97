@@ -20,6 +20,8 @@ export interface Car {
     vx: number;
     vy: number;
     vz: number;
+    /** Stacked floor (0 = ground plane, 1+ = a deck in `src/world/levels.js`). */
+    level: number;
     angle: number;
     spin: number;
     speed: number;
@@ -96,6 +98,9 @@ export interface Ped {
     eid: number;
     x: number;
     y: number;
+    /** 0 on the ground plane; the deck height while on stacked level 1+. */
+    z: number;
+    level: number;
     angle: number;
     speed: number;
     role: string;
@@ -136,6 +141,9 @@ export interface Player {
     eid: number;
     x: number;
     y: number;
+    /** 0 on the ground plane; the deck height while on stacked level 1+. */
+    z: number;
+    level: number;
     vx: number;
     vy: number;
     angle: number;
