@@ -1946,7 +1946,11 @@ export function drawNavigationArrows(shakeX, shakeY, out) {
         navBlend = 0;
     } else {
         const dist = Math.hypot(targetX - player.x, targetY - player.y);
-        const label = `${Math.round(dist * METERS_PER_PX)}m`;
+        // Level-aware readout: a target on another garage deck says which way the floor is (▲2 / ▼1).
+        const tLevel = mission.active ? (mission.targetLevel ?? 0) : 0;
+        const pLevel = player.level ?? 0;
+        const floorTag = tLevel > pLevel ? ` ▲${tLevel - pLevel}` : tLevel < pLevel ? ` ▼${pLevel - tLevel}` : '';
+        const label = `${Math.round(dist * METERS_PER_PX)}m${floorTag}`;
         // only job targets hand off to a chevron; a booth already has its own waves + CALL bubble
         const handoff = mission.active && isOnScreen(targetX, targetY, -60);
         navBlend += ((handoff ? 1 : 0) - navBlend) * Math.min(1, dt * 8);

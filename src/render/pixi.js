@@ -93,6 +93,7 @@ let ringPool;
 let itemMini;
 let bigMini;
 let missionRing;
+let missionRings = []; // one Graphics per stacked floor, so a roof target draws above its slab
 let paper;
 const overlay = { law: null };
 let hud;
@@ -207,6 +208,8 @@ export async function initPixi(wrapper, gameCanvas) {
     itemMini = new MiniPool(layers.groundProps, 112);
     bigMini = new MiniPool(layers.groundProps, 260);
     missionRing = layers.groundProps.addChild(new Graphics());
+    missionRings = [missionRing];
+    for (let level = 1; level <= 2; level++) missionRings[level] = upperLv[level].items.addChild(new Graphics());
     lighting = new Lighting(app.renderer, layers.light, world);
     rainfx = new Weather(layers);
     scene = new Scene(layers.screen, lighting.glowRoot, layers.decals);
@@ -495,14 +498,20 @@ function updateItems(nowSec, halfW, halfH) {
     bigMini.end();
     for (const m of upperItems) m?.end();
 
-    missionRing.clear();
+    for (const g of missionRings) g?.clear();
     if (mission.active) {
         const col = mission.kind === 'kill' ? ROUTE : HAZARD;
-        const drop = mission.type === 'steal_deliver' && mission.stage === 2;
+        const drop = mission.type === 'deliver_car' || mission.type === 'tow_deliver';
         const r = (drop ? 95 : 34) + Math.sin(nowSec * 6) * 4;
-        missionRing.circle(mission.targetX, mission.targetY, r).fill({ color: col, alpha: 0.16 });
-        missionRing.circle(mission.targetX, mission.targetY, r).stroke({ width: 8, color: INK });
-        missionRing.circle(mission.targetX, mission.targetY, r).stroke({ width: 5, color: col });
+        const level = mission.targetLevel ?? 0;
+        const g = missionRings[level] ?? missionRings[0];
+        const ghost = level !== (player.level ?? 0); // the player is on another floor: draw a faint marker instead
+        const alpha = ghost ? 0.22 : 1;
+        if (g) {
+            g.circle(mission.targetX, mission.targetY, r).fill({ color: col, alpha: 0.16 * alpha });
+            g.circle(mission.targetX, mission.targetY, r).stroke({ width: 8, color: INK, alpha });
+            g.circle(mission.targetX, mission.targetY, r).stroke({ width: 5, color: col, alpha });
+        }
     }
     // spike strips and roadblock props: a screen-sized canvas, only while there are any in the world
     if (spikeStrips.length > 0 || roadblocks.length > 0) {
