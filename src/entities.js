@@ -35,6 +35,7 @@ import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
 import { resetBarge } from './sim/barge.js';
 import { resetSpray } from './sim/spray.js';
+import { GARAGES } from './world/garages.js';
 
 export function addDecal(type, x, y, angle = 0, size = 10, color = 'rgba(0,0,0,0.45)') {
     addDecalMark(type, x, y, angle, size, color);
@@ -276,6 +277,8 @@ export function populateWorld() {
         const seed = p.seed ?? (bi < bob.length ? bob[bi++] : hash01(9, ++extra, 5) * Math.PI * 2);
         pickups.push({ ...p, timer: 0, hintT: 0, seed });
     }
+    // Garage deck pickups (world/garages.js): fixed seeds, no simRand() draw, collected only from their own floor
+    for (const g of GARAGES) for (const p of g.pickups) pickups.push({ ...p, timer: 0, hintT: 0 });
 
     // Civic station rigs (ambulances, cruisers and fire engines). Spawned LAST, and with the RNG state saved and
     // restored around the loop: initCar() draws from simRand, and a deterministic rig must not shift the stream the
@@ -305,6 +308,16 @@ export function populateWorld() {
         c.parkStall = pc.stall;
         addCar(c);
     }
+    // Garage deck cars (world/garages.js): one on L1 and one on the roof of each garage, parked and driverless. They
+    // are created after every lot car, inside the same saved / restored RNG window, so the ambient stream is untouched.
+    for (const g of GARAGES)
+        for (const gc of g.cars) {
+            const c = createCar(gc.type, gc.x, gc.y, gc.angle, 'parked');
+            c.level = gc.level;
+            c.z = gc.z;
+            c.parkCooldown = 30;
+            addCar(c);
+        }
     setSimRandState(parkRng);
 
     camera.x = player.x;

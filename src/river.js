@@ -11,7 +11,7 @@ import {
 } from './sim/barge.js';
 import { addBarrier, allBarriers, barriersAt, finalizeBarriers, resetBarriers } from './world/barriers.js';
 import { setMeta } from './world/grid.js';
-import { MAX_LEVEL, STEP_UP, deckZAt, decks, resetDecks, topLevelAt } from './world/levels.js';
+import { MAX_LEVEL, STEP_UP, deckAt, deckHeight, deckZAt, decks, resetDecks, topLevelAt } from './world/levels.js';
 
 // --- THE NEON BAY RIVER ---
 // A 3-tile channel (x 27..29) running north-south through the sea at both ends. Three intact steel bridges keep the
@@ -155,6 +155,7 @@ const S = {
     z: 0,
     level: 0,
     upper: false,
+    garage: null, // id of the world/garages.js structure the deck belongs to
     water: false,
     deck: false,
     ramp: false,
@@ -173,18 +174,21 @@ const smoothK = (k) => k * k * (3 - 2 * k);
 export function surfaceAt(wx, wy, level = 0) {
     if (level > 0 && decks.length) {
         for (let L = level; L >= 1; L--) {
-            const z = deckZAt(wx, wy, L);
-            if (z < 0) continue;
+            const d = deckAt(wx, wy, L);
+            if (!d) continue;
             S.water = S.deck = S.ramp = S.gap = S.barge = S.bascule = S.gang = S.container = false;
-            S.z = z;
+            S.z = deckHeight(d, wx, wy);
             S.level = L;
             S.upper = true;
+            S.garage = d.garage;
+            S.ramp = d.kind === 'kicker'; // a launch lip: stunts.js flies off its edge like any ramp
             return S;
         }
     }
     S.z = 0;
     S.level = 0;
     S.upper = false;
+    S.garage = null;
     S.water = S.deck = S.ramp = S.gap = S.barge = S.bascule = S.gang = S.container = false;
     const tx = Math.floor(wx / TILE);
     const ty = Math.floor(wy / TILE);

@@ -12,6 +12,7 @@ import { KIND, LIGHT_CAP, LightTable } from './lighttable.js';
 import { getSignals, isBeaconLit, lampColor, signalState, stateForDir } from '../world/signals.js';
 import { MARK_GLOW, markCentre, markFrame, markable } from '../world/markings.js';
 import { LANDMARKS } from '../city.js';
+import { GARAGES } from '../world/garages.js';
 
 // Dynamic lighting (spec §6.5). A quarter-resolution lightmap is cleared to the ambient colour, every light is an
 // additive sprite drawn into it, and it is multiplied over the world. Only standard blend modes are used (no
@@ -166,6 +167,10 @@ export class Lighting {
         for (const lot of LANDMARKS.parkingLots)
             for (const l of lot.lights)
                 if (isOnScreen(l.x, l.y, 260)) lights.add(KIND.RADIAL, l.x, l.y, 0, 150, 0xffb066, 0.5 * g);
+        // garage deck lamps (world/garages.js): the same warm pools as the surface lots
+        for (const gar of GARAGES)
+            for (const l of gar.lamps)
+                if (isOnScreen(l.x, l.y, 260)) lights.add(KIND.RADIAL, l.x, l.y, 0, 130, 0xffb066, 0.4 * g);
         for (const c of cars) {
             if (!isOnScreen(c.x, c.y, 320)) continue;
             const skin = skinOf(c);

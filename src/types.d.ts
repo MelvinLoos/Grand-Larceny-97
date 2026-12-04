@@ -231,6 +231,8 @@ export interface Pickup {
     ttl?: number;
     timer: number;
     hintT?: number;
+    /** Stacked floor it lies on (absent = the ground plane): only collectible from that floor. */
+    level?: number;
     [key: string]: any;
 }
 

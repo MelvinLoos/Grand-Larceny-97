@@ -12,7 +12,7 @@ import {
     SWIM_TIME,
     TILE
 } from './config.js';
-import { pickRoadSpawnNear } from './city.js';
+import { isSolidAt, pickRoadSpawnNear } from './city.js';
 import { getDistrictAt } from './districts.js';
 import { addCar, createCar, pickCarType } from './entities.js';
 import { addScore, buzz, showBigBanner, showBreath } from './feedback.js';
@@ -23,6 +23,7 @@ import { simRand } from './sim/rng.js';
 import { freeCar } from './ecs/cars.js';
 import { PF } from './world/pools.js';
 import { hasDecks } from './world/levels.js';
+import { garageAt } from './world/garages.js';
 
 const FISHES = 'SLEEPING WITH THE FISHES';
 
@@ -147,7 +148,10 @@ function updateSink(c, dt) {
 // floor (world/levels.js) the car drives on; it holds through a jump and is re-picked from the surface it lands on.
 export function updateCarVertical(c, dt) {
     if (c.sink > 0) return updateSink(c, dt);
-    const s = c.airborne ? surfaceAt(c.x, c.y, c.level) : groundSurfaceAt(c.x, c.y, c.level, c.z);
+    // Ambient traffic and lot cars never climb a garage ramp on their own (only the player, the law and parked cars
+    // that are taken over do): they stay on the floor they are on.
+    const noClimb = c.aiMode === 'traffic' || c.aiMode === 'parking' || c.aiMode === 'unparking';
+    const s = c.airborne || noClimb ? surfaceAt(c.x, c.y, c.level) : groundSurfaceAt(c.x, c.y, c.level, c.z);
 
     if (c.airborne) {
         // Ran into the face of the far ramp: bounce off and drop into the river
@@ -201,6 +205,9 @@ export function updateCarVertical(c, dt) {
             rot: 0,
             fromRamp: !!c.onRamp,
             fromBascule: !!c.rampBascule, // a lifting bridge leaf: pays BRIDGE JUMP! / BARGE LANDING!
+            fromDeck: c.level > 0, // off a garage deck or its kicker: scored by deckJumpScore, never the river bonuses
+            sz: c.z, // launch height (a deck jump is paid for the height it gains, not the floor it started on)
+            garage: c.level > 0 ? (garageAt(c.x, c.y, 48)?.id ?? null) : null,
             west: c.x < (RIVER.x0 + 1.5) * TILE
         };
         c.onRamp = false;
@@ -234,6 +241,7 @@ function land(c, s) {
         startSink(c);
         return;
     }
+    if (j?.fromDeck && s.level === 0) escapeSolid(c); // a deck jump that over-flies the plaza must not end inside a wall
     c.onBridge = s.deck && !s.barge;
     c.onRamp = s.ramp;
     c.onBarge = s.barge;
@@ -259,6 +267,7 @@ function land(c, s) {
 
     camera.shake = Math.max(camera.shake, 12);
     buzz([40, 30, 60]);
+    if (j.fromDeck) return deckJumpScore(c, j, s);
     const dist = Math.hypot(c.x - j.sx, c.y - j.sy);
     const farLip = j.west ? (RIVER.x1 + 0.5) * TILE : (RIVER.x0 + 0.5) * TILE;
     const crossedBank = j.west ? c.x >= farLip : c.x <= farLip;
@@ -296,6 +305,46 @@ function land(c, s) {
         showBigBanner('STUNT JUMP!', `+$250 CASH • +${total.toLocaleString('en-US')} PTS`, HAZARD);
         audio.cash();
     }
+}
+
+// A landing that ended up inside solid ground-plane geometry: roll the car back along its travel until it is clear
+function escapeSolid(c) {
+    const r = Math.min(c.spec.w, c.spec.l) * 0.5;
+    if (!isSolidAt(c.x, c.y, r)) return;
+    const sp = Math.hypot(c.vx, c.vy);
+    if (sp > 0) {
+        for (let i = 0; i < 40 && isSolidAt(c.x, c.y, r); i++) {
+            c.x -= (c.vx / sp) * 8;
+            c.y -= (c.vy / sp) * 8;
+        }
+    }
+    c.vx *= 0.2;
+    c.vy *= 0.2;
+    c.hp -= 15;
+}
+
+// Garage stunts (player only). Landing on a different structure's deck is a ROOF-TO-ROOF! (kicker over the avenue onto
+// the Plaza Skydeck); any other deck launch that carries far enough is a ROOFTOP JUMP!, paid for the height it gained
+// over where it landed rather than the storey it started on.
+function deckJumpScore(c, j, s) {
+    const dist = Math.hypot(c.x - j.sx, c.y - j.sy);
+    if (s.upper && s.garage && s.garage !== j.garage) {
+        const total = Math.round(6000 * player.multiplier);
+        addScore(6000, c.x, c.y - 30, 'ROOF-TO-ROOF!');
+        player.cash += 500;
+        showBigBanner('ROOF-TO-ROOF!', `+$500 CASH • +${total.toLocaleString('en-US')} PTS`, HAZARD);
+        audio.stuntFanfare();
+        return;
+    }
+    if (dist < STUNT_MIN_DIST) return;
+    const rise = Math.max(0, j.maxH - Math.min(j.sz, s.z));
+    const raw = 500 + (dist - STUNT_MIN_DIST) * 6 + rise * 8 + j.rot * 500;
+    const amount = Math.min(4000, Math.max(500, Math.round(raw / 100) * 100));
+    const total = Math.round(amount * player.multiplier);
+    addScore(amount, c.x, c.y - 30, 'ROOFTOP JUMP!');
+    player.cash += 250;
+    showBigBanner('ROOFTOP JUMP!', `+$250 CASH • +${total.toLocaleString('en-US')} PTS`, HAZARD);
+    audio.cash();
 }
 
 // Two cars only touch when their heights overlap; a sinking car is out of play and a barge rider never touches the

@@ -13,6 +13,7 @@ import {
 } from './city.js';
 import { MAP_SIZE, TILE, T_ROAD_H, T_ROAD_V, T_ROAD_X, WANTED_TIERS, flatCount, flatSpeedMul } from './config.js';
 import { deployCrew } from './lawforce.js';
+import { garageNav } from './world/garages.js';
 import { cars, heat, mapGrid, bldgMeta, peds, player } from './state.js';
 import { carHash, pedHash } from './world/spatial.js';
 import { simRand } from './sim/rng.js';
@@ -652,6 +653,14 @@ export function updatePoliceCarAI(c, dt) {
     const distToPlayer = Math.hypot(player.x - c.x, player.y - c.y);
     const clearSight = distToPlayer < 420 && hasDriveLine(c.x, c.y, player.x, player.y);
     const pc = player.inCar;
+
+    // The player is on another floor of a garage (or this cruiser is up on one and the player is below): climb or
+    // come down the ramps by waypoint; once past the last waypoint plain direct pursuit takes over.
+    const nav = garageNav(c, pc ? pc.level : player.level, player.x, player.y, simClock.now);
+    if (nav) {
+        driveAICarToward(c, nav.x, nav.y, Math.max(110, 190 * mul), dt);
+        return;
+    }
 
     let targetX = player.x;
     let targetY = player.y;

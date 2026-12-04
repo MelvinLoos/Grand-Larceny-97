@@ -27,6 +27,7 @@ import { BF, buildings } from './world/buildings.js';
 import { AK, addAnchor, anchors, resetAnchors } from './world/anchors.js';
 import { addBarrier, linkBarriers } from './world/barriers.js';
 import { STEP_UP, deckZAt, hasDecks } from './world/levels.js';
+import { stampGarages } from './world/garages.js';
 import { APRON, CURB, apron, apronSide, buildingId, curb, curbSide, resetGrid, setMeta } from './world/grid.js';
 import { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType } from './world/lanes.js';
 import {
@@ -994,6 +995,9 @@ export function buildCity() {
     stampLandmarkInteriors();
     // PR 23: one ownable safehouse per district (stored apart from the eight shops; no barriers, no simRand).
     stampSafehouses();
+    // Multi-story garages over the downtown and harbor lots + the Plaza Skydeck: stacked decks and level barriers
+    // (world/garages.js). Nothing here touches mapGrid / LANDMARKS / simRand; it must precede sealBarriers().
+    stampGarages(LANDMARKS.parkingLots);
     // PR 22: signal poles stand on the 32-48 px sidewalk setback of an avenue-adjacent corner tile, never in the road.
     // The predicate is evaluated AFTER setbacks/interiors, so a building footprint or shop shell is known exactly.
     buildSignals((x, y, ntx, nty) => {
@@ -1285,7 +1289,9 @@ const offWorld = (px, py) => px < 0 || py < 0 || px >= WORLD_SIZE || py >= WORLD
 function upperBlocked(px, py, level, z, groundFn) {
     if (offWorld(px, py)) return true;
     for (let L = level; L > 0; L--) {
-        if (deckZAt(px, py, L) >= 0) return false;
+        // on a deck: open floor, except for that level's own parapets / ramp rails (a walker never steps through them)
+        const dz = deckZAt(px, py, L);
+        if (dz >= 0) return !!lowBarrierAt(px, py, dz, true, L);
         const below = surfaceAt(px, py, L - 1).z;
         if (below < z - STEP_UP) return true;
         z = below;

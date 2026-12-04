@@ -22,6 +22,7 @@ import { APRON, apron } from './world/grid.js';
 import { BAY_INFO } from './shops.js';
 import { INTERIORS, LANDMARK_INTERIORS } from './interiors.js';
 import { SAFEHOUSES } from './safehouses.js';
+import { GARAGES } from './world/garages.js';
 import { simClock } from './sim/clock.js';
 import { refreshSurfaces } from './records.js';
 
@@ -86,6 +87,21 @@ function bakeCity() {
         g.fillRect(x, y, w, h);
         g.fillStyle = INK; // head capstone so the two staggered pier heads read clearly
         g.fillRect((q.headX / TILE) * PX - 1, y, 2, h);
+    }
+    // Multi-story garages and the Plaza Skydeck (world/garages.js): a lighter concrete pad with a stack of deck bands,
+    // so they read as buildings of floors rather than as another surface lot (and carry no precinct 'P')
+    for (const gar of GARAGES) {
+        const x = (gar.x0 / TILE) * PX;
+        const y = (gar.y0 / TILE) * PX;
+        const w = ((gar.x1 - gar.x0) / TILE) * PX;
+        const h = ((gar.y1 - gar.y0) / TILE) * PX;
+        g.fillStyle = gar.top > 1 ? '#b3ae9e' : '#a39e90';
+        g.fillRect(x, y, w, h);
+        g.fillStyle = 'rgba(20, 19, 15, 0.32)';
+        for (let k = 1; k <= gar.top; k++) g.fillRect(x, y + (h * k) / (gar.top + 1) - 0.5, w, 1);
+        g.strokeStyle = INK;
+        g.lineWidth = 1;
+        g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     }
     return c;
 }
@@ -344,6 +360,22 @@ export function drawIcon(g, kind, x, y, r, t) {
     g.fillText(kind === 'export' ? '$' : kind === 'bomb' ? '●' : '✱', x, y + 0.5);
 }
 
+// 'L1' / 'L2' beside the arrow while the player is up on a garage deck
+function levelTag(g, x, y, r) {
+    const level = player.inCar ? player.inCar.level : player.level;
+    if (!(level > 0)) return;
+    g.save();
+    g.font = `700 ${Math.round(r * 1.7)}px "Barlow Condensed", sans-serif`;
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.lineWidth = 3;
+    g.strokeStyle = INK;
+    g.fillStyle = HAZARD;
+    g.strokeText(`L${level}`, x + r * 1.5, y - r * 1.4);
+    g.fillText(`L${level}`, x + r * 1.5, y - r * 1.4);
+    g.restore();
+}
+
 function drawPlayer(g, x, y, r) {
     g.save();
     g.translate(x, y);
@@ -396,6 +428,7 @@ export function drawRadar(nowSec) {
         drawIcon(g, ic.kind, x, y, out ? 4 : 5.5, nowSec);
     }
     drawPlayer(g, W / 2, W / 2, 6);
+    levelTag(g, W / 2, W / 2, 6);
 }
 
 // --- FULLSCREEN CITY MAP (M): PAN + PINCH ZOOM + FLOATING LEGEND (PR 20B) ---
@@ -603,6 +636,7 @@ function drawCityMap(now) {
         g.stroke();
     }
     drawPlayer(g, px, py, 9);
+    levelTag(g, px, py, 9);
 
     mapRaf = requestAnimationFrame(drawCityMap);
 }

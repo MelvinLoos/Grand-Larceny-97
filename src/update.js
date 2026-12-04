@@ -75,7 +75,7 @@ import { updateBays } from './shops.js';
 import { updateInteriors } from './interiors-update.js';
 import { depenetrateInterior, inShopRectAt, nearInterior, sealActiveHeistsOnDefeat } from './interiors.js';
 import { applyRespawn } from './respawn.js';
-import { updateRiver, surfaceAt } from './river.js';
+import { updateRiver, surfaceAt, surfaceBelow } from './river.js';
 import { barge, bargeContainerResolve, onPier, stepRiver } from './sim/barge.js';
 import { updatePuddleSplash, updateTireSpray } from './sim/spray.js';
 import {
@@ -418,6 +418,14 @@ function deckClamp(o) {
 // collision would reject both x and y moves and glue it to the edge. Shove y back toward the row centreline and kill
 // ONLY the inward vy, so the car keeps scraping/sliding along the span (vx untouched) instead of pinning.
 const RAIL_INNER = 8; // guardrail band thickness at each row edge (river.js addBarrier 'rail')
+// The floor whose barriers a car in the air can meet: the highest deck under its centre or any hull corner at its height
+function airborneLevel(c, rad) {
+    let lv = surfaceBelow(c.x, c.y, c.z).level;
+    for (const dx of [-rad, rad])
+        for (const dy of [-rad, rad]) lv = Math.max(lv, surfaceBelow(c.x + dx, c.y + dy, c.z).level);
+    return lv;
+}
+
 function unstickBridgeRail(c, rad) {
     const ty = Math.floor(c.y / TILE);
     const tx = Math.floor(c.x / TILE);
@@ -957,9 +965,11 @@ export function update(dt) {
         const safeY = c.y;
         const steps = Math.min(6, Math.max(1, Math.ceil((Math.hypot(c.vx, c.vy) * dt) / 10)));
         const sdt = dt / steps;
+        // a car in the air meets the barriers of whatever floor it is flying over (the roof kicker's far side)
+        const lvl = c.airborne ? airborneLevel(c, rad) : c.level;
         for (let k = 0; k < steps; k++) {
             const nx = c.x + c.vx * sdt;
-            const hx = blockerAt(nx, c.y, rad, c.z, c.level);
+            const hx = blockerAt(nx, c.y, rad, c.z, lvl);
             if (!hx) {
                 c.x = nx;
             } else if (carBreaks(c, hx)) {
@@ -984,7 +994,7 @@ export function update(dt) {
             }
 
             const ny = c.y + c.vy * sdt;
-            const hy = blockerAt(c.x, ny, rad, c.z, c.level);
+            const hy = blockerAt(c.x, ny, rad, c.z, lvl);
             if (!hy) {
                 c.y = ny;
             } else if (carBreaks(c, hy)) {
@@ -1515,6 +1525,7 @@ export function update(dt) {
     for (let i = pickups.length - 1; i >= 0; i--) {
         const pk = pickups[i];
         pk.hintT = Math.max(0, (pk.hintT || 0) - dt);
+        const offFloor = (pk.level || 0) !== player.level; // a pickup on another storey cannot be reached from here
         if (pk.kind === 'cash') {
             // Physical cash wad: ~22 s lifetime, on-foot-only collection (roadkill from a car = $0 auto-cash), never respawns.
             pk.ttl = (pk.ttl ?? 22) - dt;
@@ -1523,7 +1534,7 @@ export function update(dt) {
                 continue;
             }
             if (player.deadTimer > 0 || player.inCar) continue;
-            if (Math.hypot(player.x - pk.x, player.y - pk.y) >= 28) continue;
+            if (offFloor || Math.hypot(player.x - pk.x, player.y - pk.y) >= 28) continue;
             player.cash += pk.amount;
             audio.cash();
             spawnFloatingText(`+$${pk.amount.toLocaleString('en-US')}`, pk.x, pk.y - 20, '#3fbf5f');
@@ -1543,7 +1554,7 @@ export function update(dt) {
             pk.timer -= dt;
             continue;
         }
-        if (player.deadTimer > 0 || Math.hypot(player.x - pk.x, player.y - pk.y) >= 28) continue;
+        if (player.deadTimer > 0 || offFloor || Math.hypot(player.x - pk.x, player.y - pk.y) >= 28) continue;
         const px = player.x;
         const py = player.y - 34;
         let text = null;

@@ -117,10 +117,10 @@ class CarView {
         const z = Math.max(0, c.z);
         const sink = c.sink || 0;
         // a car parked or driving on a stacked floor draws (with its shadow) over everything on the ground plane
-        const up = !c.airborne && c.level > 0 && upper;
-        const target = c.airborne ? airLayer : up ? upper.bodies : this.bodyLayer;
+        const up = (!c.airborne && c.level > 0 && upper?.[c.level]) || null; // that floor's { shadows, bodies }
+        const target = c.airborne ? airLayer : up ? up.bodies : this.bodyLayer;
         if (this.root.parent !== target) target.addChild(this.root);
-        const shadowParent = up ? upper.shadows : this.shadowLayer;
+        const shadowParent = up ? up.shadows : this.shadowLayer;
         if (this.shadow.parent !== shadowParent) shadowParent.addChild(this.shadow, this.turretShadow);
         this.root.visible = true;
         this.root.position.set(c.x, c.y);
@@ -249,7 +249,7 @@ class CarView {
 }
 
 export class CarLayer {
-    // upper: { shadows, bodies } containers on the 'upper' layer for cars on a stacked floor (null = draw them all on street)
+    // upper: per stacked level, { shadows, bodies } containers on the 'upper' layer for cars on that floor (null = all on street)
     constructor(bodyLayer, shadowLayer, airLayer, fallback, upper = null) {
         this.bodyLayer = bodyLayer;
         this.shadowLayer = shadowLayer;

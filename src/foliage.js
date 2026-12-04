@@ -1,3 +1,4 @@
+import { GARAGE_CLEAR } from './world/garages.js';
 import treeUrl from './assets/sprites/tree.png?url';
 import { audio } from './sim/audio.js';
 import { LANDMARKS, isRoadCell } from './city.js';
@@ -338,9 +339,10 @@ export function plantFoliage() {
     const keepClear = [
         ...cars.filter((c) => c.aiMode === 'parked'),
         ...payphones,
-        ...pickups.filter((p) => !p.stash),
+        ...pickups.filter((p) => !p.stash && !p.level),
         ...LANDMARKS.foliageClear,
         ...LANDMARKS.keepClear,
+        ...GARAGE_CLEAR,
         { x: player.x, y: player.y }
     ];
     const park = LANDMARKS.parkRect;

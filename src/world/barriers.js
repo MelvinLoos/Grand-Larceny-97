@@ -16,7 +16,8 @@ export const BKIND = [
     'atrium',
     'vault_door',
     'signal', // PR 22.4 breakable road-side traffic-signal post: one bold beacon, standing art drawn in the scene pass
-    'wheelstop' // concrete lot wheel stop: low, solid, not breakable
+    'wheelstop', // concrete lot wheel stop: low, solid, not breakable
+    'parapet' // garage deck edge / ramp rail / under-ramp wall (world/garages.js): concrete, solid, not breakable
 ];
 export const F_BREAKABLE = 1;
 export const F_CLIMB = 2;
