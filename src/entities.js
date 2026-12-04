@@ -77,7 +77,7 @@ export function initCar(c, typeKey, x, y, angle = 0, aiMode = 'traffic') {
     // Grey-mask civilians get a district paint (paletteID indexes VEHICLE_PALETTE); liveried cars keep their own
     let paletteID = null;
     let color;
-    if (spec.tint) {
+    if (spec.tint && !spec.ownPalette) {
         const pal = DISTRICTS[getDistrictAt(x, y)].carPalette;
         paletteID = pal[Math.floor(simRand() * pal.length)];
         color = VEHICLE_PALETTE[paletteID];

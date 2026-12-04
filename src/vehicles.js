@@ -21,10 +21,11 @@ const DEFS = {
     taxi: { door: '#f2c21b' },
     truck: { door: '#3b5f9a' },
     tank_hull: {},
-    streetbike: {},
-    armored_van: { door: '#2a2f36' },
-    towtruck: { door: '#d9a21b' },
-    unicorn: { protect: true }
+    // ref: the body grey the art was painted in (the recolour scales each pixel by lum / ref)
+    streetbike: { ref: 133 },
+    armored_van: { door: '#2a2f36', ref: 132 },
+    towtruck: { door: '#d9a21b', ref: 128 },
+    unicorn: { protect: true, ref: 156 }
 };
 // Canvas size (px) each PR 25 sprite must have. Drawn length is spec.l, so the aspect ratio sets the drawn width.
 export const SPRITE_DIMS = {
@@ -52,6 +53,8 @@ function buildPlaceholder(spec) {
     g.fillRect(w * 0.16, h * 0.3, w * 0.68, h * 0.12);
     return c;
 }
+// Tow truck hitch in towtruck.png pixels: the middle of the tail (row 191 spans x 32..63); tow.js uses l / 2 + 2 behind the centre
+export const HITCH = { x: 48, y: 190 };
 // Tank turret art: the ring centre of the hull and the pivot of the turret, in sprite pixels
 const HULL_RING = { x: 48, y: 78 };
 const TURRET_PIVOT = { x: 47, y: 118 };
@@ -142,7 +145,7 @@ const LIVERIES = {
 const LIGHTS = {
     police: [{ x0: 16, x1: 47, y: 61, h: 6, c: ['#d23a2a', '#3b82f6'] }],
     // tow truck: amber beacon bar on the cab roof, lit while a car is hooked (lightsOnly: strobing but silent)
-    towtruck: [{ x0: 32, x1: 64, y: 38, h: 6, c: ['#ffb020', '#ff7a1a'] }]
+    towtruck: [{ x0: 34, x1: 62, y: 63, h: 5, c: ['#ffb020', '#ff7a1a'] }]
 };
 
 // Repaint the truck's blue cab (and nothing else: the windshield is a different hue)
@@ -333,7 +336,9 @@ export async function bakeVehicles() {
         if (spec.sprite && !imgs[spec.sprite] && SPRITE_DIMS[spec.sprite]) imgs[spec.sprite] = buildPlaceholder(spec);
         if (!spec.sprite || !imgs[spec.sprite]) continue; // missing art -> vector fallback
         const skin = buildSkin(spec, imgs);
-        if (skin.tintable) for (const hex of VEHICLE_PALETTE) bodyOf({ color: hex, hp: 1 }, skin); // pre-bake every paint
+        if (skin.tintable)
+            for (const hex of [...VEHICLE_PALETTE, ...(spec.ownPalette ? spec.colors : [])])
+                bodyOf({ color: hex, hp: 1 }, skin); // pre-bake every paint
         SKINS[key] = skin;
     }
 }
@@ -346,7 +351,7 @@ export function bodyOf(c, skin) {
     if (!skin.tintable) return skin.plain;
     let m = skin.tints.get(c.color);
     if (!m) {
-        m = boxScale(recolor(skin.raw, c.color, skin.def.protect), skin.tw, skin.th);
+        m = boxScale(recolor(skin.raw, c.color, skin.def.protect, skin.def.ref), skin.tw, skin.th);
         skin.tints.set(c.color, m);
     }
     return m;

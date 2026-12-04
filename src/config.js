@@ -325,6 +325,7 @@ export const pickStation = (spec) => {
 //   bike     two-wheeler: spills the rider on hard impacts, no door flap
 //   towHook  can hook and tow a driverless car     trophy  one-per-run signature ride
 //   cashBags a wreck bursts $500 cash bags
+//   ownPalette  a grey-mask (`tint`) car painted from its own `colors` instead of the district palette
 // New archetypes are APPENDED at the end: the ECS archetype id and tier records are indices into these keys.
 export const CAR_TYPES = {
     hellcrab: {
@@ -565,7 +566,9 @@ export const CAR_TYPES = {
         steer: 0.8,
         armor: 0.5,
         hp: 300, // armor 0.5 doubles it: ~600 effective, about 2.3x the old 260 hp box van
-        colors: ['#3a3f47'],
+        tint: true,
+        ownPalette: true,
+        colors: ['#3a3f47', '#27384f', '#4b5a3a', '#8a7a3a'], // dark steel, navy, olive, gold-trim tan
         cashBags: true,
         value: 2000,
         mass: 3.2,
@@ -583,7 +586,9 @@ export const CAR_TYPES = {
         steer: 0.9,
         armor: 0.85,
         hp: 280,
-        colors: ['#d9a21b'],
+        tint: true,
+        ownPalette: true,
+        colors: ['#d9a21b', '#c0281f', '#e9e4d6', '#2b4a8a'], // industrial yellow, red, white, blue cabs
         towHook: true,
         value: 1000,
         mass: 2.4,
@@ -600,7 +605,9 @@ export const CAR_TYPES = {
         grip: 0.93,
         steer: 1.1,
         hp: 170,
-        colors: ['#7a2bd6'],
+        tint: true,
+        ownPalette: true,
+        colors: ['#7a2bd6'], // the signature violet
         trophy: true,
         value: 5000,
         mass: 1.05,

@@ -16,7 +16,7 @@ async function legacyCreateCar(sim, typeKey, x, y, angle = 0, aiMode = 'traffic'
     const spec = CAR_TYPES[typeKey];
     let paletteID = null;
     let color;
-    if (spec.tint) {
+    if (spec.tint && !spec.ownPalette) {
         const pal = DISTRICTS[getDistrictAt(x, y)].carPalette;
         paletteID = pal[Math.floor(rand() * pal.length)];
         color = VEHICLE_PALETTE[paletteID];
