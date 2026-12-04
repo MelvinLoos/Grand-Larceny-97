@@ -48,7 +48,7 @@ frame while hidden and the DOM node is not created until the first press, so it 
 fps  144   6.9 ms
 cars 67   peds 75   fire 0
 stuck 0   zoom 1.00
-draw 41   webgl2
+draw 41   webgl
 ```
 
 - **fps / ms** — smoothed frame time, from the loop's own clock (spikes above 1 s are ignored).
@@ -92,7 +92,7 @@ chunk.
 | `scene`    | ms spent on lights, shockwave, rain and CCTV       |
 | `draw`     | ms spent inside `renderer.render()`                |
 | `calls`    | draw calls issued last frame — **dev builds only** |
-| `renderer` | backend name, e.g. `webgl2`                        |
+| `renderer` | backend name, e.g. `webgl`                         |
 
 `calls` is dev-only on purpose: it works by patching `drawElements`/`drawArrays`, which is exactly the kind of
 overhead a shipped build should not carry.
