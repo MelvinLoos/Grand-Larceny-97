@@ -957,8 +957,8 @@ export function update(dt) {
                     }
                 }
             }
-        } else if (c !== player.inCar && free) {
-            // Parked car friction
+        } else if (c !== player.inCar && free && !c.towedBy) {
+            // Parked car friction (a hooked car rolls on its own tyres: sim/tow.js owns its motion)
             c.vx *= 1 - 4 * dt;
             c.vy *= 1 - 4 * dt;
             if (c.stranded) updateStrandedCruiser(c);
@@ -969,7 +969,8 @@ export function update(dt) {
         if (!c.airborne && c.sink === 0) unstickBridgeRail(c, rad); // slide off a bridge guardrail before it rejects x moves
         const safeX = c.x;
         const safeY = c.y;
-        const steps = Math.min(6, Math.max(1, Math.ceil((Math.hypot(c.vx, c.vy) * dt) / 10)));
+        // (a hooked car is moved by sim/tow.js after this pass: no integration here)
+        const steps = c.towedBy ? 0 : Math.min(6, Math.max(1, Math.ceil((Math.hypot(c.vx, c.vy) * dt) / 10)));
         const sdt = dt / steps;
         // a car in the air meets the barriers of whatever floor it is flying over (the roof kicker's far side)
         const lvl = c.airborne ? airborneLevel(c, rad) : c.level;

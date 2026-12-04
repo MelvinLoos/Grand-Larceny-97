@@ -2,6 +2,7 @@ import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { seen } from './views.js';
 import { cars } from '../state.js';
 import { bodyOf, doorFor, skinOf } from '../vehicles.js';
+import { towCable } from '../sim/tow.js';
 import { carGrime, drawCarBomb } from '../render.js';
 import { tealOf } from '../render-river.js';
 import { INK } from '../palette.js';
@@ -188,25 +189,31 @@ class CarView {
             }
         }
 
-        // tow bar, in the truck's own frame: from the hitch to the nearer end of the hooked car
-        const tow = c.towing;
-        if (tow || this.chainOn) {
+        // tow cable, in the truck's own frame: hitch to the hooked bumper; it hangs and darkens while slack
+        const cable = c.towing ? towCable(c) : null;
+        if (cable || this.chainOn) {
             this.chain.clear();
-            this.chainOn = !!tow;
-            if (tow) {
+            this.chainOn = !!cable;
+            if (cable) {
                 const ca = Math.cos(-c.angle);
                 const sa = Math.sin(-c.angle);
-                let best = null;
-                for (const e of [1, -1]) {
-                    const ex = tow.x + e * Math.cos(tow.angle) * (tow.spec.l / 2) - c.x;
-                    const ey = tow.y + e * Math.sin(tow.angle) * (tow.spec.l / 2) - c.y;
-                    const p = { x: ex * ca - ey * sa, y: ex * sa + ey * ca };
-                    if (!best || p.x > best.x) best = p; // the towed car trails at -x: its leading end has the larger x
+                const loc = (wx, wy) => ({
+                    x: (wx - c.x) * ca - (wy - c.y) * sa,
+                    y: (wx - c.x) * sa + (wy - c.y) * ca
+                });
+                const h = loc(cable.hx, cable.hy);
+                const a = loc(cable.ax, cable.ay);
+                if (cable.slack) {
+                    // the spare cable droops to one side
+                    const sag = Math.min(8, Math.sqrt(Math.max(0, cable.len ** 2 - cable.dist ** 2)) / 2);
+                    this.chain
+                        .moveTo(h.x, h.y)
+                        .quadraticCurveTo((h.x + a.x) / 2, (h.y + a.y) / 2 + sag, a.x, a.y)
+                        .stroke({ width: 2, color: '#4a4a46', alpha: 0.85 });
+                } else {
+                    this.chain.moveTo(h.x, h.y).lineTo(a.x, a.y).stroke({ width: 2, color: INK });
                 }
-                this.chain
-                    .moveTo(-(l / 2 + 2), 0)
-                    .lineTo(best.x, best.y)
-                    .stroke({ width: 2, color: INK });
+                this.chain.circle(a.x, a.y, 2).fill({ color: INK }); // the hook
             }
         }
 

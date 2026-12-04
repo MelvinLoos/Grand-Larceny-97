@@ -53,8 +53,6 @@ function buildPlaceholder(spec) {
     g.fillRect(w * 0.16, h * 0.3, w * 0.68, h * 0.12);
     return c;
 }
-// Tow truck hitch in towtruck.png pixels: the middle of the tail (row 191 spans x 32..63); tow.js uses l / 2 + 2 behind the centre
-export const HITCH = { x: 48, y: 190 };
 // Tank turret art: the ring centre of the hull and the pivot of the turret, in sprite pixels
 const HULL_RING = { x: 48, y: 78 };
 const TURRET_PIVOT = { x: 47, y: 118 };
