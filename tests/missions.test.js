@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import { boot } from './harness.js';
+
+// Boots a populated world and imports the mission modules from the same fresh module graph the sim uses.
+async function open(populate = true) {
+    const sim = await boot(1997, { populate });
+    const missions = await import('../src/sim/missions/index.js');
+    const registry = await import('../src/sim/missions/registry.js');
+    const storyMod = await import('../src/sim/missions/story.js');
+    return { sim, missions, registry, storyMod, state: sim.state, ...sim.state };
+}
+
+// Closes whatever graph the runner opened, then lets the runner leave the briefing phase.
+function finishBriefing(sim, missions) {
+    missions.dialogueClose();
+    sim.tick(1);
+}
+
+describe('mission registry', () => {
+    it('has unique ids, known givers and requires/unlocks are exact inverses', async () => {
+        const { missions, registry } = await open(false);
+        const all = registry.missionList();
+        expect(new Set(all.map((m) => m.id)).size).toBe(all.length);
+        for (const m of all) {
+            expect(missions.CONTACTS[m.giver]).toBeDefined();
+            for (const id of m.unlocks) {
+                const next = registry.missionById(id);
+                expect(next).toBeDefined();
+                expect([...next.requires.missions, ...next.requires.anyOf]).toContain(m.id);
+            }
+        }
+    });
+
+    it('resolves every trigger and stage spot after buildCity()', async () => {
+        const { missions, registry } = await open(false);
+        for (const m of registry.missionList()) {
+            const spots = [m.trigger.spot];
+            for (const s of m.stages) spots.push(s.spot, s.spawn?.spot, s.spawn?.truck?.spot, s.spawn?.target?.spot);
+            for (const id of spots.filter(Boolean)) expect([id, missions.resolveSpot(id)]).not.toEqual([id, null]);
+        }
+    });
+
+    it('only offers the first mission until its requirement is completed', async () => {
+        const { registry, storyMod, story } = await open(false);
+        storyMod.resetStory();
+        expect(registry.availableMissions().map((m) => m.id)).toEqual(['act1.pinkslip']);
+        story.completed.push('act1.pinkslip');
+        expect(registry.availableMissions().map((m) => m.id)).toEqual(['act1.hookline']);
+    });
+
+    it('supports anyOf / notFlags for faction branches', async () => {
+        const { registry } = await open(false);
+        const def = {
+            requires: {
+                missions: [],
+                anyOf: ['act1.pinkslip', 'act1.hookline'],
+                flags: {},
+                notFlags: { 'faction.dentist': 1 }
+            }
+        };
+        const done = () => false;
+        expect(registry.requiresMet(def, { done, flags: {} })).toBe(false);
+        expect(registry.requiresMet(def, { done: (id) => id === 'act1.hookline', flags: {} })).toBe(true);
+        expect(
+            registry.requiresMet(def, { done: (id) => id === 'act1.hookline', flags: { 'faction.dentist': 1 } })
+        ).toBe(false);
+    });
+});
+
+describe('mission runner lifecycle', () => {
+    it('starts a payphone briefing and spawns + pins stage 0 before the modal opens', async () => {
+        const { sim, missions, mission, game } = await open();
+        const phone = sim.state.payphones.find((p) => p.label.includes('CENTRAL PARK NORTH'));
+        expect(phone).toBeDefined();
+        expect(missions.startMission('act1.pinkslip')).toBe(true);
+        expect(mission.phase).toBe('briefing');
+        expect(game.dialogue?.mode).toBe('modal');
+        const car = mission.targetEntity;
+        expect(car?.missionCar).toBe(true);
+        expect(mission.pins).toContain(car);
+        expect(car.typeKey).toBe('hellcrab');
+        finishBriefing(sim, missions);
+        expect(mission.phase).toBe('active');
+    });
+
+    it('a retry frees the previous target instead of stacking a second spawn', async () => {
+        const { sim, missions, mission } = await open();
+        expect(missions.startMission('act1.pinkslip')).toBe(true);
+        const first = mission.targetEntity;
+        expect(first.missionCar).toBe(true);
+        expect(missions.startMission('act1.pinkslip')).toBe(true);
+        expect(first.eid).toBe(0); // freed back to the pool
+        expect(mission.targetEntity).not.toBe(first);
+        expect(sim.state.cars.filter((c) => c.missionCar).length).toBe(1);
+    });
+
+    it('pins mission cars through a 6000 px tier scan', async () => {
+        const { sim, missions, mission, player } = await open();
+        missions.startMission('act1.pinkslip');
+        const car = mission.targetEntity;
+        player.x = car.x + 6000;
+        player.y = car.y;
+        sim.state.camera.x = player.x;
+        sim.state.camera.y = player.y;
+        sim.tick(30);
+        expect(sim.state.cars.includes(car)).toBe(true);
+        expect(car.eid).toBeGreaterThan(0);
+    });
+
+    it('applies briefing effects once and completes the delivery for cash', async () => {
+        const { sim, missions, mission, player, story } = await open();
+        missions.startMission('act1.pinkslip');
+        // "HOT WHEELS" is choice 2: 1 star of heat, +$2,000
+        missions.dialogueChoose(1);
+        missions.dialogueAdvance(); // completes the `go` node
+        expect(story.seenNodes['act1.pinkslip.intro']).toBe(1);
+        expect(mission.params.heat).toBe(1);
+        expect(mission.params.payout).toBe(2000);
+        sim.tick(1);
+        expect(mission.phase).toBe('active');
+        const car = mission.targetEntity;
+        player.inCar = car;
+        player.x = car.x;
+        player.y = car.y;
+        sim.tick(2);
+        expect(mission.stage).toBe(1);
+        const drop = missions.resolveSpot('harbor-drop');
+        car.x = drop.x;
+        car.y = drop.y;
+        player.x = drop.x;
+        player.y = drop.y;
+        const cash = player.cash;
+        sim.tick(2);
+        expect(story.completed).toContain('act1.pinkslip');
+        expect(player.cash).toBe(cash + 12000);
+        expect(story.flags['faction.volta']).toBe(1);
+        // the auto-chain fired: the next job is already active (or waiting on its briefing)
+        expect(mission.id).toBe('act1.hookline');
+    });
+
+    it('skips a seen briefing on retry and resumes at the failed stage', async () => {
+        const { sim, missions, mission, player, story } = await open();
+        missions.startMission('act1.pinkslip');
+        missions.dialogueChoose(0);
+        missions.dialogueAdvance();
+        sim.tick(1);
+        const car = mission.targetEntity;
+        player.inCar = car;
+        player.x = car.x;
+        player.y = car.y;
+        sim.tick(2);
+        expect(mission.stage).toBe(1);
+        car.hp = 0; // destroy the target: the delivery stage fails
+        sim.tick(2);
+        expect(mission.active).toBe(false);
+        expect(story.retry).toEqual({ id: 'act1.pinkslip', stage: 1 });
+        expect(missions.retryMission()).toBe(true);
+        sim.tick(1);
+        expect(mission.stage).toBe(1);
+        expect(mission.active).toBe(true);
+    });
+
+    it('draws no RNG while a whole briefing is played', async () => {
+        const { missions, sim } = await open();
+        missions.startMission('act1.pinkslip'); // the spawn itself may draw; the dialogue must not
+        const before = sim.rng.getState();
+        missions.dialogueChoose(1);
+        missions.dialogueAdvance();
+        missions.dialogueAdvance();
+        expect(sim.rng.getState()).toEqual(before);
+    });
+});
