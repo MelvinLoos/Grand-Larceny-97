@@ -94,7 +94,9 @@ function stepLob(e, dt, flags) {
 
     // A molotov that comes down onto someone bursts on them; a grenade is a timed bomb and ignores flesh and steel.
     if (molotov && z <= 16) {
-        for (const p of peds) {
+        const nearPeds = pedHash.sync(peds).query(gx, gy, 14 + 48); // ascending ped index: same first-hit-wins
+        for (let k = 0; k < nearPeds; k++) {
+            const p = peds[pedHash.out[k]];
             if (p.hp <= 0) continue;
             if (Math.hypot(p.x - gx, p.y - gy) >= 14) continue;
             damagePed(p, damage, fromPlayer);

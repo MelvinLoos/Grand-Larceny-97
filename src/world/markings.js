@@ -1,3 +1,5 @@
+// @ts-check
+
 import { MAP_SIZE, TILE, T_ROAD_X } from '../config.js';
 import { DIR_VECS, getLaneCoord, isRoadCell, isRoadTileType } from './lanes.js';
 import { mapGrid } from './grid.js';

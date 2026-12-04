@@ -1,3 +1,5 @@
+// @ts-check
+
 import { isLaw } from './config.js';
 import { D_DOWNTOWN, D_HARBOR, D_MIDTOWN, D_PARKSIDE, getDistrictAt } from './districts.js';
 import { Identity } from './ecs/world.js';

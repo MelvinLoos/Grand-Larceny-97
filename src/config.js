@@ -1,3 +1,5 @@
+// @ts-check
+
 import { simRand } from './sim/rng.js';
 // --- CONFIGURATION & CONSTANTS ---
 export const TILE = 144; // Size of one city tile in world pixels

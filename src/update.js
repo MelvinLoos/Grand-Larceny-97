@@ -449,43 +449,56 @@ export function driveBySlot() {
     return null;
 }
 
+// Arc score for `e` seen from the hull: distance weighted by how far off-axis it is, or -1 when out of range /
+// outside the arc. Hoisted so the per-frame drive-by query allocates no closures.
+function driveArcScore(e, car) {
+    if (!e || e.hp <= 0) return -1;
+    const dx = e.x - car.x;
+    const dy = e.y - car.y;
+    const d = Math.hypot(dx, dy);
+    if (d > DRIVE_RANGE || d < 1) return -1;
+    const rel = normalizeAngle(Math.atan2(dy, dx) - car.angle);
+    if (Math.abs(rel) > DRIVE_ARC) return -1;
+    return d * (1 + (2 * Math.abs(rel)) / DRIVE_ARC);
+}
+
 // Best live threat inside the firing arc: mission target, then hostile law/gangsters, then a police pursuer, then any car.
 export function driveByAutoTarget(car) {
-    const inside = (e) => {
-        if (!e || e.hp <= 0) return -1;
-        const dx = e.x - car.x;
-        const dy = e.y - car.y;
-        const d = Math.hypot(dx, dy);
-        if (d > DRIVE_RANGE || d < 1) return -1;
-        const rel = normalizeAngle(Math.atan2(dy, dx) - car.angle);
-        if (Math.abs(rel) > DRIVE_ARC) return -1;
-        return d * (1 + (2 * Math.abs(rel)) / DRIVE_ARC);
-    };
     const t = mission.targetEntity;
-    if (t && t.hp > 0 && inside(t) >= 0) return t;
+    if (t && t.hp > 0 && driveArcScore(t, car) >= 0) return t;
     let best = null;
     let bestScore = Infinity;
-    const consider = (e, mul) => {
-        const s = inside(e);
-        if (s < 0) return;
-        const score = s * mul;
-        if (score < bestScore) {
-            bestScore = score;
-            best = e;
-        }
-    };
-    for (const p of peds) {
+    // Both hashes return ascending list index, so ties resolve exactly as the old full scans did.
+    const nearPeds = pedHash.sync(peds).query(car.x, car.y, DRIVE_RANGE + 48);
+    for (let k = 0; k < nearPeds; k++) {
+        const p = peds[pedHash.out[k]];
         if (!(isLaw(p) || p.role === 'gangster' || p.role === 'guard' || p.role === 'boss')) continue;
-        consider(p, 0.7);
+        const s = driveArcScore(p, car);
+        if (s >= 0 && s * 0.7 < bestScore) {
+            bestScore = s * 0.7;
+            best = p;
+        }
     }
-    for (const c of cars) {
+    const nearCars = carHash.sync(cars).query(car.x, car.y, DRIVE_RANGE + 48);
+    for (let k = 0; k < nearCars; k++) {
+        const c = cars[carHash.out[k]];
         if (c === car || !c.spec.isPolice || !(c.pursuit || c.sirenOn)) continue;
-        consider(c, 0.8);
+        const s = driveArcScore(c, car);
+        if (s >= 0 && s * 0.8 < bestScore) {
+            bestScore = s * 0.8;
+            best = c;
+        }
     }
     if (best) return best;
-    for (const c of cars) {
+    // Nothing hostile in reach: fall back to any car in the same (still valid) carHash result set.
+    for (let k = 0; k < nearCars; k++) {
+        const c = cars[carHash.out[k]];
         if (c === car) continue;
-        consider(c, 1.2);
+        const s = driveArcScore(c, car);
+        if (s >= 0 && s * 1.2 < bestScore) {
+            bestScore = s * 1.2;
+            best = c;
+        }
     }
     return best;
 }
@@ -1062,7 +1075,12 @@ export function update(dt) {
         if (free && c.z <= CAR_H) {
             const carSpd = Math.hypot(c.vx, c.vy);
             const reach = c.spec.l / 2 + 16;
-            for (const p of peds) {
+            // Bounded ped query instead of a full sweep (this used to be O(cars x peds) every tick). The +64 slack
+            // covers the shove applied to earlier peds in this same pass, which mutates positions after the bucket
+            // build. Ascending ped index keeps the hit/damage order — and therefore the simRand stream — identical.
+            const nearPeds = pedHash.query(c.x, c.y, reach + 64);
+            for (let pk = 0; pk < nearPeds; pk++) {
+                const p = peds[pedHash.out[pk]];
                 if (p.hp <= 0 || p.role === 'medic') continue;
                 if (Math.abs(p.x - c.x) > reach || Math.abs(p.y - c.y) > reach) continue;
                 const ct = carHullContact(c, p.x, p.y, 7);
@@ -1461,6 +1479,8 @@ export function update(dt) {
     }
 
     // --- UPDATE BULLETS (ECS projectile system) ---
+    // updateBullets() rebuilds pedHash first thing (the pedestrian pass above splices peds, which shifts indices).
+    // updateFire() below relies on that build, so keep these two calls in this order.
     updateBullets(dt);
     // --- BURNING GROUND (molotov pools, flame embers, NBFD blazes) ---
     updateFire(dt);

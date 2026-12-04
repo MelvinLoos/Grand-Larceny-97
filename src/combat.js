@@ -1,6 +1,7 @@
 import { audio } from './sim/audio.js';
 import { blasts } from './sim/blasts.js';
 import { blastLamps } from './world/lamps.js';
+import { carHash, pedHash } from './world/spatial.js';
 import { hasLineOfSight, isSolidAt, normalizeAngle, walkBlockedAt } from './city.js';
 import { surfaceAt } from './river.js';
 import { bargeContainerSolid } from './sim/barge.js';
@@ -26,36 +27,49 @@ import { dropPedCash, dropPedWeapon, hash01, spawnCashBags } from './loot.js';
 // --- AIM ASSIST (touch) ---
 // True while the player is Wasted/Busted (both set deadTimer) or at 0 HP: every hostile AI must hold fire.
 export const playerIsDown = () => player.deadTimer > 0 || player.hp <= 0;
+
+// --- AIM ASSIST (touch) ---
+const AIM_RANGE = 380; // px: the assist cone never reaches further than this
+// Aim score for `e` seen from (x, y) looking along `facing`, or -1 when out of range / outside the arc.
+// Hoisted out of the search so a per-frame aim query allocates nothing.
+function aimScore(e, x, y, facing, mul) {
+    const dx = e.x - x;
+    const dy = e.y - y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > AIM_RANGE || dist < 1) return -1;
+    const da = Math.abs(normalizeAngle(Math.atan2(dy, dx) - facing));
+    if (da > 0.7) return -1;
+    return dist * (1 + da) * mul;
+}
 export function findAimTarget(x, y, facing) {
     let best = null;
     let bestScore = Infinity;
-    const consider = (e, mul) => {
-        const dx = e.x - x;
-        const dy = e.y - y;
-        const dist = Math.hypot(dx, dy);
-        if (dist > 380 || dist < 1) return;
-        const da = Math.abs(normalizeAngle(Math.atan2(dy, dx) - facing));
-        if (da > 0.7) return;
-        const score = dist * (1 + da) * mul;
-        if (score < bestScore) {
-            bestScore = score;
-            best = e;
-        }
-    };
-    for (const p of peds) {
+    // pedHash returns ascending ped index — the same order the old full scan walked, so ties resolve identically.
+    const n = pedHash.sync(peds).query(x, y, AIM_RANGE + 48);
+    for (let k = 0; k < n; k++) {
+        const p = peds[pedHash.out[k]];
         if (p.hp <= 0) continue;
         const mul = p.role === 'boss' ? 0.5 : isLaw(p) && player.wanted >= 1 ? 0.7 : 1;
-        consider(p, mul);
+        const score = aimScore(p, x, y, facing, mul);
+        if (score >= 0 && score < bestScore) {
+            bestScore = score;
+            best = p;
+        }
     }
     const t = mission.targetEntity;
-    if (t && t.hp > 0 && !peds.includes(t)) consider(t, 0.5);
+    if (t && t.hp > 0 && !peds.includes(t)) {
+        const score = aimScore(t, x, y, facing, 0.5);
+        if (score >= 0 && score < bestScore) best = t;
+    }
     return best;
 }
 
 // --- MIDTOWN TURF GANGS ---
 // Gangsters that can see a player gunshot or carjack nearby go hostile for a while
 export function alertGangs(x, y) {
-    for (const p of peds) {
+    const n = pedHash.sync(peds).query(x, y, 520 + 48);
+    for (let k = 0; k < n; k++) {
+        const p = peds[pedHash.out[k]];
         if (p.role !== 'gangster' || p.hp <= 0) continue;
         if (Math.hypot(p.x - x, p.y - y) < 520 && hasLineOfSight(p.x, p.y, x, y)) p.hostileTimer = 25;
     }
@@ -379,11 +393,24 @@ export function fireWeapon(x, y, angle, weaponIdx, fromPlayer = true) {
     if (fromPlayer) afterPlayerShot(x, y);
 }
 
+// --- SAFE SPATIAL RESULT READS ---
+// `carHash` / `pedHash` each own ONE shared `.out` buffer, so a nested query inside a loop would overwrite the
+// results being iterated. Chain explosions are deferred through the sim timer queue (`after(...)` inside
+// `destroyCar`), so nesting cannot happen today; this snapshot keeps that true if the call graph ever changes.
+let scratch = new Int32Array(64);
+function snapshotOut(hash, n) {
+    if (n > scratch.length) scratch = new Int32Array(Math.max(n, scratch.length * 2));
+    for (let k = 0; k < n; k++) scratch[k] = hash.out[k];
+    return scratch;
+}
+
 // Crime, turf heat and the bystander panic a player gunshot causes (the pre-PR-21 inline block, now shared).
 function afterPlayerShot(x, y) {
     addCrime('shots', { x, y });
-    alertGangs(x, y);
-    for (const p of peds) {
+    alertGangs(x, y); // completes its own query before ours starts
+    const n = pedHash.sync(peds).query(x, y, 520 + 48);
+    for (let k = 0; k < n; k++) {
+        const p = peds[pedHash.out[k]];
         if (isLaw(p) && Math.hypot(p.x - x, p.y - y) < 520) p.provoked = true; // cops return fire once you shoot
         if (Math.hypot(p.x - x, p.y - y) < 340 && p.role === 'civilian') {
             p.panicTimer = 5;
@@ -429,8 +456,12 @@ export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul =
         );
     }
 
-    // Damage nearby peds
-    for (const p of peds) {
+    // Damage nearby peds. The match list is snapshotted first: `pedHash.out` is a single shared buffer, so a
+    // re-entrant query from inside `damagePed` (a future chain reaction, say) must not clobber the loop.
+    const nearPeds = pedHash.sync(peds).query(x, y, radius + 48);
+    const pedHits = snapshotOut(pedHash, nearPeds);
+    for (let k = 0; k < nearPeds; k++) {
+        const p = peds[pedHits[k]];
         const d = Math.hypot(p.x - x, p.y - y);
         if (d < radius) {
             damagePed(p, (1 - d / radius) * 220 * dmgMul, fromPlayer);
@@ -438,7 +469,10 @@ export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul =
     }
 
     // Chain-react nearby cars!
-    for (const c of cars) {
+    const nearCars = carHash.sync(cars).query(x, y, radius * 1.1 + 48);
+    const carHits = snapshotOut(carHash, nearCars);
+    for (let k = 0; k < nearCars; k++) {
+        const c = cars[carHits[k]];
         if (c.hp <= 0) continue;
         const d = Math.hypot(c.x - x, c.y - y);
         if (d < radius * 1.1) {
@@ -500,8 +534,13 @@ export function damagePed(ped, amount, byPlayer = true) {
 
             // Check HALLELUJAH! (Did player wipe out all orange joggers?)
             if (ped.role === 'hallelujah') {
-                const remaining = peds.filter((other) => other !== ped && other.role === 'hallelujah' && other.hp > 0);
-                if (remaining.length === 0) {
+                // Counting loop instead of peds.filter(): this runs on every jogger kill and must not allocate.
+                let remaining = 0;
+                for (let i = 0; i < peds.length; i++) {
+                    const other = peds[i];
+                    if (other !== ped && other.role === 'hallelujah' && other.hp > 0) remaining++;
+                }
+                if (remaining === 0) {
                     addScore(5000, ped.x, ped.y - 25, 'HALLELUJAH!');
                     showBigBanner('HALLELUJAH!', 'ALL JOGGERS SPLATTERED! +$5,000 BONUS', '#ff8a2a');
                     audio.cash();

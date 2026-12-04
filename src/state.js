@@ -13,8 +13,11 @@ export { bldgMeta, mapGrid } from './world/grid.js';
 export const bays = []; // drive-in garage bays (see shops.js)
 export const payphones = [];
 
-// Entities
+// Entities. Typed via JSDoc so `// @ts-check` files see simulation records instead of `any`
+// (the field lists live in src/types.d.ts; see the class definitions in ecs/*.js).
+/** @type {import('./types.js').Car[]} */
 export const cars = [];
+/** @type {import('./types.js').Ped[]} */
 export const peds = [];
 export { bullets } from './ecs/world.js'; // LegacyView over the bullet entities (see ecs/world.js)
 export const pickups = [];
@@ -44,8 +47,11 @@ export const camera = {
     zoomHold: 0
 };
 
-// Player: an ECS entity behind a write-through view (see ecs/player.js)
-export const player = createPlayer();
+// Player: an ECS entity behind a write-through view (see ecs/player.js). The class installs its fields at
+// runtime via `installFields()`, which TypeScript cannot see; the cast pins the checked files to the record
+// shape in src/types.d.ts.
+/** @type {import('./types.js').Player} */
+export const player = /** @type {any} */ (createPlayer());
 
 // Heat / law-enforcement bookkeeping (see heat.js)
 export const heat = {

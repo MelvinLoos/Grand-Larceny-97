@@ -28,5 +28,71 @@ export default [
     {
         files: ['*.js'],
         languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: globals.node }
+    },
+
+    // --- DETERMINISM GUARD ---------------------------------------------------------------
+    // The simulation must replay exactly from a seed (tests/golden.test.js locks the result), so
+    // no module that owns simulated state may draw from Math.random. Cosmetic-only noise (audio,
+    // screen shake, grime seeds, the renderer) is out of scope and may keep using it.
+    {
+        files: [
+            'src/sim/**/*.js',
+            'src/world/**/*.js',
+            'src/ecs/**/*.js',
+            'src/update.js',
+            'src/ai.js',
+            'src/combat.js',
+            'src/loot.js',
+            'src/fire.js',
+            'src/city.js',
+            'src/interiors.js',
+            'src/interiors-update.js',
+            'src/safehouses.js',
+            'src/safehouse-update.js'
+        ],
+        rules: {
+            'no-restricted-properties': [
+                'error',
+                {
+                    object: 'Math',
+                    property: 'random',
+                    message:
+                        'Deterministic sim: use simRand() (src/sim/rng.js) or hash01(). Only render/audio may use Math.random.'
+                }
+            ]
+        }
+    },
+
+    // --- LAYER BOUNDARY GUARD ------------------------------------------------------------
+    // The headless simulation (sim / ECS / world) must not reach up into the browser shell.
+    // Data flows down (config, state, city) and events flow out through sim/events.js.
+    {
+        files: ['src/sim/**/*.js', 'src/ecs/**/*.js', 'src/world/**/*.js'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            group: [
+                                '**/hud.js',
+                                '**/ui.js',
+                                '**/touch.js',
+                                '**/minimap.js',
+                                '**/main.js',
+                                '**/shell.js',
+                                '**/canvas.js',
+                                '**/telemetry.js',
+                                '**/render/*',
+                                '**/render/**',
+                                'pixi.js'
+                            ],
+                            message:
+                                'Headless sim/ECS/world must not import the browser shell (DOM/Pixi). Pass data down; emit events via sim/events.js.'
+                        }
+                    ]
+                }
+            ]
+        }
     }
 ];

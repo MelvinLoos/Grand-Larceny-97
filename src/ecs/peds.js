@@ -149,6 +149,9 @@ export function allocPed() {
 
 // Builds a ped from the same object literal the old code pushed into `peds`. The literal (and so the order its
 // random draws happen in) stays at the call site; known fields land in the arrays, anything else on the wrapper.
+/**
+ * @returns {import('../types.js').Ped}
+ */
 export function newPed(fields) {
     const p = allocPed();
     for (const k in fields) p[k] = fields[k];

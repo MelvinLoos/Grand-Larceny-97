@@ -153,6 +153,20 @@ export function linkBarriers(a, b) {
     T.link[b.id] = a.id + 1;
 }
 
+/**
+ * Adds one collision barrier. `d` names the facing direction and `dirs` carries every approach a merged
+ * signal housing serves (annotation only — no geometry, nothing the physics reads).
+ *
+ * @param {number} tx
+ * @param {number} ty
+ * @param {number} x0
+ * @param {number} y0
+ * @param {number} x1
+ * @param {number} y1
+ * @param {string} kind
+ * @param {number} top
+ * @param {{ breakable?: boolean, climb?: boolean, d?: number, dirs?: number[] }} [opts]
+ */
 export function addBarrier(tx, ty, x0, y0, x1, y1, kind, top, { breakable = false, climb = false, d, dirs } = {}) {
     const id = T.count++;
     if (id >= MAX) throw new Error('BarrierTable full');

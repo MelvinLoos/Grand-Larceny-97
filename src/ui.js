@@ -9,6 +9,7 @@ import { canvas } from './canvas.js';
 import { simClock } from './sim/clock.js';
 import { game, keys, mission, mouse, player, view, camera } from './state.js';
 import { closeCityMap, openCityMap, resizeCityMap, setupCityMap, stepCityMapZoom } from './minimap.js';
+import { toggleTelemetry } from './telemetry.js';
 import { footZoomTarget } from './camera-zoom.js';
 import { beginRun, loadRecords, persist, refreshSurfaces } from './records.js';
 import { clearStick, setupTouch } from './touch.js';
@@ -244,6 +245,13 @@ export function setupEvents() {
 
     window.addEventListener('keydown', (e) => {
         audio.init();
+        // F3: dev telemetry overlay. Handled before every early-return below so it works while playing,
+        // paused, on the city map and in the title screen alike. preventDefault: Firefox binds F3 to Find.
+        if (e.code === 'F3') {
+            e.preventDefault();
+            if (!e.repeat) toggleTelemetry();
+            return;
+        }
         if (e.code === 'KeyN') {
             if (!e.repeat) toggleSound();
             return;

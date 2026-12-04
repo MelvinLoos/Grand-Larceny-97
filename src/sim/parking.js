@@ -1,3 +1,5 @@
+// @ts-check
+
 import { LANDMARKS, angleToRoadDir, walkBlockedAt } from '../city.js';
 import { freePed, newPed } from '../ecs/peds.js';
 import { hash01 } from '../loot.js';
