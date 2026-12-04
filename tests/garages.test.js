@@ -303,31 +303,13 @@ describe('driving the garages', () => {
 });
 
 describe('finding the entrance', () => {
-    it('gives each garage an entrance on its R0 foot and avenue signs that point at it, standing on open ground', async () => {
-        const { sim, garages, fin, har, sky } = await garageSim();
+    it('gives each garage an entrance on its R0 foot, facing the avenue it opens to', async () => {
+        const { fin, har } = await garageSim();
         for (const g of [fin, har]) {
             expect(g.entry).toBeTruthy();
             expect(g.entry.dx).toBe(g === fin ? -1 : 1); // downtown opens east, the mirrored harbor garage west
             expect(g.entry.y1 - g.entry.y0).toBe(100);
-            const mine = garages.GARAGE_SIGNS.filter((sg) => sg.garage === g.id);
-            expect(mine).toHaveLength(5);
-            for (const sg of mine) {
-                expect(sim.city.isSolidAt(sg.x, sg.y, 10), `${sg.x},${sg.y}`).toBe(false);
-                if (Math.abs(Math.cos(sg.angle)) < 0.01) {
-                    // an avenue sign: stepping the way its arrow points closes the gap to the entrance
-                    const here = Math.hypot(g.entry.x - sg.x, g.entry.y - sg.y);
-                    const step = 40;
-                    const ahead = Math.hypot(
-                        g.entry.x - (sg.x + Math.cos(sg.angle) * step),
-                        g.entry.y - (sg.y + Math.sin(sg.angle) * step)
-                    );
-                    expect(ahead).toBeLessThan(here);
-                } else expect(Math.sign(Math.cos(sg.angle))).toBe(g.entry.dx); // the one beside the opening points in
-            }
         }
-        const skySign = garages.GARAGE_SIGNS.find((sg) => sg.garage === 'skydeck');
-        expect(sim.city.isSolidAt(skySign.x, skySign.y, 10)).toBe(false);
-        expect(skySign.x).toBeLessThan(sky.x1);
     });
 });
 

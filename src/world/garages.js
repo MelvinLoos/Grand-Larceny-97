@@ -48,11 +48,6 @@ export const GARAGES = [];
 /** @type {{ x: number, y: number }[]} */
 export const GARAGE_CLEAR = [];
 
-// Pole signs that lead the way to a garage's entrance (world/garages.js builds them with the garage). Static props:
-// drawn by render/garages.js, never collided with, never in LANDMARKS. `angle` is the way the arrow points.
-/** @type {{ garage: string, label: string, x: number, y: number, angle: number }[]} */
-export const GARAGE_SIGNS = [];
-
 export const garageById = (id) => GARAGES.find((g) => g.id === id) ?? null;
 // Lots owned by a garage: the PR 22 ambient parking life (pull-in / pull-out) stays out of them, because its straight
 // lines from stall to mouth run through the ramp walls.
@@ -209,14 +204,6 @@ function buildGarage({ id, name, lotId, ox, oy, mirror, kicker, cars, pickups })
     const ex = px(S);
     const ey = py((R0[1] + R0[3]) / 2);
     g.entry = { x: ex, y: ey, dx: mirror ? 1 : -1, y0: py(R0[1]), y1: py(R0[3]) };
-    // signs stand at the avenue edge by the garage: two on each approach (a block and two away) pointing at the
-    // entrance, plus one beside the opening itself pointing in
-    const sx = ex + (mirror ? -12 : 12);
-    for (const d of [230, 460]) {
-        GARAGE_SIGNS.push({ garage: id, label: name, x: sx, y: ey - d, angle: Math.PI / 2 });
-        GARAGE_SIGNS.push({ garage: id, label: name, x: sx, y: ey + d, angle: -Math.PI / 2 });
-    }
-    GARAGE_SIGNS.push({ garage: id, label: name, x: sx, y: ey - 80, angle: mirror ? 0 : Math.PI });
     GARAGES.push(g);
     return g;
 }
@@ -247,7 +234,6 @@ function buildSkydeck() {
         addBox(lvl, RX1 - RAIL_T, RY0, RX1, Y0, top);
     }
     const cx = (RX0 + RX1) / 2;
-    GARAGE_SIGNS.push({ garage: id, label: 'PLAZA SKYDECK', x: RX0 - 18, y: Y0 - 70, angle: Math.PI / 2 });
     GARAGES.push({
         id,
         name: 'PLAZA SKYDECK',
@@ -284,7 +270,6 @@ function buildSkydeck() {
 export function stampGarages(lots) {
     resetDecks();
     GARAGES.length = 0;
-    GARAGE_SIGNS.length = 0;
     const lot = (id) => lots.find((l) => l.id === id);
     const fin = lot('downtown-financial');
     const har = lot('harbor-yard');

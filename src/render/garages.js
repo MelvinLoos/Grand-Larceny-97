@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { HAZARD, INK } from '../palette.js';
 import { allBarriers } from '../world/barriers.js';
-import { GARAGES, GARAGE_SIGNS, slabAlpha } from '../world/garages.js';
+import { GARAGES, slabAlpha } from '../world/garages.js';
 import { deckAt, decks } from '../world/levels.js';
 import { canvasTexture, makeCanvas } from './bake.js';
 
@@ -149,52 +149,6 @@ function labelCanvas(text, { size = 26, plate = null, pad = 8 } = {}) {
     return cv;
 }
 
-// An avenue pole sign: blue plate, a white P disc, the garage's name and an arrow that points at the entrance
-function signCanvas(label, angle) {
-    const W = 196;
-    const H = 64;
-    const cv = makeCanvas(W, H);
-    const g = cv.getContext('2d');
-    g.fillStyle = 'rgba(20, 19, 15, 0.3)';
-    g.fillRect(5, 5, W - 4, H - 4);
-    g.fillStyle = '#1d4f9a';
-    g.beginPath();
-    g.roundRect(1, 1, W - 4, H - 4, 8);
-    g.fill();
-    g.strokeStyle = '#f4f1e6';
-    g.lineWidth = 3;
-    g.stroke();
-    g.fillStyle = '#f4f1e6';
-    g.beginPath();
-    g.arc(30, H / 2 - 1, 21, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#1d4f9a';
-    g.font = '800 34px "Barlow Condensed", sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('P', 30, H / 2 + 1);
-    g.fillStyle = '#f4f1e6';
-    g.font = '800 17px "Barlow Condensed", sans-serif';
-    g.fillText(label, 100, H / 2 - 1);
-    // the arrow, on the right, rotated to the direction of travel
-    g.save();
-    g.translate(W - 28, H / 2 - 1);
-    g.rotate(angle);
-    g.fillStyle = HAZARD;
-    g.beginPath();
-    g.moveTo(17, 0);
-    g.lineTo(2, -13);
-    g.lineTo(2, -5);
-    g.lineTo(-15, -5);
-    g.lineTo(-15, 5);
-    g.lineTo(2, 5);
-    g.lineTo(2, 13);
-    g.closePath();
-    g.fill();
-    g.restore();
-    return cv;
-}
-
 const spriteOf = (cv, x, y, rot = 0) => {
     const sp = new Sprite(canvasTexture(cv, true));
     sp.anchor.set(0.5);
@@ -205,9 +159,10 @@ const spriteOf = (cv, x, y, rot = 0) => {
 
 export class GarageView {
     /** @param {({ slab: Container } | undefined)[]} levels per stacked level, from render/pixi.js */
-    constructor(levels, signLayer = null) {
+    constructor(levels, signLayer = null, paintLayer = null) {
         this.levels = levels;
-        this.signLayer = signLayer; // street-side props: the entrance gantry and the avenue signs
+        this.signLayer = signLayer; // the entrance's striped height bar
+        this.paintLayer = paintLayer; // road paint: lies on the asphalt, under the cars
         this.boxes = new Map();
         this.built = null; // the first deck of the table this was built from: the city (re)builds after the renderer starts
     }
@@ -255,6 +210,8 @@ export class GarageView {
         }
         this.signs?.destroy({ children: true });
         this.signs = this.signLayer ? this.signLayer.addChild(new Container()) : null;
+        this.paint?.destroy({ children: true });
+        this.paint = this.paintLayer ? this.paintLayer.addChild(new Container()) : null;
         const arrows = new Map();
         const gfxOf = (gid, level) => {
             const key = `${gid}|${level}`;
@@ -311,24 +268,17 @@ export class GarageView {
                 bar.rect(bx - 3, e.y0 - 10, 22, 14).fill(0x14130f);
                 bar.rect(bx - 3, e.y1 - 4, 22, 14).fill(0x14130f);
                 const out = -e.dx; // away from the garage, onto the avenue
-                this.signs.addChild(
-                    spriteOf(
-                        labelCanvas('P  ENTRY', { size: 30, plate: '#1d4f9a' }),
-                        e.x + out * 54,
-                        e.y,
-                        -out * (Math.PI / 2)
-                    )
+                // ENTRY painted flat on the asphalt in front of the opening (road paint, under the cars)
+                const paint = spriteOf(
+                    labelCanvas('P  ENTRY', { size: 34 }),
+                    e.x + out * 58,
+                    e.y,
+                    -out * (Math.PI / 2)
                 );
+                paint.alpha = 0.85;
+                this.paint?.addChild(paint);
             }
         }
-        if (this.signs)
-            for (const sg of GARAGE_SIGNS) {
-                // the plate hangs out over the avenue, clear of the structure it points to, and small enough to sit in one lane
-                const out = -(GARAGES.find((q) => q.id === sg.garage)?.entry?.dx ?? 1);
-                const sp = spriteOf(signCanvas(sg.label, sg.angle), sg.x + out * 52, sg.y);
-                sp.scale.set(0.58);
-                this.signs.addChild(sp);
-            }
         // rails and parapets (barriers on a stacked level)
         const rails = new Map();
         for (const br of allBarriers) {

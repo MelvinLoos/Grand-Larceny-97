@@ -202,7 +202,7 @@ export async function initPixi(wrapper, gameCanvas) {
         upperItems[level] = new MiniPool(items, 112);
     }
     carLayer = new CarLayer(carBodies, shadows, layers.air, fallback, upperLv);
-    garageView = new GarageView(upperLv, layers.deck);
+    garageView = new GarageView(upperLv, layers.deck, layers.groundProps);
     itemMini = new MiniPool(layers.groundProps, 112);
     bigMini = new MiniPool(layers.groundProps, 260);
     missionRing = layers.groundProps.addChild(new Graphics());
