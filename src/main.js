@@ -22,6 +22,7 @@ import * as state from './state.js';
 import { camera, game, player, view } from './state.js';
 import { handleResize, setupEvents } from './ui.js';
 import { drainToShell } from './shell.js';
+import { tickTelemetry } from './telemetry.js';
 import { applyInterp, restoreInterp, snapshotPrev } from './sim/interp.js';
 import { createStepper } from './sim/loop.js';
 import { seedRandom } from './sim/rng.js';
@@ -113,6 +114,7 @@ function gameLoop(timestamp) {
     } finally {
         restoreInterp();
     }
+    tickTelemetry(raw); // F3 overlay: no-op (one boolean test) while hidden
     requestAnimationFrame(gameLoop);
 }
 

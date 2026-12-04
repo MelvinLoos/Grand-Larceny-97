@@ -73,8 +73,17 @@ function finishRescue(c) {
 }
 
 // --- DISPATCH ---
+// Reused across scans: dispatchAmbulance runs on the 0.5 s emergency timer and must not allocate.
+const liveCasualties = [];
+
 function dispatchAmbulance() {
-    const live = emergency.casualties.filter((q) => !q.claimed && !casualtyBlocked(q));
+    const list = emergency.casualties;
+    liveCasualties.length = 0;
+    for (let i = 0; i < list.length; i++) {
+        const q = list[i];
+        if (!q.claimed && !casualtyBlocked(q)) liveCasualties.push(q);
+    }
+    const live = liveCasualties;
     for (let i = 0; i < live.length; i++) {
         for (let j = i + 1; j < live.length; j++) {
             const a = live[i];

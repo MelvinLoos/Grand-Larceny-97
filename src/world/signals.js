@@ -1,3 +1,5 @@
+// @ts-check
+
 import { MAP_SIZE, TILE, T_ROAD_X } from '../config.js';
 import { addBarrier } from './barriers.js';
 import { bldgMeta, mapGrid } from './grid.js';
@@ -59,6 +61,9 @@ export function resetSignals() {
 // Lens placement is delegated to the city: only it knows a building's setback footprint / interior shell, so it hands
 // us a predicate that rejects wall points. Every lens stands on the sidewalk beside its own approach leg, never in the
 // road and never inside the junction box.
+/**
+ * @param {(x: number, y: number, ntx: number, nty: number) => boolean} [canPlace]
+ */
 export function buildSignals(canPlace = () => false) {
     resetSignals();
     for (let ty = 2; ty < MAP_SIZE - 2; ty++)

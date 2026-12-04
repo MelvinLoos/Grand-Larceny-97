@@ -12,17 +12,21 @@
         "lint": "eslint .",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
+        "typecheck": "tsc --noEmit",
         "test": "vitest",
-        "test:run": "vitest run"
+        "test:run": "vitest run",
+        "test:e2e": "playwright test"
     },
     "engines": {
-        "node": ">=20"
+        "node": ">=24"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
+        "@playwright/test": "^1.64.0",
         "eslint": "^10.15.0",
         "globals": "^17.14.0",
         "prettier": "^3.10.1",
+        "typescript": "^7.0.2",
         "vite": "^8.3.8",
         "vite-plugin-pwa": "^2.0.0",
         "vitest": "^5.1.2"

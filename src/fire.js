@@ -1,9 +1,12 @@
+// @ts-check
+
 import { damagePed, damagePlayer, destroyCar } from './combat.js';
 import { addDecal } from './entities.js';
 import { hash01 } from './loot.js';
 import { simClock } from './sim/clock.js';
 import { weather } from './sim/weather.js';
 import { cars, emergency, firePools, particles, peds, player } from './state.js';
+import { carHash, pedHash } from './world/spatial.js';
 import { PF } from './world/pools.js';
 
 // --- BURNING GROUND (PR 21) ---
@@ -90,7 +93,12 @@ export function updateFire(dt) {
         f.dmgT -= dt;
         if (f.dmgT <= 0) {
             f.dmgT = TICK;
-            for (const p of peds) {
+            // Bounded cell queries instead of a full ped/car sweep per pool (was O(pools x entities) at 4 Hz).
+            // updateBullets() rebuilds pedHash immediately before updateFire() runs, and neither pass moves anyone,
+            // so these buckets are fresh; ascending index order keeps the damage/RNG order identical.
+            const nearPeds = pedHash.sync(peds).query(f.x, f.y, f.r + 64);
+            for (let k = 0; k < nearPeds; k++) {
+                const p = peds[pedHash.out[k]];
                 if (p.hp <= 0) continue;
                 if (Math.hypot(p.x - f.x, p.y - f.y) > f.r) continue;
                 const alive = p.hp - 26 * TICK > 0;
@@ -98,7 +106,10 @@ export function updateFire(dt) {
                 p.panicTimer = Math.max(p.panicTimer || 0, 1.5);
                 if (alive) ignite(p, 1.2, true);
             }
-            for (const c of cars) {
+            // Separate hash, so the ped loop above is unaffected by carHash.out being rewritten here.
+            const nearCars = carHash.sync(cars).query(f.x, f.y, f.r + 96); // + hull half-width term (0.4 * spec.w)
+            for (let k = 0; k < nearCars; k++) {
+                const c = cars[carHash.out[k]];
                 if (c.hp <= 0) continue;
                 if (Math.hypot(c.x - f.x, c.y - f.y) > f.r + c.spec.w * 0.4) continue;
                 c.hp -= 18 * TICK;

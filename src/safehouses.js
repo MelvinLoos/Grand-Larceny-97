@@ -1,3 +1,5 @@
+// @ts-check
+
 import { MAP_SIZE, TILE, T_BLDG } from './config.js';
 import { BF, BK, buildings } from './world/buildings.js';
 import { bldgMeta, buildingId, mapGrid } from './world/grid.js';

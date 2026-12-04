@@ -3,7 +3,16 @@ dist/
 *.log
 .DS_Store
 
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+.playwright/
+
 # Local tooling state
 .playwright-mcp/
 .tokenade/
 .impeccable/review/
+
+# tokenade — legacy per-project embedding model cache (now global)
+.fastembed_cache/

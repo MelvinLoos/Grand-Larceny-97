@@ -1,3 +1,5 @@
+// @ts-check
+
 import { CAR_TYPES, WANTED_TIERS, isLaw } from './config.js';
 import { isSolidAt } from './city.js';
 import { createStationRig } from './entities.js';

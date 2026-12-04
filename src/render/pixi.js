@@ -149,6 +149,7 @@ export async function initPixi(wrapper, gameCanvas) {
     // dynamic bitmap fonts rasterise glyphs once: the web font has to be ready or they would keep the fallback face
     await document.fonts?.load('700 24px "Barlow Condensed"').catch(() => {});
     if (import.meta.env.DEV) countDrawCalls(app.renderer.gl);
+    pixiStats.renderer = app.renderer.name?.replace('Renderer', '').toLowerCase() || 'webgl';
     app.canvas.style.pointerEvents = 'none';
     app.canvas.style.position = 'absolute';
     app.canvas.style.inset = '0';
