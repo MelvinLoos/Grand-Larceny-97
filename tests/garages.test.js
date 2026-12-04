@@ -313,6 +313,24 @@ describe('finding the entrance', () => {
     });
 });
 
+describe('boarding a car', () => {
+    it('only reaches a car on the floor the player stands on', async () => {
+        const { sim, fin, player } = await garageSim();
+        const car = putCar(sim, 'hellcrab', fin.x0 + 330, fin.y0 + 230, 1, 40);
+        player.x = car.x + 30; // beside it in x / y, but on the street floor underneath
+        player.y = car.y;
+        player.level = 0;
+        player.z = 0;
+        player.inCar = null;
+        sim.combat.toggleEnterExitVehicle();
+        expect(player.inCar).toBeNull();
+        player.level = 1;
+        player.z = 40;
+        sim.combat.toggleEnterExitVehicle();
+        expect(player.inCar).toBe(car);
+    });
+});
+
 describe('getting back down', () => {
     for (const id of ['financial', 'harbor']) {
         it(`drives ${id}: roof -> R1 -> L1 -> R0 -> street, level by level, never stuck`, async () => {

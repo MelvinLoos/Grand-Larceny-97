@@ -116,6 +116,7 @@ export function toggleEnterExitVehicle() {
     let bestDist = 72;
     for (const c of cars) {
         if (c.hp <= 0 || c.sink > 0 || c.airborne) continue;
+        if (c.level !== player.level) continue; // a car on another floor is not within reach, however close in x / y
         const d = Math.hypot(c.x - player.x, c.y - player.y);
         if (d < bestDist) {
             bestDist = d;
@@ -138,7 +139,9 @@ export function toggleEnterExitVehicle() {
                     ...pedLook(bestCar.spec.isPolice ? 'cop' : 'civilian'),
                     hp: 30,
                     panicTimer: 4,
-                    shootTimer: 0.8
+                    shootTimer: 0.8,
+                    level: bestCar.level,
+                    z: bestCar.level > 0 ? bestCar.z : 0
                 })
             );
             audio.yelp(bestCar.x, bestCar.y);
