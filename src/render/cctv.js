@@ -70,7 +70,7 @@ export class Cctv {
         }
         if (t) this.hold = { ...t, until: nowSec + HOLD };
         else {
-            const boss = mission.active && mission.type === 'assassinate' ? mission.targetEntity : null;
+            const boss = mission.active && mission.kind === 'kill' ? mission.targetEntity : null;
             if (boss && boss.hp > 0 && !isOnScreen(boss.x, boss.y, -40)) {
                 if (Math.hypot(boss.x - player.x, boss.y - player.y) < BOSS_RANGE)
                     t = { x: boss.x, y: boss.y, label: 'TARGET' };

@@ -61,7 +61,11 @@ export const OPS = {
     breath: 'breath:n', // 0..1, or -1 to hide the bar
     wantedCooling: 'wantedCooling:b',
     hpLoss: 'hpLoss:n',
-    district: 'district:n'
+    district: 'district:n',
+    // Story / dialogue: open a graph (id, mode), close it, or push a mid-mission bark (speaker, mood, text)
+    dialogue: 'dialogue:oo',
+    dialogueClose: 'dialogueClose:o',
+    bark: 'bark:ooo'
 };
 
 export const OP_NAMES = Object.keys(OPS);

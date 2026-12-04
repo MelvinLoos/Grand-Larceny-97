@@ -22,11 +22,20 @@ export default [
         }
     },
     {
+        // Playwright specs run in Node but hand callbacks to the page, so browser globals appear inside page.evaluate.
+        files: ['e2e/**/*.js'],
+        languageOptions: {
+            ecmaVersion: 2022,
+            sourceType: 'module',
+            globals: { ...globals.node, ...globals.browser }
+        }
+    },
+    {
         files: ['public/sw-*.js'],
         languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: globals.serviceworker }
     },
     {
-        files: ['*.js'],
+        files: ['*.js', 'scripts/**/*.mjs'],
         languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: globals.node }
     },
 

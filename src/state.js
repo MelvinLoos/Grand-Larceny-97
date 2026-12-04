@@ -84,20 +84,49 @@ export const impact = { nudges: 0, knockdowns: 0, plows: 0, nearMisses: 0 };
 // Harbor Export orders: which models are still wanted (reset after the $25,000 bonus)
 export const exportBoard = { hellcrab: false, blitz: false, cabbie: false, bumbler: false };
 
-// Active Payphone Mission State
+// Active Mission State — the *facade* the renderer, minimap, HUD, tiers and heat read.
+// The declarative runner (src/sim/missions/runner.js) owns the lifecycle and keeps these fields current; nothing outside
+// the runner should write `active`/`stage`/`target*`. The field names are frozen: 18 modules and 4 test suites read them.
 export const mission = {
     active: false,
-    stage: 0,
-    type: '',
+    id: null, // registry id, e.g. 'act1.pinkslip'
+    phase: 'idle', // 'idle' | 'briefing' | 'active' | 'failed'
+    stage: 0, // index into the mission's stages
+    type: '', // stage kind, kept as the old `steal_deliver` / `assassinate` / `destroy_car` vocabulary for renderers
     kind: '', // 'goto' (gold arrow) or 'kill' (red arrow)
-    title: '',
+    title: '', // HUD line (objective)
+    objective: '',
     targetX: 0,
     targetY: 0,
+    targetLevel: 0, // stacked floor the marker lives on (see world/levels.js)
+    targetZ: 0,
     targetEntity: null,
-    timer: 0,
-    alerted: false, // armored-van guards have radioed it in (scripted heat fires once)
-    completedCount: 0
+    timer: 0, // seconds left on the current stage, 0 = untimed
+    deadline: 0, // absolute simClock time the stage expires
+    alerted: false, // one-shot scripted heat already fired this stage
+    completedCount: 0,
+    definition: null, // the mission definition object
+    stageDef: null, // the current stage object
+    params: {}, // dialogue-tunable knobs: heat, payout, tip
+    pins: [], // cars the tier bubble must never dehydrate (in addition to targetEntity / missionCar)
+    entities: {}, // tag -> car/ped this mission spawned
+    failReason: '',
+    retryStage: 0 // stage a retry resumes at
 };
+
+// Storyline progress (headless). Persistence lives in the shell: src/dialogue/persist.js owns localStorage.
+export const story = {
+    flags: {}, // 'faction.volta' -> 1
+    rep: {}, // contact id -> standing
+    completed: [], // mission ids, in completion order
+    seenNodes: {}, // dialogue graph id -> 1 once fully played (fast retry skips it)
+    retry: null, // { id, stage } while a failed mission can be retried
+    lastResult: null, // 'completed' | 'failed'
+    lastCompleted: null,
+    startedAt: 0,
+    dirty: false // set when progress changed and the shell should persist
+};
+
 // Scalar view size (was viewW / viewH)
 // scale: 1 on desktop, < 1 on small screens (drives zoom); insetTop / shiftY frame the player in the area the HUD leaves clear
 export const view = { w: 800, h: 600, dpr: 1, fit: 1, short: 600, scale: 1, insetTop: 0, shiftY: 0 };
@@ -119,6 +148,7 @@ export const game = {
     policeFlowTimer: 0,
     dprCap: 2,
     touchMode: false, // the on-screen touch controls are showing (see touch.js)
+    dialogue: null, // { mode: 'modal' | 'comms', graphId } while a dialogue is on screen (shell renders it)
     frameEma: 16,
     slowTime: 0,
     trophy: { found: false, stashed: false } // the one-per-run Unicorn (see sim/trophy.js)

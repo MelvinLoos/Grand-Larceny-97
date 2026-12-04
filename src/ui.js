@@ -7,7 +7,9 @@ import { spawnFloatingText } from './feedback.js';
 import { HAZARD } from './palette.js';
 import { canvas } from './canvas.js';
 import { simClock } from './sim/clock.js';
-import { game, keys, mission, mouse, player, view, camera } from './state.js';
+import { game, keys, mouse, player, view, camera } from './state.js';
+import { dialogueKey, initDialogue, isDialogueOpen } from './dialogue/index.js';
+import { clearStory, loadStory } from './dialogue/persist.js';
 import { closeCityMap, openCityMap, resizeCityMap, setupCityMap, stepCityMapZoom } from './minimap.js';
 import { toggleTelemetry } from './telemetry.js';
 import { footZoomTarget } from './camera-zoom.js';
@@ -256,6 +258,11 @@ export function setupEvents() {
             if (!e.repeat) toggleSound();
             return;
         }
+        // A modal briefing owns the keyboard: movement, fire, weapon and context keys all belong to it until it ends.
+        if (isDialogueOpen()) {
+            if (dialogueKey(e) && !isDialogueOpen()) clearInputs();
+            return;
+        }
         if (!manualEl.hidden) {
             if (e.code === 'Escape' || e.code === 'KeyP') {
                 e.preventDefault();
@@ -397,7 +404,7 @@ export function setupEvents() {
     document.getElementById('btn-start-game').addEventListener('click', startGame);
     document.getElementById('btn-restart').addEventListener('click', () => {
         audio.init();
-        mission.active = false;
+        clearStory(); // a New Run wipes flags/completed/seen dialogue, and populateWorld resets the runner
         populateWorld(); // resets score, cash, multiplier and comboTimer to a fresh run
         beginRun();
         hideRadio();
@@ -415,6 +422,8 @@ export function setupEvents() {
 
     loadRecords();
     refreshSurfaces();
+    loadStory(); // persisted flags / completed missions / seen briefings (shell owns localStorage)
+    initDialogue(); // frame pointer handlers (mouse / touch)
     window.addEventListener('pagehide', persist); // last-chance persistence if the tab is closed mid-run
     setupTouch();
     handleResize(); // DPR cap and touch-ui layout are known now

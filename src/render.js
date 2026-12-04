@@ -1930,14 +1930,26 @@ export function drawNavigationArrows(shakeX, shakeY, out) {
         targetY = mission.targetY;
         arrowColor = mission.kind === 'kill' ? ROUTE : HAZARD;
     } else {
+        // Point at a booth that actually hands out a job. The runner stamps `ph.hasJob` while no mission is active, so the
+        // renderer stays free of mission imports and a failed job (or a respawn across town) still guides you to work.
         let bestD = Infinity;
+        let fallbackD = Infinity;
+        let fallback = null;
         for (const ph of payphones) {
             const d = Math.hypot(ph.x - player.x, ph.y - player.y);
-            if (d < bestD) {
+            if (ph.hasJob && d < bestD) {
                 bestD = d;
                 targetX = ph.x;
                 targetY = ph.y;
             }
+            if (d < fallbackD) {
+                fallbackD = d;
+                fallback = ph;
+            }
+        }
+        if (targetX === null && fallback) {
+            targetX = fallback.x;
+            targetY = fallback.y;
         }
         arrowColor = PHONE;
     }
@@ -1946,7 +1958,11 @@ export function drawNavigationArrows(shakeX, shakeY, out) {
         navBlend = 0;
     } else {
         const dist = Math.hypot(targetX - player.x, targetY - player.y);
-        const label = `${Math.round(dist * METERS_PER_PX)}m`;
+        // Level-aware readout: a target on another garage deck says which way the floor is (▲2 / ▼1).
+        const tLevel = mission.active ? (mission.targetLevel ?? 0) : 0;
+        const pLevel = player.level ?? 0;
+        const floorTag = tLevel > pLevel ? ` ▲${tLevel - pLevel}` : tLevel < pLevel ? ` ▼${pLevel - tLevel}` : '';
+        const label = `${Math.round(dist * METERS_PER_PX)}m${floorTag}`;
         // only job targets hand off to a chevron; a booth already has its own waves + CALL bubble
         const handoff = mission.active && isOnScreen(targetX, targetY, -60);
         navBlend += ((handoff ? 1 : 0) - navBlend) * Math.min(1, dt * 8);

@@ -11,9 +11,12 @@ import {
     showShopPrompt,
     updateClock,
     updateHUD,
+    updateMissionClock,
     updatePtsDrawer
 } from './hud.js';
 import { drain } from './sim/events.js';
+import { bark, closeDialogue, openDialogueFromSim } from './dialogue/index.js';
+import { persistIfDirty } from './dialogue/persist.js';
 
 // The shell end of the sim event bus: replays queued sim events into the existing audio / HUD / DOM handlers.
 function handle(name, a) {
@@ -27,7 +30,14 @@ function handle(name, a) {
         case 'radioHide':
             return hideRadio();
         case 'hudDirty':
-            return updateHUD();
+            updateHUD();
+            return persistIfDirty(); // story flags / completed missions survive a reload
+        case 'dialogue':
+            return openDialogueFromSim(a[0]);
+        case 'dialogueClose':
+            return closeDialogue();
+        case 'bark':
+            return bark(a[0], a[1], a[2]);
         case 'buzz':
             return buzz(a[0]);
         case 'breath':
@@ -47,6 +57,7 @@ function handle(name, a) {
 
 export const drainToShell = () => {
     updateClock(); // 24h time / weather / LIGHTS OFF, DOM writes only on change
+    updateMissionClock(); // job countdown, one DOM write per whole second
     updatePtsDrawer(); // tuck the PTS drawer 3.5 s after the last score event (runs every frame)
     drain(handle);
 };

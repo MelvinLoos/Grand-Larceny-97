@@ -35,6 +35,9 @@ jobs:
             - run: npm run lint
             - run: npm run format:check
             - run: npm run typecheck
+            # Storyline integrity: broken requires / dialogue targets / unreachable nodes, and a stale docs/storyline.md,
+            # fail the build before it can deploy.
+            - run: npm run missions:graph:check
             - id: pages
               if: github.event_name != 'pull_request'
               uses: actions/configure-pages@v6

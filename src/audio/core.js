@@ -16,6 +16,7 @@ export class AudioCore {
         this.gameActive = true; // false while paused / on the map
         this.listener = { x: 0, y: 0, vx: 0, vy: 0 };
         this.live = 0; // in-flight one-shot sources (leak check)
+        this.ducked = false; // modal briefing dip (engine / sirens / radio only)
         this._unlock = () => this.unlock();
     }
 
@@ -65,9 +66,13 @@ export class AudioCore {
         comp.release.value = 0.25;
         comp.connect(ctx.destination);
         this.masterGain = this.gainTo(this.enabled ? MASTER : 0, comp);
-        this.sfxGain = this.gainTo(0.9, this.masterGain);
-        this.engineGain = this.gainTo(0.38, this.masterGain); // rumble under radio + SFX, never over them
-        this.radioGain = this.gainTo(0.5, this.masterGain);
+        // Duck bus: engine / tires / sirens / radio live here so a modal briefing can dip the world without touching
+        // voice blips (which go straight to master through `uiGain`).
+        this.duckGain = this.gainTo(1, this.masterGain);
+        this.sfxGain = this.gainTo(0.9, this.duckGain);
+        this.engineGain = this.gainTo(0.38, this.duckGain); // rumble under radio + SFX, never over them
+        this.radioGain = this.gainTo(0.5, this.duckGain);
+        this.uiGain = this.gainTo(0.95, this.masterGain); // dialogue voices + UI clicks stay crisp while ducked
 
         // One white-noise buffer for every screech, static, snare, spray and explosion
         const len = Math.floor(ctx.sampleRate * NOISE_SECONDS);
@@ -118,6 +123,17 @@ export class AudioCore {
         if (on === this.gameActive) return;
         this.gameActive = on;
         this.applyActive();
+    }
+
+    // Modal briefings dip the world (engine, sirens, radio) while the dialogue voice bus stays at full level.
+    duck(on) {
+        on = !!on;
+        if (on === this.ducked) return;
+        this.ducked = on;
+        if (!this.ctx || !this.duckGain) return;
+        const g = this.duckGain.gain;
+        g.cancelScheduledValues(0);
+        g.setTargetAtTime(on ? 0.2 : 1, this.ctx.currentTime, 0.12);
     }
 
     isActive() {

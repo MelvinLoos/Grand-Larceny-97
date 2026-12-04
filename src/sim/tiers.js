@@ -74,6 +74,7 @@ export function clearTiers() {
 // Anything that other systems hold a pointer to must stay a live object
 function pinned(c) {
     if (c === player.inCar || c === mission.targetEntity || c === player.lastVehicle) return true;
+    if (mission.pins && mission.pins.includes(c)) return true; // declarative mission spawns (runner pins every stage car)
     if (c.impounded) return true; // confiscated to a precinct impound bay: it must stay parked there
     if (c.towing || c.towedBy) return true; // both ends of a tow bar stay live objects
     if (c.onBarge) return true; // a car parked on the barge rides across town instead of being shelved mid-river

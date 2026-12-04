@@ -5,6 +5,8 @@ import { DISTRICTS, getDistrictAt, pickWeighted } from './districts.js';
 import { surfaceAt } from './river.js';
 import { PUNK_HAIR, ROLE_COLORS, pedLook, SHIRT_COLORS, VEHICLE_PALETTE } from './palette.js';
 import { showPager, updateHUD } from './feedback.js';
+import { resetMissions } from './sim/missions/runner.js';
+import { resetStory } from './sim/missions/story.js';
 import {
     camera,
     cars,
@@ -200,6 +202,8 @@ export function populateWorld() {
     resetSafehouseRuntime(); // PR 23: nothing owned, garages empty (no simRand draws)
     resetTrophy(); // the Unicorn is unfound and unstashed again
     resetInteriorRuntime(); // shops back to 'open', glass unbroken, roster staffed (no simRand draws)
+    resetStory(); // no flags / completed missions / seen dialogue on a fresh run
+    resetMissions(); // no active stage, no mission cars, no dialogue
 
     // Spawn Player on Central Park's north plaza
     player.x = LANDMARKS.playerSpawn.x;

@@ -631,7 +631,10 @@ export function triggerWastedOrBusted(reason, subOverride = null) {
     player.multiplier = 1;
     clearHeat();
     if (mission.active) {
-        mission.active = false;
+        // The declarative runner turns an aborted mission into a proper failure (and keeps the retry stage) on the next
+        // tick; here we only flag it, so the death path stays free of mission imports.
+        mission.phase = 'aborted';
+        mission.failReason = reason || 'WASTED';
     }
     const sub =
         subOverride ??

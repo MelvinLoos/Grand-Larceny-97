@@ -73,10 +73,23 @@ export function towCable(t) {
 
 function hookable(t, o) {
     if (o === t || o === player.inCar || o.driver || o.towing || o.towedBy) return false;
+    // A mission car is normally off limits, but a tow_deliver stage marks its target `towableTarget` so the job's own
+    // wreck can actually be hooked (tests/tow.test.js keeps asserting the plain `missionCar` rejection).
+    if (o.missionCar && !o.towableTarget) return false;
     if (o.level !== t.level || o.airborne || o.sink > 0 || o.sunk) return false;
     const s = o.spec;
-    if (s.isTank || s.towHook || (s.mass || 1) > MAX_MASS) return false;
-    return !(o.station || o.impounded || o.roadblock || o.rescue || o.missionCar || o.bombArmed || o.onBarge);
+    // A scripted tow target (tow_deliver) is hookable even when it is a heavy armored wreck: the job says so.
+    if (!o.towableTarget && (s.isTank || s.towHook || (s.mass || 1) > MAX_MASS)) return false;
+    if (s.isTank || s.towHook) return false;
+    return !(
+        o.station ||
+        o.impounded ||
+        o.roadblock ||
+        o.rescue ||
+        (o.missionCar && !o.towableTarget) ||
+        o.bombArmed ||
+        o.onBarge
+    );
 }
 
 function attach(t) {
