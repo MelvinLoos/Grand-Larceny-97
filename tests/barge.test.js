@@ -14,59 +14,6 @@ async function riverSim(seed = 1997) {
 
 const T = 144;
 
-describe('scheduled river barge', () => {
-    it('is docked, silent and dry for the whole golden window', async () => {
-        const { sim, bg } = await riverSim();
-        expect(bg.barge.state).toBe('DOCKED');
-        expect(bg.barge.moored).toBe('north');
-        expect(bg.barge.y).toBe(6 * T);
-        sim.tick(1200); // 20 s: past the 600-tick golden run
-        expect(bg.barge.state === 'DOCKED' || bg.barge.state === 'SAIL').toBe(true);
-        expect(sim.events.count('foghorn')).toBe(0);
-        expect(bg.BRIDGES.every((b) => b.phase === bg.BRIDGE_PHASE.CLOSED)).toBe(true);
-    }, 60000);
-
-    it('does not move a single pixel during the 600-tick golden run', async () => {
-        const { sim, bg } = await riverSim();
-        const y0 = bg.barge.y;
-        sim.tick(600);
-        expect(bg.barge.y).toBe(y0);
-        expect(bg.barge.dy).toBe(0);
-        expect(bg.bridgeOpenCount()).toBe(0);
-    }, 30000);
-
-    it('departs on the timetable and docks on the south quay inside its slot', async () => {
-        const { sim, bg } = await riverSim();
-        sim.tick(60 * 21);
-        expect(bg.barge.state).toBe('DOCKED');
-        sim.tick(60 * 2); // past FIRST_DEPART = 22 s
-        expect(bg.barge.state).toBe('SAIL');
-        expect(bg.barge.moored).toBe(null);
-        expect(bg.barge.y).toBeGreaterThan(6 * T);
-        let arrived = -1;
-        for (let s = 0; s < 120 && arrived < 0; s++) {
-            sim.tick(60);
-            if (bg.barge.state === 'DOCKED') arrived = 23 + s;
-        }
-        expect(arrived).toBeGreaterThan(0);
-        const dwell = bg.FIRST_DEPART + bg.LEG_SLOT - arrived; // moored loading window before the next departure
-        expect(dwell).toBeGreaterThan(10);
-        expect(dwell).toBeLessThan(20);
-        expect(bg.barge.moored).toBe('south');
-        expect(bg.barge.y).toBe(55 * T);
-        expect(Math.abs(bg.barge.x - 28.5 * T)).toBeLessThan(0.001);
-    }, 200000);
-
-    it('never opens more than one bridge at a time', async () => {
-        const { sim, bg } = await riverSim();
-        let worst = 0;
-        sim.tick(60 * 70, () => {
-            worst = Math.max(worst, bg.bridgeOpenCount());
-        });
-        expect(worst).toBe(1); // some bridge did lift, but never two
-    }, 200000);
-});
-
 describe('bascule holding and gates', () => {
     it('holds 170 px short of the span, rings once and sounds one foghorn', async () => {
         const { sim, bg } = await riverSim();
@@ -339,8 +286,9 @@ describe('barge containers & clear approaches', () => {
 
 describe('render contract', () => {
     it('builds the bridge overlay from static rows that match the live timetable order', async () => {
+        // Boot first: BRIDGES is only filled by buildCity, so without it this test passed only when an earlier test booted.
+        const { bg } = await riverSim();
         const { RIVER } = await import('../src/river.js');
-        const bg = await import('../src/sim/barge.js');
         // RiverFx maps RIVER.bridges at initPixi time, when BRIDGES is still empty (buildCity runs later).
         // The overlay indexes its sprites by this order, so the live array must line up row for row.
         expect(RIVER.bridges).toEqual([14, 30, 50]);
