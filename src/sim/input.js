@@ -5,7 +5,8 @@ import { keys, mouse, stick } from '../state.js';
 // and touch share one code path and either can be scripted headless by setting keys / mouse / stick.
 export const inputState = {
     stickReverse: false, // hysteresis for point-to-go reversing
-    bombLatch: false // B arms once per press, not once per frame
+    bombLatch: false, // B arms once per press, not once per frame
+    hookLatch: false // H hooks / unhooks once per press
 };
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -98,6 +99,16 @@ export function footCommand(it) {
     foot.pace = pace;
     foot.moving = it.stickOn || len > 0;
     return foot;
+}
+
+// True once per press of H (or the touch HOOK button, which presses KeyH)
+export function hookPressed() {
+    if (keys['KeyH'] && !inputState.hookLatch) {
+        inputState.hookLatch = true;
+        return true;
+    }
+    if (!keys['KeyH']) inputState.hookLatch = false;
+    return false;
 }
 
 // True once per press of B

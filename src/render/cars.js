@@ -84,6 +84,8 @@ class CarView {
         this.lights.rotation = Math.PI / 2;
         this.top = centred(Texture.EMPTY);
         this.dents = new Graphics();
+        this.chain = new Graphics(); // tow bar: hitch to the hooked car's leading end
+        this.chainOn = false;
         this.dentCount = -1;
         this.bomb = centred(Texture.EMPTY);
         this.bombCanvas = null;
@@ -97,6 +99,7 @@ class CarView {
             this.lights,
             this.top,
             this.dents,
+            this.chain,
             this.bomb,
             this.flap,
             this.turret
@@ -182,6 +185,28 @@ class CarView {
                     .lineTo(dx, dy - dr * 0.2)
                     .lineTo(dx + dr, dy + dr * 0.4)
                     .stroke({ width: 1, color: INK });
+            }
+        }
+
+        // tow bar, in the truck's own frame: from the hitch to the nearer end of the hooked car
+        const tow = c.towing;
+        if (tow || this.chainOn) {
+            this.chain.clear();
+            this.chainOn = !!tow;
+            if (tow) {
+                const ca = Math.cos(-c.angle);
+                const sa = Math.sin(-c.angle);
+                let best = null;
+                for (const e of [1, -1]) {
+                    const ex = tow.x + e * Math.cos(tow.angle) * (tow.spec.l / 2) - c.x;
+                    const ey = tow.y + e * Math.sin(tow.angle) * (tow.spec.l / 2) - c.y;
+                    const p = { x: ex * ca - ey * sa, y: ex * sa + ey * ca };
+                    if (!best || p.x > best.x) best = p; // the towed car trails at -x: its leading end has the larger x
+                }
+                this.chain
+                    .moveTo(-(l / 2 + 2), 0)
+                    .lineTo(best.x, best.y)
+                    .stroke({ width: 2, color: INK });
             }
         }
 

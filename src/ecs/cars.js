@@ -225,6 +225,10 @@ class Car {
             enumerable: false,
             configurable: true
         });
+        // tow truck hook (see sim/tow.js): the car being dragged / the truck dragging this one. Non-enumerable for the
+        // same reason as `station`: the pair must never become a circular structure for JSON snapshots.
+        for (const k of ['towing', 'towedBy'])
+            Object.defineProperty(this, k, { value: null, writable: true, enumerable: false, configurable: true });
         this._grime = undefined;
         // interpolation stamps written by sim/interp.js
         this.px0 = undefined;
@@ -261,6 +265,17 @@ export function allocCar(typeKey) {
 export function freeCar(c) {
     const eid = c.eid;
     if (!eid) return;
+    // a freed car lets go of its hook partner (the truck's beacon goes out with it)
+    if (c.towing) {
+        c.towing.towedBy = null;
+        c.towing = null;
+        c.lightsOnly = false;
+    }
+    if (c.towedBy) {
+        c.towedBy.towing = null;
+        c.towedBy.lightsOnly = false;
+        c.towedBy = null;
+    }
     snapshotFields(c, FIELD_NAMES);
     c.eid = 0;
     Identity.kind[eid] = KIND.NONE;

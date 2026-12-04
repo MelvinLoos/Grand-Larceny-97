@@ -41,9 +41,17 @@ function check(b, car) {
         if (player.cash < BOMB_COST) return { ok: false, msg: 'NEED $5,000 FOR A BOMB!' };
         return { ok: true };
     }
+    if (towedExportable(car)) return { ok: true }; // a tow truck delivers what it is dragging
     if (spec.isPolice || spec.isTank || spec.isEmergency) return { ok: false, msg: 'NO COPS, TANKS OR RESCUE RIGS!' };
     if (!spec.exportValue || car.hp < car.maxHp * 0.25) return { ok: false, msg: 'TOO WRECKED TO EXPORT!' };
     return { ok: true };
+}
+
+// The car a tow truck drags, when it is worth shipping (the truck itself is never consumed in that case)
+function towedExportable(car) {
+    const t = car.towing;
+    if (!t || !t.spec.exportValue || t.hp < t.maxHp * 0.25) return null;
+    return t.spec.isPolice || t.spec.isTank || t.spec.isEmergency ? null : t;
 }
 
 // Drop the player on foot beside the shed's side door
@@ -101,19 +109,24 @@ function serve(b, car, chk) {
         return false;
     }
     if (b.type === 'export') {
-        const payout = Math.round(car.spec.exportValue * (car.hp / car.maxHp));
+        // A tow truck sells the car on its hook and keeps rolling; anything else sells itself
+        const sold = towedExportable(car) || car;
+        const payout = Math.round(sold.spec.exportValue * (sold.hp / sold.maxHp));
         player.cash += payout; // flat spendable cash
         addScore(payout); // AND arcade PTS (scaled by multiplier), no overlapping float
         const spot = ejectBeside(b);
-        cars.splice(cars.indexOf(car), 1);
-        freeCar(car); // keeps its last state, which the banner below still reads
-        player.inCar = null;
-        player.x = spot.x;
-        player.y = spot.y;
-        hideRadio();
+        cars.splice(cars.indexOf(sold), 1);
+        freeCar(sold); // keeps its last state, which the banner below still reads (and unhooks a towed car)
+        if (sold !== car) car.lightsOnly = false;
+        if (sold === car) {
+            player.inCar = null;
+            player.x = spot.x;
+            player.y = spot.y;
+            hideRadio();
+        }
         audio.cash();
         spawnFloatingText(`EXPORT +$${payout.toLocaleString('en-US')}`, spot.x, spot.y - 24, '#ffd400');
-        if (car.typeKey in exportBoard) exportBoard[car.typeKey] = true;
+        if (sold.typeKey in exportBoard) exportBoard[sold.typeKey] = true;
         if (Object.values(exportBoard).every(Boolean)) {
             player.cash += EXPORT_BONUS; // flat spendable cash
             addScore(EXPORT_BONUS); // AND arcade PTS
@@ -125,10 +138,10 @@ function serve(b, car, chk) {
             );
             audio.cash();
         } else {
-            showBigBanner('EXPORTED!', `+$${payout.toLocaleString('en-US')} FOR THE ${car.spec.name}`, '#ffd400');
+            showBigBanner('EXPORTED!', `+$${payout.toLocaleString('en-US')} FOR THE ${sold.spec.name}`, '#ffd400');
         }
         updateHUD();
-        return true;
+        return sold === car; // a tow truck is not consumed: it rolls back out with its beacon off
     }
     return false;
 }

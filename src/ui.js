@@ -314,7 +314,8 @@ export function setupEvents() {
             else if (e.code === 'Digit7') cycleWeapon(WIDX.flame);
             else if (e.code === 'Digit8') cycleWeapon(WIDX.rocket);
             else if (e.code === 'KeyR' && player.inCar) cycleRadio();
-            else if (e.code === 'KeyH' && player.inCar) {
+            else if (e.code === 'KeyH' && player.inCar && !player.inCar.spec.towHook) {
+                // (a tow truck's H is the hook: see sim/tow.js; its touch HORN button still honks)
                 if (player.inCar.spec.isPolice || player.inCar.spec.isEmergency) {
                     player.inCar.sirenOn = !player.inCar.sirenOn;
                 }

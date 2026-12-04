@@ -124,6 +124,8 @@ export function initCar(c, typeKey, x, y, angle = 0, aiMode = 'traffic') {
     c.reverseTimer = 0;
     // PR 22 traffic quality-of-life state (cold plain properties; no RNG draws)
     c.stuckT = 0;
+    c.towing = null; // tow hook (sim/tow.js): a recycled car never keeps a partner
+    c.towedBy = null;
     c.legalHold = false;
     c.curbShift = 0;
     c.sirenHoldT = 0;

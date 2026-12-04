@@ -20,6 +20,7 @@ import { HAZARD } from './palette.js';
 import { RIVER, groundSurfaceAt, surfaceAt, surfaceBelow } from './river.js';
 import { camera, cars, particles, peds, player } from './state.js';
 import { simRand } from './sim/rng.js';
+import { spillRider } from './sim/bikes.js';
 import { freeCar } from './ecs/cars.js';
 import { PF } from './world/pools.js';
 import { hasDecks } from './world/levels.js';
@@ -264,6 +265,7 @@ function land(c, s) {
     }
     const tol = c.spec.landTol ?? 420;
     if (impact > tol) damageCar(c, (impact - tol) * 0.12);
+    spillRider(c, impact, tol); // a bike throws its rider on a hard landing
     if (c !== player.inCar || !j) return;
 
     camera.shake = Math.max(camera.shake, 12);

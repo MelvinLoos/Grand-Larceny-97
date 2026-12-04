@@ -115,6 +115,8 @@ import { TEMPER, isDistracted } from './sim/human.js';
 import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
 import { slideGrip, tractionAt } from './sim/traction.js';
+import { SPILL, spillRider } from './sim/bikes.js';
+import { towLoad, towTopMul, updateTow } from './sim/tow.js';
 import { PF } from './world/pools.js';
 import { recountResidents } from './world/chunks.js';
 import { carHash, pedHash } from './world/spatial.js';
@@ -692,9 +694,9 @@ export function update(dt) {
                 const { throttle, headingErr } = driveCommand(car, it);
 
                 if (throttle > 0) {
-                    forwardSpeed += spec.accel * throttle * dt;
+                    forwardSpeed += spec.accel * towLoad(car) * throttle * dt;
                 } else if (throttle < 0) {
-                    forwardSpeed += spec.accel * 0.8 * trac * throttle * dt;
+                    forwardSpeed += spec.accel * towLoad(car) * 0.8 * trac * throttle * dt;
                 } else {
                     forwardSpeed *= 1 - 1.6 * dt;
                 }
@@ -742,7 +744,7 @@ export function update(dt) {
                     }
                 }
 
-                const topSpeed = spec.maxSpeed * flatSpeedMul(car);
+                const topSpeed = spec.maxSpeed * flatSpeedMul(car) * towTopMul(car);
                 if (forwardSpeed > topSpeed) forwardSpeed += (topSpeed - forwardSpeed) * Math.min(1, 5 * dt);
                 forwardSpeed = Math.max(-topSpeed * 0.42, Math.min(topSpeed, forwardSpeed));
 
@@ -989,6 +991,7 @@ export function update(dt) {
                 if (Math.abs(c.vx) > 190) {
                     damageCar(c, Math.abs(c.vx) * 0.06);
                     bump(c, Math.abs(c.vx));
+                    spillRider(c, Math.abs(c.vx), SPILL.wall);
                     if (c === player.inCar) {
                         camera.shake = Math.max(camera.shake, 5);
                         buzz(20);
@@ -1014,6 +1017,7 @@ export function update(dt) {
                 if (Math.abs(c.vy) > 190) {
                     damageCar(c, Math.abs(c.vy) * 0.06);
                     bump(c, Math.abs(c.vy));
+                    spillRider(c, Math.abs(c.vy), SPILL.wall);
                     if (c === player.inCar) {
                         camera.shake = Math.max(camera.shake, 5);
                         buzz(20);
@@ -1058,7 +1062,8 @@ export function update(dt) {
             let dy = o.y - c.y;
             let dist = Math.hypot(dx, dy);
             const minDist = (c.spec.w + o.spec.w) * 0.78;
-            if (dist < minDist && sameLevel(c, o)) {
+            // a hooked pair is held by the tow bar: it must not fight its own contact push
+            if (dist < minDist && sameLevel(c, o) && c.towing !== o && c.towedBy !== o) {
                 if (dist < 0.001) {
                     // Exactly stacked: push apart along a fixed axis instead of dividing by zero
                     dx = -Math.sin(c.angle);
@@ -1080,6 +1085,8 @@ export function update(dt) {
                 const relV = Math.hypot(c.vx - o.vx, c.vy - o.vy);
                 if (relV > 140) {
                     bump(c, relV);
+                    spillRider(c, relV, SPILL.car);
+                    spillRider(o, relV, SPILL.car);
                     if (c === player.inCar || o === player.inCar) {
                         const other = c === player.inCar ? o : c;
                         addCrime(other.spec.isPolice ? 'copBump' : 'bump', { x: other.x, y: other.y });
@@ -1210,6 +1217,7 @@ export function update(dt) {
             destroyCar(c, c === player.inCar);
         }
     }
+    updateTow(dt); // hooked pairs: the tow bar has the last word on the towed car's position
     reapSunk();
     updateTiers();
     carHash.build(cars); // fresh positions for the pedestrian pass

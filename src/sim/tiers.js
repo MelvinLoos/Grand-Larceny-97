@@ -75,6 +75,7 @@ export function clearTiers() {
 function pinned(c) {
     if (c === player.inCar || c === mission.targetEntity || c === player.lastVehicle) return true;
     if (c.impounded) return true; // confiscated to a precinct impound bay: it must stay parked there
+    if (c.towing || c.towedBy) return true; // both ends of a tow bar stay live objects
     if (c.onBarge) return true; // a car parked on the barge rides across town instead of being shelved mid-river
     if (
         c.missionCar ||

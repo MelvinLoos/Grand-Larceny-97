@@ -139,7 +139,11 @@ const LIVERIES = {
     }
 };
 // Roof light bars per sprite, in sprite pixels (police.png is 64x128, the truck 96x192)
-const LIGHTS = { police: [{ x0: 16, x1: 47, y: 61, h: 6, c: ['#d23a2a', '#3b82f6'] }] };
+const LIGHTS = {
+    police: [{ x0: 16, x1: 47, y: 61, h: 6, c: ['#d23a2a', '#3b82f6'] }],
+    // tow truck: amber beacon bar on the cab roof, lit while a car is hooked (lightsOnly: strobing but silent)
+    towtruck: [{ x0: 32, x1: 64, y: 38, h: 6, c: ['#ffb020', '#ff7a1a'] }]
+};
 
 // Repaint the truck's blue cab (and nothing else: the windshield is a different hue)
 function remapAccent(src, hex) {
