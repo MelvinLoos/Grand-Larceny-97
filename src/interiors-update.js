@@ -763,12 +763,9 @@ function updateBank(bank, now, dt) {
     const vd = Math.hypot(player.x - bank.vanSpot.x, player.y - bank.vanSpot.y);
     if (!bank.van && vd < 1500) {
         const st = simRandState();
-        const c = createCar('van', bank.vanSpot.x, bank.vanSpot.y, bank.vanSpot.angle, 'parked');
+        const c = createCar('armored_van', bank.vanSpot.x, bank.vanSpot.y, bank.vanSpot.angle, 'parked');
         setSimRandState(st);
-        c.hp = c.maxHp = 260;
-        c.armoredLoot = true; // a wreck bursts 3-4 $500 cash bags (see loot.js spawnCashBags)
-        c.color = '#a9842c';
-        c.paletteID = null;
+        // a wreck bursts 3-4 $500 cash bags: spec.cashBags (see combat.destroyCar / loot.js spawnCashBags)
         addCar(c);
         bank.van = c;
     } else if (bank.van && vd > 2200 && !isOnScreen(bank.van.x, bank.van.y, 200)) {

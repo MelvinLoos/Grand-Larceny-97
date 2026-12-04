@@ -564,7 +564,7 @@ export const CAR_TYPES = {
         grip: 0.95,
         steer: 0.8,
         armor: 0.5,
-        hp: 520,
+        hp: 300, // armor 0.5 doubles it: ~600 effective, about 2.3x the old 260 hp box van
         colors: ['#3a3f47'],
         cashBags: true,
         value: 2000,

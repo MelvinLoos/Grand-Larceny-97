@@ -1,4 +1,5 @@
 import { audio } from './sim/audio.js';
+import { noteTrophyBoarded } from './sim/trophy.js';
 import { blasts } from './sim/blasts.js';
 import { blastLamps } from './world/lamps.js';
 import { carHash, pedHash } from './world/spatial.js';
@@ -178,6 +179,7 @@ export function boardCar(car) {
     player.lastDrivenCar = car;
     showRadio(car.radioStation);
     audio.door(car);
+    noteTrophyBoarded(car); // the first time in the Unicorn is the find
     updateHUD();
 }
 

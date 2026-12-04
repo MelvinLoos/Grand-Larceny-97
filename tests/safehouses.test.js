@@ -850,3 +850,33 @@ describe('safehouses — driving in', () => {
         expect(garageHeat.readyAt).toBe(0);
     });
 });
+
+describe('safehouses — PR 25 archetypes', () => {
+    it('stores every new archetype in a bay, pays the trophy bonus once, and brings each back', async () => {
+        const ctx = await open();
+        const { sim, sh, up } = ctx;
+        const { player, game } = sim.state;
+        const h = house(sh, 'sh-parkside');
+        h.owned = true;
+        const cash0 = player.cash;
+        for (const [slot, type] of [
+            [0, 'unicorn'],
+            [1, 'towtruck']
+        ]) {
+            const car = await driveTo(ctx, h, slot, type);
+            car.hp = car.maxHp * 0.5;
+            expect(up.safehouseContextAction()).toBe(true);
+            expect(h.garage[slot]).toMatchObject({ typeKey: type, hp: car.maxHp * 0.5 });
+        }
+        expect(game.trophy.stashed).toBe(true);
+        expect(player.cash).toBe(cash0 + 10000); // the one-time trophy bonus, nothing for the tow truck
+        for (const [slot, type] of [
+            [0, 'unicorn'],
+            [1, 'towtruck']
+        ]) {
+            const bay = h.bays[slot];
+            expect(bay.a1 - bay.a0).toBeGreaterThanOrEqual(sim.config.CAR_TYPES[type].w + 4);
+            expect(bay.d1 - bay.d0).toBeGreaterThanOrEqual(sim.config.CAR_TYPES[type].l + 2);
+        }
+    });
+});

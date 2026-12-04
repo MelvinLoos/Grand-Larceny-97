@@ -230,9 +230,9 @@ describe('PR 19 — Neon Galleria Mall & Neon Bay Reserve Bank', () => {
         player.y = b.vanSpot.y + 300;
         sim.tick(3);
         expect(b.van).toBeTruthy();
-        expect(b.van.hp).toBe(260);
-        expect(b.van.maxHp).toBe(260);
-        expect(b.van.color).toBe('#a9842c');
+        expect(b.van.typeKey).toBe('armored_van');
+        expect(b.van.hp).toBe(300);
+        expect(b.van.maxHp).toBe(300);
     });
 
     it('all four Mall entrances are walkable on foot without breaking glass, and side doors still block cars', async () => {

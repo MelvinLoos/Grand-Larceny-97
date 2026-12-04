@@ -35,6 +35,7 @@ import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
 import { resetBarge } from './sim/barge.js';
 import { resetSpray } from './sim/spray.js';
+import { resetTrophy } from './sim/trophy.js';
 import { GARAGES } from './world/garages.js';
 
 export function addDecal(type, x, y, angle = 0, size = 10, color = 'rgba(0,0,0,0.45)') {
@@ -197,6 +198,7 @@ export function populateWorld() {
     impact.nudges = impact.knockdowns = impact.plows = impact.nearMisses = 0;
     initCitizens();
     resetSafehouseRuntime(); // PR 23: nothing owned, garages empty (no simRand draws)
+    resetTrophy(); // the Unicorn is unfound and unstashed again
     resetInteriorRuntime(); // shops back to 'open', glass unbroken, roster staffed (no simRand draws)
 
     // Spawn Player on Central Park's north plaza

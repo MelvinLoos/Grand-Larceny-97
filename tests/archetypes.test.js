@@ -23,10 +23,10 @@ describe('archetype handling', () => {
         const { sim } = await open();
         const van = sim.entities.createCar('armored_van', 500, 500, 0, 'parked');
         const bumbler = sim.entities.createCar('bumbler', 600, 500, 0, 'parked');
-        expect(van.hp).toBe(520);
+        expect(van.hp).toBe(300);
         sim.combat.damageCar(van, 100);
         sim.combat.damageCar(bumbler, 100);
-        expect(van.hp).toBeCloseTo(520 - 50, 5);
+        expect(van.hp).toBeCloseTo(300 - 50, 5);
         expect(bumbler.hp).toBe(bumbler.maxHp - 100);
     });
 
@@ -141,5 +141,64 @@ describe('trophy ride', () => {
         const { allCars } = await import('./harness.js');
         const unicorns = allCars(sim).filter((c) => c.typeKey === 'unicorn');
         expect(unicorns).toHaveLength(1);
+    });
+});
+
+describe('trophy lifecycle', () => {
+    it('is found on first boarding, once, and pays its stash bonus exactly once', async () => {
+        const { sim, sp, player } = await open();
+        const { game } = sim.state;
+        const car = sim.entities.createCar('unicorn', sp.x, sp.y, 0, 'parked');
+        sim.entities.addCar(car);
+        expect(game.trophy).toEqual({ found: false, stashed: false });
+        sim.combat.boardCar(car);
+        expect(game.trophy.found).toBe(true);
+        const { noteTrophyStashed, TROPHY_BONUS, trophyPos } = await import('../src/sim/trophy.js');
+        expect(trophyPos()).toMatchObject({ x: car.x, y: car.y });
+        const cash = player.cash;
+        noteTrophyStashed('bumbler'); // an ordinary car pays nothing
+        expect(player.cash).toBe(cash);
+        noteTrophyStashed('unicorn');
+        noteTrophyStashed('unicorn');
+        expect(player.cash).toBe(cash + TROPHY_BONUS);
+        expect(game.trophy.stashed).toBe(true);
+    });
+
+    it('is unfound and unstashed again after populateWorld (a restart)', async () => {
+        const sim = await boot(1997);
+        sim.state.game.trophy.found = sim.state.game.trophy.stashed = true;
+        sim.entities.populateWorld();
+        expect(sim.state.game.trophy).toEqual({ found: false, stashed: false });
+    });
+});
+
+describe('new archetypes in the world', () => {
+    it('survive a tier shelve / rehydrate round trip with their own type and hp', async () => {
+        for (const type of ['streetbike', 'armored_van', 'towtruck', 'unicorn']) {
+            const { sim, cars, player, camera } = await open();
+            player.x = camera.x = 600; // the tier tests' vantage: far from the plaza spawn
+            player.y = camera.y = 600;
+            const c = sim.entities.createCar(type, 600 + 6000, 600, 0.5, 'parked');
+            sim.entities.addCar(c);
+            c.hp = c.maxHp * 0.6;
+            const want = [c.id, c.typeKey, c.hp, c.maxHp];
+            sim.tick(30);
+            expect(cars).not.toContain(c);
+            player.x = camera.x = 600 + 6000 - 900;
+            sim.tick(30);
+            const back = cars.find((o) => o.id === want[0]);
+            expect([type, back?.typeKey, back?.hp, back?.maxHp]).toEqual([type, want[1], want[2], want[3]]);
+        }
+    });
+
+    it('turn up in district traffic (never the unicorn) and a restart still lands exactly one unicorn', async () => {
+        const { DISTRICTS } = await import('../src/districts.js');
+        const seen = new Set(DISTRICTS.flatMap((d) => Object.keys(d.traffic)));
+        for (const k of ['streetbike', 'armored_van', 'towtruck']) expect(seen.has(k)).toBe(true);
+        expect(seen.has('unicorn')).toBe(false);
+        const sim = await boot(1997);
+        const { allCars } = await import('./harness.js');
+        sim.entities.populateWorld();
+        expect(allCars(sim).filter((c) => c.typeKey === 'unicorn')).toHaveLength(1);
     });
 });
