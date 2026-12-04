@@ -1,4 +1,17 @@
-import { APPROACH_LEN, BASCULE_LIP_Z, DECK_Z, MAP_SIZE, RAMP_Z, TILE, T_RAMP, T_ROAD_H, T_WATER } from './config.js';
+import {
+    APPROACH_LEN,
+    BASCULE_LIP_Z,
+    CHANNEL_COL,
+    CHANNEL_X0,
+    CHANNEL_X1,
+    DECK_Z,
+    MAP_SIZE,
+    RAMP_Z,
+    TILE,
+    T_RAMP,
+    T_ROAD_H,
+    T_WATER
+} from './config.js';
 import { bldgMeta, mapGrid, player } from './state.js';
 import {
     bargeSurfaceAt,
@@ -14,35 +27,54 @@ import { setMeta } from './world/grid.js';
 import { MAX_LEVEL, STEP_UP, deckAt, deckHeight, deckZAt, decks, resetDecks, topLevelAt } from './world/levels.js';
 
 // --- THE NEON BAY RIVER ---
-// A 3-tile channel (x 27..29) running north-south through the sea at both ends. Three intact steel bridges keep the
-// avenues connected (they stay T_ROAD_H, so traffic and the police flow-field treat them as ordinary roads); the
-// fourth crossing at y 42 is a broken drawbridge: two stunt ramps with a 2-tile gap between the lips.
+// The channel swallows ONE WHOLE BLOCK COLUMN (three tiles) between two avenues, so every avenue on both banks stays a
+// continuous road and the road graph never sees a severed arm. `col` is that block column; every other number here is
+// derived from it, which is what lets the city grow without touching the bascule, barge or stunt geometry.
+//
+// Three bascule bridges keep the avenues connected (they stay T_ROAD_H, so traffic and the police flow-field treat them
+// as ordinary roads); `fixed` rows are extra crossings with a permanent deck and no machinery at all (surfaceAt reports
+// DECK_Z whenever bridgeLiftAt(row) is 0); the broken drawbridge is two stunt ramps with a 2-tile gap between the lips.
 export const RIVER = {
-    x0: 27,
-    x1: 29,
-    bridges: [14, 30, 50],
+    col: CHANNEL_COL,
+    x0: CHANNEL_X0, // first water tile
+    x1: CHANNEL_X1, // last water tile
+    bridges: [14, 30, 50], // bascule rows (keep this <= 3: the barge's HOLD budget assumes three full lift cycles)
+    fixed: [], // permanent-deck crossings (no lift, no queue)
     broken: 42,
-    slips: [42, 50], // south seawall gaps (tile x) where cars and swimmers can enter / leave the sea
+    slips: [MAP_SIZE - 18, MAP_SIZE - 10], // south seawall gaps (tile x) where cars and swimmers can enter / leave the sea
     star: { x: 0, y: 0 }, // drawbridge centre, for the map icon
-    gap: { x0: 0, x1: 0, y0: 0, y1: 0 } // world rect of open water between the two lips
+    gap: { x0: 0, x1: 0, y0: 0, y1: 0 }, // world rect of open water between the two lips
+    // derived at module load; the renderer and the crossing-arm gates read these instead of literal pixels
+    hingeW: 0,
+    hingeE: 0,
+    center: 0
 };
+// Every row that carries a road across the channel, bascule or fixed
+RIVER.decks = [...RIVER.bridges, ...RIVER.fixed];
+// Is this tile part of the channel proper (as opposed to the perimeter sea)? Used for water tint and coast art.
+export const isChannel = (tx, ty) => tx >= RIVER.x0 && tx <= RIVER.x1 && ty > 0 && ty < MAP_SIZE - 1;
 const BANK_W = 16; // seawall parapet thickness (inside the water tile)
 const WALL_TOP = 14;
 const RAIL_TOP = 38;
 const LIP = TILE / 2; // ramp stub length inside its tile
-// Bascule hinge lines: the outer APPROACH_LEN px of each outer bridge tile is a fixed approach deck, so the leaves
-// hinge at x = 3960 (West) and x = 4248 (East). Each leaf is a full TILE long, so they meet at the centreline 4104
-// when CLOSED and foreshorten to TILE*(1-0.62u) when open.
-const HINGE_W = RIVER.x0 * TILE + APPROACH_LEN; // 3960
-const HINGE_E = (RIVER.x1 + 1) * TILE - APPROACH_LEN; // 4248
-const CENTER = (RIVER.x0 + 1.5) * TILE; // 4104
+// Bascule hinge lines: the outer APPROACH_LEN px of each outer bridge tile is a fixed approach deck, so the leaves hinge
+// one APPROACH_LEN in from each bank. A leaf is a full TILE long, so the two leaves meet exactly at the centreline when
+// CLOSED and foreshorten to TILE*(1-0.62u) when open. That only closes if the open span is exactly 2 * TILE:
+RIVER.hingeW = RIVER.x0 * TILE + APPROACH_LEN;
+RIVER.hingeE = (RIVER.x1 + 1) * TILE - APPROACH_LEN;
+RIVER.center = (RIVER.x0 + 1.5) * TILE;
+if (RIVER.hingeE - RIVER.hingeW !== 2 * TILE)
+    throw new Error(
+        `river: ${RIVER.x1 - RIVER.x0 + 1}-tile channel with APPROACH_LEN ${APPROACH_LEN} leaves a ` +
+            `${RIVER.hingeE - RIVER.hingeW} px span; the two ${TILE} px leaves need exactly 2 * TILE`
+    );
 const LEAF_FOLD = 0.62; // horizontal foreshortening of a leaf at full lift
 
 // Low barriers (seawalls, bollards, ladders, bridge rails, sawhorses) live in world/barriers.js
 let breakables = [];
 let healTimer = 0;
 
-const isBridgeRow = (ty) => RIVER.bridges.includes(ty);
+const isBridgeRow = (ty) => RIVER.decks.includes(ty);
 export const isBridgeTile = (tx, ty) => bldgMeta[ty]?.[tx]?.kind === 'bridge';
 
 export function carveRiver() {
@@ -75,7 +107,7 @@ export function carveRiver() {
     };
 
     // 2. Seawalls on every water edge that faces land (the perimeter sea included), with ladders and bollards
-    const ladderRow = (ty) => ty % 4 === 0 || [...RIVER.bridges, RIVER.broken].some((b) => Math.abs(ty - b) === 1);
+    const ladderRow = (ty) => ty % 4 === 0 || [...RIVER.decks, RIVER.broken].some((b) => Math.abs(ty - b) === 1);
     const DIRS = [
         [1, 0],
         [0, 1],
@@ -116,7 +148,7 @@ export function carveRiver() {
         }
 
     // 3. Bridge guardrails (steel, car-height clear only when airborne) and the drawbridge stubs
-    for (const row of RIVER.bridges)
+    for (const row of RIVER.decks)
         for (let tx = RIVER.x0; tx <= RIVER.x1; tx++) {
             const x = tx * T;
             const y = row * T;
@@ -200,7 +232,7 @@ export function surfaceAt(wx, wy, level = 0) {
     if (meta?.kind === 'bridge') {
         const u = bridgeLiftAt(ty);
         // 1. the fixed approach deck: the outer APPROACH_LEN px of each outer tile ramps from the avenue to DECK_Z
-        if (wx < HINGE_W || wx > HINGE_E) {
+        if (wx < RIVER.hingeW || wx > RIVER.hingeE) {
             const dBank = Math.min(wx - RIVER.x0 * TILE, (RIVER.x1 + 1) * TILE - wx);
             S.deck = true;
             S.z = DECK_Z * smoothK(Math.max(0, Math.min(1, dBank / APPROACH_LEN)));
@@ -214,7 +246,7 @@ export function surfaceAt(wx, wy, level = 0) {
         }
         // 3. lifting: each leaf tilts up from its hinge and foreshortens to TILE*(1-0.62u); beyond its lip is water
         const span = TILE * (1 - LEAF_FOLD * u);
-        const hinge = wx < CENTER ? HINGE_W : HINGE_E;
+        const hinge = wx < RIVER.center ? RIVER.hingeW : RIVER.hingeE;
         const dLeaf = Math.abs(wx - hinge);
         if (dLeaf <= span) {
             const t = Math.max(0, Math.min(1, dLeaf / span)); // 0 at the hinge, 1 at the lip

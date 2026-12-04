@@ -10,6 +10,13 @@ export const WORLD_SIZE = TILE * MAP_SIZE;
 // water ring outside the outermost avenue (tiles 0 and MAP_SIZE-1 are sea). Derived, so MAP_SIZE is the only knob:
 //   60 -> 14 blocks/axis (block origins 3 + 4n, n = 0..13), 84 -> 20, 96 -> 23.
 export const BLOCKS = (MAP_SIZE - 4) / 4;
+// Top-left tile of block n on either axis. Block n occupies blockOrigin(n) .. blockOrigin(n) + 2, then an avenue.
+export const blockOrigin = (n) => 3 + 4 * n;
+// The Neon Bay channel swallows one whole block column, so both banks keep a continuous avenue. Shared by river.js
+// (geometry) and sim/barge.js (quays, crossing arms) so neither has to import the other.
+export const CHANNEL_COL = 6;
+export const CHANNEL_X0 = blockOrigin(CHANNEL_COL);
+export const CHANNEL_X1 = CHANNEL_X0 + 2;
 if (!Number.isInteger(BLOCKS) || BLOCKS < 1)
     throw new Error(`MAP_SIZE (${MAP_SIZE}) must be 4 * blocks + 4 so the avenue/block grid closes exactly`);
 // The district id column and several packed tile keys are stored in typed arrays; keep the map inside their range.
@@ -87,7 +94,9 @@ export const CONTAINER_DY = 124; // fore/aft centre offset from the barge centre
 export const BASCULE_LIP_Z = RAMP_Z + 6; // raised bascule leaf tip: a live stunt ramp
 export const BASCULE_MIN = 105; // px/s at the leaf lip: below this a car just rolls off (no launch)
 export const BASCULE_K = 1.0; // bascule launch: vz = BASCULE_K * forward speed at the lip (proportional, no cliff)
-export const APPROACH_LEN = 72; // fixed bridge approach ramp length at each bank (bridges now hinge at x = 3960 / 4248)
+export const APPROACH_LEN = 72; // fixed bridge approach ramp length at each bank. A 3-tile channel leaves 2*TILE of open
+// span between the two banks, and each leaf is a full TILE long, so the leaves meet exactly at the centreline:
+//     (channelTiles * TILE - 2 * APPROACH_LEN) === 2 * TILE        (asserted in river.js)
 export const BASCULE_WARN_SEC = 6; // gates drop, beacons flash, bell rings
 export const BASCULE_LIFT_SEC = 4; // leaves rise 0.15 -> 0.85
 export const BASCULE_OPEN_SEC = 10; // the barge sails through

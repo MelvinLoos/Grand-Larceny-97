@@ -15,6 +15,7 @@ import {
     T_WATER,
     WIDX,
     WORLD_SIZE,
+    blockOrigin,
     isSidewalkTile,
     isSolidTile
 } from './config.js';
@@ -61,7 +62,6 @@ import { simRand } from './sim/rng.js';
 // BLOCKS is derived from MAP_SIZE in config.js (14 at 60 tiles, 23 at 96).
 const SIDEWALK = 32; // building setback from an avenue (+10px curb painted on the road tile): fits player (r11) and peds (r8)
 const SIDEWALK_WIDE = 48; // wider promenade faces
-const blockOrigin = (n) => 3 + 4 * n;
 
 // 3x3 block templates. B building  . pavement  A alley/courtyard apron  Y drive-in bay  (rotated cw k*90deg)
 const TEMPLATES = {

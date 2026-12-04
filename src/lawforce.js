@@ -7,7 +7,7 @@ import { steerAroundTrunks, trunkBlocks } from './foliage.js';
 import { buzz } from './feedback.js';
 import { addCrime } from './heat.js';
 import { showPager, spawnFloatingText, updateHUD } from './feedback.js';
-import { surfaceAt } from './river.js';
+import { RIVER, surfaceAt } from './river.js';
 import { entryWaypoint, shopAt } from './interiors.js';
 import { safehouseExitPoint } from './safehouses.js';
 import { followWalkerSurface } from './stunts.js';
@@ -341,7 +341,7 @@ export function updateLawPed(p, dt, distP, canSee) {
 }
 
 // --- ROADBLOCKS (level 3+): V of cruisers with a narrow gap, sawhorses, cops in cover, spike strip ---
-const BRIDGE_TX = 28; // flat middle tile of every bridge deck
+const BRIDGE_TX = Math.floor((RIVER.x0 + RIVER.x1) / 2); // flat middle tile of every bridge deck
 
 function removeRoadblock(rb) {
     for (let i = cars.length - 1; i >= 0; i--)

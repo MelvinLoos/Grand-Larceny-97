@@ -15,7 +15,7 @@ import {
 import { LANDMARKS } from './city.js';
 import { DISTRICTS, districtAtTile } from './districts.js';
 import { HAZARD, INK, PAPER, ROUTE, WATER } from './palette.js';
-import { RIVER } from './river.js';
+import { RIVER, isChannel } from './river.js';
 import { QUAYS, barge } from './sim/barge.js';
 import { bays, bldgMeta, game, mapGrid, mission, payphones, player } from './state.js';
 import { APRON, apron } from './world/grid.js';
@@ -40,7 +40,7 @@ function bakeCity() {
             const t = mapGrid[ty][tx];
             const d = DISTRICTS[districtAtTile(tx, ty)];
             let col;
-            const river = tx >= RIVER.x0 && tx <= RIVER.x1 && ty > 0 && ty < MAP_SIZE - 1;
+            const river = isChannel(tx, ty);
             if (t === T_WATER)
                 col = river ? '#2a86b4' : WATER; // the harbor channel reads a shade brighter
             else if (t === T_RAMP) col = HAZARD;

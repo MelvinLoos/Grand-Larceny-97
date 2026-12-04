@@ -2,7 +2,7 @@ import { MAP_SIZE, TILE, T_RAMP } from './config.js';
 import { cv } from './foliage.js';
 import { GRIME } from './grime.js';
 import { HAZARD, INK, WATER } from './palette.js';
-import { RIVER } from './river.js';
+import { RIVER, isChannel } from './river.js';
 import { QUAYS } from './sim/barge.js';
 import { barriersAt } from './world/barriers.js';
 import { bldgMeta, mapGrid } from './state.js';
@@ -23,7 +23,7 @@ export const overlayTiles = [];
 // Water tiles: river tint, glints, wave scanlines, seawall shadow, piers under the bridges, slipways
 export function drawWaterDecor(g, tx, ty, x, y, nowMs) {
     const t = nowMs * 0.001;
-    const river = tx >= RIVER.x0 && tx <= RIVER.x1 && ty > 0 && ty < MAP_SIZE - 1;
+    const river = isChannel(tx, ty);
     if (river) {
         g.fillStyle = 'rgba(16, 96, 112, 0.22)';
         g.fillRect(x, y, T + 1, T + 1);
