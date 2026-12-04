@@ -235,6 +235,7 @@ export function updateHUD() {
     $('hud-bomb').hidden = !(car && car.hasBomb);
     $('hud-bomb').classList.toggle('armed', !!(car && car.bombArmed));
     $('touch-bomb').hidden = !(car && car.hasBomb && !car.bombArmed);
+    $('touch-hook').hidden = !car?.spec.towHook;
     $('hud-mission-timer').hidden = !mission.active;
     if (mission.active) $('mission-text').textContent = mission.title;
     $('hud-mission-timer').classList.toggle('kill', mission.kind === 'kill');

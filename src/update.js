@@ -19,6 +19,7 @@ import {
     walkBlockedAt
 } from './city.js';
 import {
+    damageCar,
     damagePed,
     damagePlayer,
     destroyCar,
@@ -114,6 +115,9 @@ import { TEMPER, isDistracted } from './sim/human.js';
 import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
 import { slideGrip, tractionAt } from './sim/traction.js';
+import { SPILL, spillRider } from './sim/bikes.js';
+import { depenetrateCar, depenetrateWalker } from './sim/unstick.js';
+import { towLoad, towTopMul, updateTow } from './sim/tow.js';
 import { PF } from './world/pools.js';
 import { recountResidents } from './world/chunks.js';
 import { carHash, pedHash } from './world/spatial.js';
@@ -691,9 +695,9 @@ export function update(dt) {
                 const { throttle, headingErr } = driveCommand(car, it);
 
                 if (throttle > 0) {
-                    forwardSpeed += spec.accel * throttle * dt;
+                    forwardSpeed += spec.accel * towLoad(car) * throttle * dt;
                 } else if (throttle < 0) {
-                    forwardSpeed += spec.accel * 0.8 * trac * throttle * dt;
+                    forwardSpeed += spec.accel * towLoad(car) * 0.8 * trac * throttle * dt;
                 } else {
                     forwardSpeed *= 1 - 1.6 * dt;
                 }
@@ -741,14 +745,17 @@ export function update(dt) {
                     }
                 }
 
-                const topSpeed = spec.maxSpeed * flatSpeedMul(car);
+                const topSpeed = spec.maxSpeed * flatSpeedMul(car) * towTopMul(car);
                 if (forwardSpeed > topSpeed) forwardSpeed += (topSpeed - forwardSpeed) * Math.min(1, 5 * dt);
                 forwardSpeed = Math.max(-topSpeed * 0.42, Math.min(topSpeed, forwardSpeed));
 
                 // Steering scales smoothly with vehicle movement (Tank can pivot in place!)
                 const steerFactor = spec.isTank
                     ? 2.2
-                    : Math.min(1, Math.abs(forwardSpeed) / 95) * (forwardSpeed >= -5 ? 1 : -1) * 3.1;
+                    : Math.min(1, Math.abs(forwardSpeed) / 95) *
+                      (forwardSpeed >= -5 ? 1 : -1) *
+                      3.1 *
+                      (spec.steer ?? 1);
                 if (it.stickOn) {
                     const turn = Math.max(-1, Math.min(1, headingErr / 0.5)) * Math.abs(steerFactor) * dt;
                     car.angle += Math.abs(turn) > Math.abs(headingErr) ? headingErr : turn;
@@ -828,26 +835,34 @@ export function update(dt) {
             const { mx, my, pace, moving } = footCommand(it);
             if (moving) {
                 const walkSpeed = (player.swimming ? 95 : 165) * pace;
-                const nx = player.x + mx * walkSpeed * dt;
-                const ny = player.y + my * walkSpeed * dt;
                 const lv = player.level;
-                if (
-                    !walkBlockedAt(nx, player.y, 11, lv, player.z) &&
-                    !trunkBlocks(player.x, player.y, nx, player.y, 11)
-                )
-                    player.x = nx;
-                if (
-                    !walkBlockedAt(player.x, ny, 11, lv, player.z) &&
-                    !trunkBlocks(player.x, player.y, player.x, ny, 11)
-                )
-                    player.y = ny;
+                // 4 px pieces (a normal step is under 3 px, so this only splits a hitch-spike step)
+                const pieces = Math.max(1, Math.ceil((walkSpeed * dt) / 4));
+                const sx = (mx * walkSpeed * dt) / pieces;
+                const sy = (my * walkSpeed * dt) / pieces;
+                for (let k = 0; k < pieces; k++) {
+                    const nx = player.x + sx;
+                    const ny = player.y + sy;
+                    if (
+                        !walkBlockedAt(nx, player.y, 11, lv, player.z) &&
+                        !trunkBlocks(player.x, player.y, nx, player.y, 11)
+                    )
+                        player.x = nx;
+                    if (
+                        !walkBlockedAt(player.x, ny, 11, lv, player.z) &&
+                        !trunkBlocks(player.x, player.y, player.x, ny, 11)
+                    )
+                        player.y = ny;
+                }
                 player.angle = Math.atan2(my, mx);
                 player.walkCycle += dt * 12 * pace;
             }
 
             followWalkerSurface(player);
             updateSwim(dt);
-            if (nearInterior(player.x, player.y)) depenetrateInterior(player, 11); // never wedge on a shop jamb
+            if (nearInterior(player.x, player.y))
+                depenetrateInterior(player, 11); // never wedge on a shop jamb
+            else depenetrateWalker(player); // ...or inside any other wall edge: out to the nearest walkable spot
 
             // Aim toward mouse when firing with mouse
             if (mouse.down) {
@@ -951,8 +966,8 @@ export function update(dt) {
                     }
                 }
             }
-        } else if (c !== player.inCar && free) {
-            // Parked car friction
+        } else if (c !== player.inCar && free && !c.towedBy) {
+            // Parked car friction (a hooked car rolls on its own tyres: sim/tow.js owns its motion)
             c.vx *= 1 - 4 * dt;
             c.vy *= 1 - 4 * dt;
             if (c.stranded) updateStrandedCruiser(c);
@@ -963,7 +978,10 @@ export function update(dt) {
         if (!c.airborne && c.sink === 0) unstickBridgeRail(c, rad); // slide off a bridge guardrail before it rejects x moves
         const safeX = c.x;
         const safeY = c.y;
-        const steps = Math.min(6, Math.max(1, Math.ceil((Math.hypot(c.vx, c.vy) * dt) / 10)));
+        // (a hooked car is moved by sim/tow.js after this pass: no integration here)
+        // 4 px pieces: thinner than the 8-12 px parapets and rails, so even a 600 px/s car (or a 1/20 s hitch step) never
+        // jumps a wall; the pieces only exist above 240 px/s, a slower car still takes one
+        const steps = c.towedBy ? 0 : Math.min(24, Math.max(1, Math.ceil((Math.hypot(c.vx, c.vy) * dt) / 4)));
         const sdt = dt / steps;
         // a car in the air meets the barriers of whatever floor it is flying over (the roof kicker's far side)
         const lvl = c.airborne ? airborneLevel(c, rad) : c.level;
@@ -983,8 +1001,9 @@ export function update(dt) {
                 c.x = nx;
             } else {
                 if (Math.abs(c.vx) > 190) {
-                    c.hp -= Math.abs(c.vx) * 0.06;
+                    damageCar(c, Math.abs(c.vx) * 0.06);
                     bump(c, Math.abs(c.vx));
+                    spillRider(c, Math.abs(c.vx), SPILL.wall);
                     if (c === player.inCar) {
                         camera.shake = Math.max(camera.shake, 5);
                         buzz(20);
@@ -1008,8 +1027,9 @@ export function update(dt) {
                 c.y = ny;
             } else {
                 if (Math.abs(c.vy) > 190) {
-                    c.hp -= Math.abs(c.vy) * 0.06;
+                    damageCar(c, Math.abs(c.vy) * 0.06);
                     bump(c, Math.abs(c.vy));
+                    spillRider(c, Math.abs(c.vy), SPILL.wall);
                     if (c === player.inCar) {
                         camera.shake = Math.max(camera.shake, 5);
                         buzz(20);
@@ -1054,7 +1074,8 @@ export function update(dt) {
             let dy = o.y - c.y;
             let dist = Math.hypot(dx, dy);
             const minDist = (c.spec.w + o.spec.w) * 0.78;
-            if (dist < minDist && sameLevel(c, o)) {
+            // a hooked pair is held by the tow bar: it must not fight its own contact push
+            if (dist < minDist && sameLevel(c, o) && c.towing !== o && c.towedBy !== o) {
                 if (dist < 0.001) {
                     // Exactly stacked: push apart along a fixed axis instead of dividing by zero
                     dx = -Math.sin(c.angle);
@@ -1076,6 +1097,8 @@ export function update(dt) {
                 const relV = Math.hypot(c.vx - o.vx, c.vy - o.vy);
                 if (relV > 140) {
                     bump(c, relV);
+                    spillRider(c, relV, SPILL.car);
+                    spillRider(o, relV, SPILL.car);
                     if (c === player.inCar || o === player.inCar) {
                         const other = c === player.inCar ? o : c;
                         addCrime(other.spec.isPolice ? 'copBump' : 'bump', { x: other.x, y: other.y });
@@ -1086,8 +1109,8 @@ export function update(dt) {
                     } else if (o.spec.isTank && o === player.inCar && c.hp > 0) {
                         destroyCar(c, true);
                     } else {
-                        c.hp -= relV * 0.08 * cShare;
-                        o.hp -= relV * 0.08 * (1 - cShare);
+                        damageCar(c, relV * 0.08 * cShare);
+                        damageCar(o, relV * 0.08 * (1 - cShare));
                     }
                 }
                 const avgVx = (c.vx * cm + o.vx * om) / (cm + om);
@@ -1098,6 +1121,9 @@ export function update(dt) {
                 o.vy = avgVy + nyCol * 90 * (1 - cShare);
             }
         }
+
+        // A hull the shove, a spin or a hitch step left inside a wall is pushed to the nearest clear spot
+        depenetrateCar(c, c === player.inCar);
 
         // Cars vs people on foot. A fast car driving INTO someone hurts and bowls them over;
         // a parked, stopped or creeping car (or one driving away) is just a solid hull that shoves you clear.
@@ -1206,6 +1232,7 @@ export function update(dt) {
             destroyCar(c, c === player.inCar);
         }
     }
+    updateTow(dt); // hooked pairs: the tow bar has the last word on the towed car's position
     reapSunk();
     updateTiers();
     carHash.build(cars); // fresh positions for the pedestrian pass

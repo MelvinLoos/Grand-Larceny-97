@@ -35,6 +35,7 @@ import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
 import { resetBarge } from './sim/barge.js';
 import { resetSpray } from './sim/spray.js';
+import { resetTrophy } from './sim/trophy.js';
 import { GARAGES } from './world/garages.js';
 
 export function addDecal(type, x, y, angle = 0, size = 10, color = 'rgba(0,0,0,0.45)') {
@@ -76,7 +77,7 @@ export function initCar(c, typeKey, x, y, angle = 0, aiMode = 'traffic') {
     // Grey-mask civilians get a district paint (paletteID indexes VEHICLE_PALETTE); liveried cars keep their own
     let paletteID = null;
     let color;
-    if (spec.tint) {
+    if (spec.tint && !spec.ownPalette) {
         const pal = DISTRICTS[getDistrictAt(x, y)].carPalette;
         paletteID = pal[Math.floor(simRand() * pal.length)];
         color = VEHICLE_PALETTE[paletteID];
@@ -124,6 +125,8 @@ export function initCar(c, typeKey, x, y, angle = 0, aiMode = 'traffic') {
     c.reverseTimer = 0;
     // PR 22 traffic quality-of-life state (cold plain properties; no RNG draws)
     c.stuckT = 0;
+    c.towing = null; // tow hook (sim/tow.js): a recycled car never keeps a partner
+    c.towedBy = null;
     c.legalHold = false;
     c.curbShift = 0;
     c.sirenHoldT = 0;
@@ -195,6 +198,7 @@ export function populateWorld() {
     impact.nudges = impact.knockdowns = impact.plows = impact.nearMisses = 0;
     initCitizens();
     resetSafehouseRuntime(); // PR 23: nothing owned, garages empty (no simRand draws)
+    resetTrophy(); // the Unicorn is unfound and unstashed again
     resetInteriorRuntime(); // shops back to 'open', glass unbroken, roster staffed (no simRand draws)
 
     // Spawn Player on Central Park's north plaza

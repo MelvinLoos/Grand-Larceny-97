@@ -93,12 +93,15 @@ export function startPayphoneMission(phone) {
         mission.type = 'destroy_car';
         mission.kind = 'kill';
         mission.stage = 1;
-        const armored = createCar('van', LANDMARKS.missions.vanSpawn.x, LANDMARKS.missions.vanSpawn.y, 0, 'traffic');
-        armored.color = '#e0a21b';
-        armored.hp = 260;
-        armored.maxHp = 260;
+        // the armored_van archetype carries its own hull, armor and cash-bag burst (spec.cashBags)
+        const armored = createCar(
+            'armored_van',
+            LANDMARKS.missions.vanSpawn.x,
+            LANDMARKS.missions.vanSpawn.y,
+            0,
+            'traffic'
+        );
         armored.missionCar = true;
-        armored.armoredLoot = true; // wrecking it bursts $500 cash bags, not just PTS
         addCar(armored);
         mission.targetEntity = armored;
         mission.targetX = armored.x;

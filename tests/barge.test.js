@@ -188,6 +188,50 @@ describe('bascule stunts', () => {
         expect(player.score).toBe(7500);
     }, 120000);
 
+    it('a streetbike clears the raised leaf, keeps its rider and is paid BRIDGE JUMP!', async () => {
+        const { sim, bg } = await openedBridge();
+        expect(bg.barge.y).toBe(6 * T);
+        const bike = sim.entities.createCar('streetbike', 3900, 14.5 * T, 0, 'player');
+        bike.driver = true;
+        sim.entities.addCar(bike);
+        const { player, keys } = sim.state;
+        player.inCar = bike;
+        player.score = 0;
+        player.multiplier = 1;
+        const hp0 = player.hp;
+        bike.vx = 300;
+        bike.speed = 300;
+        keys.KeyW = true;
+        let air = false;
+        for (let i = 0; i < 240 && !air; i++) {
+            sim.tick(1);
+            air = bike.airborne;
+        }
+        expect(air).toBe(true);
+        let landed = false;
+        for (let i = 0; i < 300 && !landed; i++) {
+            sim.tick(1);
+            landed = !bike.airborne || bike.sink > 0;
+        }
+        keys.KeyW = false;
+        expect(bike.sink).toBe(0); // made the far bank
+        expect(player.inCar).toBe(bike); // never thrown on a clean landing
+        expect(player.hp).toBe(hp0);
+        expect(player.score).toBe(7500);
+    }, 120000);
+
+    it('a streetbike that lands nose-first into a wall is spilled', async () => {
+        const { sim } = await riverSim();
+        const { spillRider, SPILL } = await import('../src/sim/bikes.js');
+        const bike = sim.entities.createCar('streetbike', 3900, 14.5 * T, 0, 'player');
+        bike.driver = true;
+        sim.entities.addCar(bike);
+        sim.state.player.inCar = bike;
+        bike.vx = 300;
+        expect(spillRider(bike, 400, SPILL.wall)).toBe(true);
+        expect(sim.state.player.inCar).toBeNull();
+    });
+
     it('sticks a short hop onto the barge waiting below for BARGE LANDING!', async () => {
         const { sim, bg } = await openedBridge();
         bg.barge.y = 14.5 * T; // the hull is under the open span

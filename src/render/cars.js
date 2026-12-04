@@ -2,6 +2,7 @@ import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 import { seen } from './views.js';
 import { cars } from '../state.js';
 import { bodyOf, doorFor, skinOf } from '../vehicles.js';
+import { towCable } from '../sim/tow.js';
 import { carGrime, drawCarBomb } from '../render.js';
 import { tealOf } from '../render-river.js';
 import { INK } from '../palette.js';
@@ -84,6 +85,8 @@ class CarView {
         this.lights.rotation = Math.PI / 2;
         this.top = centred(Texture.EMPTY);
         this.dents = new Graphics();
+        this.chain = new Graphics(); // tow bar: hitch to the hooked car's leading end
+        this.chainOn = false;
         this.dentCount = -1;
         this.bomb = centred(Texture.EMPTY);
         this.bombCanvas = null;
@@ -97,6 +100,7 @@ class CarView {
             this.lights,
             this.top,
             this.dents,
+            this.chain,
             this.bomb,
             this.flap,
             this.turret
@@ -185,6 +189,34 @@ class CarView {
             }
         }
 
+        // tow cable, in the truck's own frame: hitch to the hooked bumper; it hangs and darkens while slack
+        const cable = c.towing ? towCable(c) : null;
+        if (cable || this.chainOn) {
+            this.chain.clear();
+            this.chainOn = !!cable;
+            if (cable) {
+                const ca = Math.cos(-c.angle);
+                const sa = Math.sin(-c.angle);
+                const loc = (wx, wy) => ({
+                    x: (wx - c.x) * ca - (wy - c.y) * sa,
+                    y: (wx - c.x) * sa + (wy - c.y) * ca
+                });
+                const h = loc(cable.hx, cable.hy);
+                const a = loc(cable.ax, cable.ay);
+                if (cable.slack) {
+                    // the spare cable droops to one side
+                    const sag = Math.min(8, Math.sqrt(Math.max(0, cable.len ** 2 - cable.dist ** 2)) / 2);
+                    this.chain
+                        .moveTo(h.x, h.y)
+                        .quadraticCurveTo((h.x + a.x) / 2, (h.y + a.y) / 2 + sag, a.x, a.y)
+                        .stroke({ width: 2, color: '#4a4a46', alpha: 0.85 });
+                } else {
+                    this.chain.moveTo(h.x, h.y).lineTo(a.x, a.y).stroke({ width: 2, color: INK });
+                }
+                this.chain.circle(a.x, a.y, 2).fill({ color: INK }); // the hook
+            }
+        }
+
         // armed or fitted bomb: a small canvas redrawn while it blinks
         this.bomb.visible = !!c.hasBomb && c.hp > 0;
         if (this.bomb.visible) {
@@ -199,7 +231,7 @@ class CarView {
         }
 
         // driver's door flap while jacking / entering / exiting
-        this.flap.visible = c.doorT > 0 && !c.spec.isTank;
+        this.flap.visible = c.doorT > 0 && !c.spec.isTank && !c.spec.bike;
         if (this.flap.visible) {
             this.flap.texture = fromCanvas(doorFor(skin.def.door || c.color));
             this.flap.position.set(l * 0.12, -w / 2);

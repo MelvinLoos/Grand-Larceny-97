@@ -120,5 +120,6 @@ export const game = {
     dprCap: 2,
     touchMode: false, // the on-screen touch controls are showing (see touch.js)
     frameEma: 16,
-    slowTime: 0
+    slowTime: 0,
+    trophy: { found: false, stashed: false } // the one-per-run Unicorn (see sim/trophy.js)
 };

@@ -1,5 +1,5 @@
 import { isWallAt } from '../city.js';
-import { damagePed, damagePlayer, destroyCar, triggerExplosion } from '../combat.js';
+import { damageCar, damagePed, damagePlayer, destroyCar, triggerExplosion } from '../combat.js';
 import { maybePopByBullet } from '../lawforce.js';
 import { bargeContainerSolid } from '../sim/barge.js';
 import { shootLamp } from '../world/lamps.js';
@@ -125,7 +125,7 @@ function stepLob(e, dt, flags) {
             const c = cars[carHash.out[k]];
             if (c.hp <= 0 || (fromPlayer && c === player.inCar) || !carOnLevel(c, level)) continue;
             if (Math.hypot(c.x - gx, c.y - gy) >= c.spec.w * 0.75) continue;
-            c.hp -= damage;
+            damageCar(c, damage);
             spawnFirePool(gx, gy, { fromPlayer });
             audio.molotov(gx, gy);
             if (c.hp <= 0) destroyCar(c, fromPlayer);
@@ -190,7 +190,7 @@ function stepFlame(e, dt, flags) {
         if (fromPlayer && c === player.inCar) continue; // never roast your own ride
         if (!carOnLevel(c, level)) continue;
         if (Math.hypot(c.x - x, c.y - y) >= c.spec.w * 0.75) continue;
-        c.hp -= damage;
+        damageCar(c, damage);
         if (c.hp > 0) ignite(c, 2.0, false);
         else destroyCar(c, fromPlayer);
         removeBullet(e);
@@ -313,7 +313,7 @@ export function updateBullets(dt) {
                 if (Math.hypot(c.x - x, c.y - y) < c.spec.w * 0.75) {
                     if (!explosive) {
                         audio.impact(c.x, c.y, 'metal');
-                        c.hp -= damage;
+                        damageCar(c, damage);
                         shot.x = x;
                         shot.y = y;
                         shot.damage = damage;
@@ -330,7 +330,7 @@ export function updateBullets(dt) {
         if (!hit && !fromPlayer && player.deadTimer <= 0) {
             if (player.inCar) {
                 if (carOnLevel(player.inCar, level) && Math.hypot(player.inCar.x - x, player.inCar.y - y) < 26) {
-                    player.inCar.hp -= damage * 0.5;
+                    damageCar(player.inCar, damage * 0.5);
                     hit = true;
                 }
             } else if (player.level === level && Math.hypot(player.x - x, player.y - y) < 13) {

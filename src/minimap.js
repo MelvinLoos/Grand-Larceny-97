@@ -24,6 +24,7 @@ import { INTERIORS, LANDMARK_INTERIORS } from './interiors.js';
 import { SAFEHOUSES } from './safehouses.js';
 import { GARAGES } from './world/garages.js';
 import { simClock } from './sim/clock.js';
+import { trophyPos } from './sim/trophy.js';
 import { refreshSurfaces } from './records.js';
 
 // --- RADAR + FOLD-OUT CITY MAP ---
@@ -144,8 +145,13 @@ const ICONS = () => [
     })),
     { x: RIVER.star.x, y: RIVER.star.y, kind: 'stunt' },
     { x: barge.x, y: barge.y, kind: 'barge' },
-    ...(mission.active ? [{ x: mission.targetX, y: mission.targetY, kind: 'target' }] : [])
+    ...(mission.active ? [{ x: mission.targetX, y: mission.targetY, kind: 'target' }] : []),
+    ...(game.trophy.found && !game.trophy.stashed ? trophyIcons() : [])
 ];
+function trophyIcons() {
+    const p = trophyPos();
+    return p ? [{ x: p.x, y: p.y, kind: 'trophy' }] : [];
+}
 
 // Draws one icon at (x, y) in canvas px; size is the icon radius. Shared by the radar, the fold-out map and the legend.
 export function drawIcon(g, kind, x, y, r, t) {
@@ -200,6 +206,21 @@ export function drawIcon(g, kind, x, y, r, t) {
         g.fillStyle = '#2b5a8a';
         g.fillRect(r * 0.12, -r * 0.04, r * 0.36, r * 0.48);
         g.restore();
+        return;
+    }
+    if (kind === 'trophy') {
+        // a gold diamond: the Unicorn, once found and until it is stashed
+        g.fillStyle = '#ffd400';
+        g.beginPath();
+        g.moveTo(x, y - r * 1.15);
+        g.lineTo(x + r * 0.85, y);
+        g.lineTo(x, y + r * 1.15);
+        g.lineTo(x - r * 0.85, y);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = INK;
+        g.lineWidth = 1.5;
+        g.stroke();
         return;
     }
     if (kind === 'target') {

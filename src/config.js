@@ -319,7 +319,14 @@ export const pickStation = (spec) => {
     return 'off';
 };
 
-// Vehicle Archetypes
+// Vehicle Archetypes. Optional spec fields (all default to the pre-archetype behaviour when absent):
+//   steer    steering-rate multiplier (1)          armor   damage-taken multiplier, see combat.damageCar (1)
+//   landTol  landing impact before HP loss (420)   lamps   headlamp count (2)
+//   bike     two-wheeler: spills the rider on hard impacts, no door flap
+//   towHook  can hook and tow a driverless car     trophy  one-per-run signature ride
+//   cashBags a wreck bursts $500 cash bags
+//   ownPalette  a grey-mask (`tint`) car painted from its own `colors` instead of the district palette
+// New archetypes are APPENDED at the end: the ECS archetype id and tier records are indices into these keys.
 export const CAR_TYPES = {
     hellcrab: {
         name: 'HELLCRAB GTS',
@@ -525,5 +532,86 @@ export const CAR_TYPES = {
         value: 5000,
         mass: 4,
         stations: { army: 1 }
+    },
+    // --- PR 25 ARCHETYPES (appended: archetype ids are indices into these keys) ---
+    streetbike: {
+        name: 'VOLT RS-600',
+        sprite: 'streetbike',
+        tint: true,
+        w: 14,
+        l: 40,
+        maxSpeed: 560,
+        accel: 430,
+        grip: 0.88,
+        steer: 1.35,
+        armor: 1.15,
+        landTol: 540, // the suspension soaks a normal bridge or roof jump
+        hp: 80,
+        colors: ['#d23a2a', '#2f6db5', '#e0a21b'],
+        bike: true,
+        lamps: 1,
+        value: 900,
+        mass: 0.45,
+        exportValue: 4000,
+        stations: { rush: 3, crash: 2, meter: 1, off: 0.3 }
+    },
+    armored_van: {
+        name: 'STRONGBOX CV',
+        sprite: 'armored_van',
+        w: 34,
+        l: 66,
+        maxSpeed: 340,
+        accel: 175,
+        grip: 0.95,
+        steer: 0.8,
+        armor: 0.5,
+        hp: 300, // armor 0.5 doubles it: ~600 effective, about 2.3x the old 260 hp box van
+        tint: true,
+        ownPalette: true,
+        colors: ['#3a3f47', '#27384f', '#4b5a3a', '#8a7a3a'], // dark steel, navy, olive, gold-trim tan
+        cashBags: true,
+        value: 2000,
+        mass: 3.2,
+        exportValue: 0,
+        stations: { talk: 2, crash: 1, off: 0.5 }
+    },
+    towtruck: {
+        name: 'HOOKER WRECKER',
+        sprite: 'towtruck',
+        w: 35,
+        l: 70,
+        maxSpeed: 380,
+        accel: 230,
+        grip: 0.94,
+        steer: 0.9,
+        armor: 0.85,
+        hp: 280,
+        tint: true,
+        ownPalette: true,
+        colors: ['#d9a21b', '#c0281f', '#e9e4d6', '#2b4a8a'], // industrial yellow, red, white, blue cabs
+        towHook: true,
+        value: 1000,
+        mass: 2.4,
+        exportValue: 2500,
+        stations: { harbor: 3, talk: 1, crash: 1, off: 0.3 }
+    },
+    unicorn: {
+        name: 'NEON MANTA ZR',
+        sprite: 'unicorn',
+        w: 29,
+        l: 58,
+        maxSpeed: 610,
+        accel: 470,
+        grip: 0.93,
+        steer: 1.1,
+        hp: 170,
+        tint: true,
+        ownPalette: true,
+        colors: ['#7a2bd6'], // the signature violet
+        trophy: true,
+        value: 5000,
+        mass: 1.05,
+        exportValue: 20000,
+        stations: { rush: 3, meter: 2, off: 0.2 }
     }
 };

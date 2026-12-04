@@ -89,7 +89,40 @@ const PROFILES = {
     taxi: SEDAN,
     police: SEDAN,
     truck: HEAVY,
-    tank_hull: { ...HEAVY, lfo: 5, lfod: 0.6, tread: true }
+    tank_hull: { ...HEAVY, lfo: 5, lfod: 0.6, tread: true },
+    // PR 25: a high-revving four-cylinder, two heavies, and the trophy car shares the sports voice
+    streetbike: {
+        t1: 'sawtooth',
+        t2: 'triangle',
+        det: 14,
+        r2: 2,
+        g: [0.4, 0.2, 0.3],
+        f0: 70,
+        f1: 260,
+        gears: 5,
+        c0: 260,
+        c1: 900,
+        q: 1.8,
+        lfo: 0,
+        lfod: 0
+    },
+    armored_van: HEAVY,
+    towtruck: { ...HEAVY, f1: 84 },
+    unicorn: {
+        t1: 'triangle',
+        t2: 'sawtooth',
+        det: 9,
+        r2: 1,
+        g: [0.55, 0.18, 0.25],
+        f0: 56,
+        f1: 200,
+        gears: 5,
+        c0: 200,
+        c1: 700,
+        q: 1.6,
+        lfo: 0,
+        lfod: 0
+    }
 };
 
 export const loops = {

@@ -19,6 +19,7 @@ import {
     safehouseExitPoint
 } from './safehouses.js';
 import { audio } from './sim/audio.js';
+import { noteTrophyStashed } from './sim/trophy.js';
 import { simClock } from './sim/clock.js';
 import { worldClock } from './sim/worldclock.js';
 import { game, cars, heat, mission, peds, player } from './state.js';
@@ -253,6 +254,7 @@ function stash(house, slot, car, park = true, seenOverride) {
         }
     }
     showBigBanner('STASHED IN GARAGE', sub, '#7fb2f0');
+    noteTrophyStashed(house.garage[slot].typeKey); // the Unicorn pays its one-time bonus (and banner) on top
     updateHUD();
 }
 

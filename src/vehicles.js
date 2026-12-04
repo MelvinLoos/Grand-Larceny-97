@@ -20,8 +20,39 @@ const DEFS = {
     police: { door: '#1d2a44' },
     taxi: { door: '#f2c21b' },
     truck: { door: '#3b5f9a' },
-    tank_hull: {}
+    tank_hull: {},
+    // ref: the body grey the art was painted in (the recolour scales each pixel by lum / ref)
+    streetbike: { ref: 133 },
+    armored_van: { door: '#2a2f36', ref: 132 },
+    towtruck: { door: '#d9a21b', ref: 128 },
+    unicorn: { protect: true, ref: 156 }
 };
+// Canvas size (px) each PR 25 sprite must have. Drawn length is spec.l, so the aspect ratio sets the drawn width.
+export const SPRITE_DIMS = {
+    streetbike: { w: 32, h: 96 },
+    armored_van: { w: 96, h: 192 },
+    towtruck: { w: 96, h: 192 },
+    unicorn: { w: 64, h: 128 }
+};
+
+// Stand-in hull for a sprite whose PNG is not on disk yet: same canvas size and mask rules as the real art, so
+// tint, shadow, wreck, lights and the garage-bay prop all work through the normal buildSkin pipeline.
+function buildPlaceholder(spec) {
+    const { w, h } = SPRITE_DIMS[spec.sprite] || { w: Math.round(spec.w * 2), h: Math.round(spec.l * 2) };
+    const c = cv(w, h);
+    const g = c.getContext('2d');
+    const r = Math.min(w, h) * 0.22;
+    g.fillStyle = spec.tint ? `rgb(${BODY_GREY}, ${BODY_GREY}, ${BODY_GREY})` : spec.colors[0];
+    g.strokeStyle = INK;
+    g.lineWidth = Math.max(2, w * 0.04);
+    g.beginPath();
+    g.roundRect(g.lineWidth / 2, g.lineWidth / 2, w - g.lineWidth, h - g.lineWidth, r);
+    g.fill();
+    g.stroke();
+    g.fillStyle = 'rgba(20, 19, 15, 0.7)'; // windscreen band
+    g.fillRect(w * 0.16, h * 0.3, w * 0.68, h * 0.12);
+    return c;
+}
 // Tank turret art: the ring centre of the hull and the pivot of the turret, in sprite pixels
 const HULL_RING = { x: 48, y: 78 };
 const TURRET_PIVOT = { x: 47, y: 118 };
@@ -109,7 +140,11 @@ const LIVERIES = {
     }
 };
 // Roof light bars per sprite, in sprite pixels (police.png is 64x128, the truck 96x192)
-const LIGHTS = { police: [{ x0: 16, x1: 47, y: 61, h: 6, c: ['#d23a2a', '#3b82f6'] }] };
+const LIGHTS = {
+    police: [{ x0: 16, x1: 47, y: 61, h: 6, c: ['#d23a2a', '#3b82f6'] }],
+    // tow truck: amber beacon bar on the cab roof, lit while a car is hooked (lightsOnly: strobing but silent)
+    towtruck: [{ x0: 34, x1: 62, y: 63, h: 5, c: ['#ffb020', '#ff7a1a'] }]
+};
 
 // Repaint the truck's blue cab (and nothing else: the windshield is a different hue)
 function remapAccent(src, hex) {
@@ -284,15 +319,24 @@ function buildSkin(spec, imgs) {
 
 export async function bakeVehicles() {
     const names = [...Object.keys(DEFS), 'tank_turret'];
-    const loaded = await Promise.all(names.map((n) => loadImage(URLS[`./assets/sprites/vehicles/${n}.png`], 6000)));
+    // A name with no PNG on disk has no URL: never request `undefined` (a 404 would be a console error)
+    const loaded = await Promise.all(
+        names.map((n) => {
+            const url = URLS[`./assets/sprites/vehicles/${n}.png`];
+            return url ? loadImage(url, 6000) : null;
+        })
+    );
     const imgs = {};
     names.forEach((n, i) => {
         if (loaded[i]) imgs[n] = loaded[i];
     });
     for (const [key, spec] of Object.entries(CAR_TYPES)) {
+        if (spec.sprite && !imgs[spec.sprite] && SPRITE_DIMS[spec.sprite]) imgs[spec.sprite] = buildPlaceholder(spec);
         if (!spec.sprite || !imgs[spec.sprite]) continue; // missing art -> vector fallback
         const skin = buildSkin(spec, imgs);
-        if (skin.tintable) for (const hex of VEHICLE_PALETTE) bodyOf({ color: hex, hp: 1 }, skin); // pre-bake every paint
+        if (skin.tintable)
+            for (const hex of [...VEHICLE_PALETTE, ...(spec.ownPalette ? spec.colors : [])])
+                bodyOf({ color: hex, hp: 1 }, skin); // pre-bake every paint
         SKINS[key] = skin;
     }
 }
@@ -305,7 +349,7 @@ export function bodyOf(c, skin) {
     if (!skin.tintable) return skin.plain;
     let m = skin.tints.get(c.color);
     if (!m) {
-        m = boxScale(recolor(skin.raw, c.color, skin.def.protect), skin.tw, skin.th);
+        m = boxScale(recolor(skin.raw, c.color, skin.def.protect, skin.def.ref), skin.tw, skin.th);
         skin.tints.set(c.color, m);
     }
     return m;
