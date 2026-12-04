@@ -319,7 +319,13 @@ export const pickStation = (spec) => {
     return 'off';
 };
 
-// Vehicle Archetypes
+// Vehicle Archetypes. Optional spec fields (all default to the pre-archetype behaviour when absent):
+//   steer    steering-rate multiplier (1)          armor   damage-taken multiplier, see combat.damageCar (1)
+//   landTol  landing impact before HP loss (420)   lamps   headlamp count (2)
+//   bike     two-wheeler: spills the rider on hard impacts, no door flap
+//   towHook  can hook and tow a driverless car     trophy  one-per-run signature ride
+//   cashBags a wreck bursts $500 cash bags
+// New archetypes are APPENDED at the end: the ECS archetype id and tier records are indices into these keys.
 export const CAR_TYPES = {
     hellcrab: {
         name: 'HELLCRAB GTS',

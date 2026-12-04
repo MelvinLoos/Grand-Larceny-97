@@ -192,7 +192,7 @@ export class Lighting {
                     const fx = c.x + ca * len * 0.5;
                     const fy = c.y + sa * len * 0.5;
                     const hs = skin.dw * 0.3;
-                    for (const sgn of [-1, 1]) {
+                    for (const sgn of (c.spec.lamps ?? 2) === 1 ? [0] : [-1, 1]) {
                         const lx = fx - sa * hs * sgn;
                         const ly = fy + ca * hs * sgn;
                         lights.add(KIND.CONE, lx, ly, c.angle, 230, HEADLIGHT, 0.8, 0, 0.36);

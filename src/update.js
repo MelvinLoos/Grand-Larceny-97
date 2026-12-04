@@ -19,6 +19,7 @@ import {
     walkBlockedAt
 } from './city.js';
 import {
+    damageCar,
     damagePed,
     damagePlayer,
     destroyCar,
@@ -748,7 +749,10 @@ export function update(dt) {
                 // Steering scales smoothly with vehicle movement (Tank can pivot in place!)
                 const steerFactor = spec.isTank
                     ? 2.2
-                    : Math.min(1, Math.abs(forwardSpeed) / 95) * (forwardSpeed >= -5 ? 1 : -1) * 3.1;
+                    : Math.min(1, Math.abs(forwardSpeed) / 95) *
+                      (forwardSpeed >= -5 ? 1 : -1) *
+                      3.1 *
+                      (spec.steer ?? 1);
                 if (it.stickOn) {
                     const turn = Math.max(-1, Math.min(1, headingErr / 0.5)) * Math.abs(steerFactor) * dt;
                     car.angle += Math.abs(turn) > Math.abs(headingErr) ? headingErr : turn;
@@ -983,7 +987,7 @@ export function update(dt) {
                 c.x = nx;
             } else {
                 if (Math.abs(c.vx) > 190) {
-                    c.hp -= Math.abs(c.vx) * 0.06;
+                    damageCar(c, Math.abs(c.vx) * 0.06);
                     bump(c, Math.abs(c.vx));
                     if (c === player.inCar) {
                         camera.shake = Math.max(camera.shake, 5);
@@ -1008,7 +1012,7 @@ export function update(dt) {
                 c.y = ny;
             } else {
                 if (Math.abs(c.vy) > 190) {
-                    c.hp -= Math.abs(c.vy) * 0.06;
+                    damageCar(c, Math.abs(c.vy) * 0.06);
                     bump(c, Math.abs(c.vy));
                     if (c === player.inCar) {
                         camera.shake = Math.max(camera.shake, 5);
@@ -1086,8 +1090,8 @@ export function update(dt) {
                     } else if (o.spec.isTank && o === player.inCar && c.hp > 0) {
                         destroyCar(c, true);
                     } else {
-                        c.hp -= relV * 0.08 * cShare;
-                        o.hp -= relV * 0.08 * (1 - cShare);
+                        damageCar(c, relV * 0.08 * cShare);
+                        damageCar(o, relV * 0.08 * (1 - cShare));
                     }
                 }
                 const avgVx = (c.vx * cm + o.vx * om) / (cm + om);

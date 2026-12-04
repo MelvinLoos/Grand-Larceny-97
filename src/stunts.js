@@ -1,5 +1,5 @@
 import { audio } from './sim/audio.js';
-import { triggerWastedOrBusted } from './combat.js';
+import { damageCar, triggerWastedOrBusted } from './combat.js';
 import {
     BASCULE_K,
     BASCULE_MIN,
@@ -161,7 +161,7 @@ export function updateCarVertical(c, dt) {
             c.vx *= 0.25;
             c.vy *= 0.25;
             audio.crash(c.x, c.y, 420);
-            c.hp -= 12;
+            damageCar(c, 12);
             if (c === player.inCar) camera.shake = Math.max(camera.shake, 10);
         }
         const zPrev = c.z;
@@ -262,7 +262,8 @@ function land(c, s) {
             PF.SQUARE
         );
     }
-    if (impact > 420) c.hp -= (impact - 420) * 0.12;
+    const tol = c.spec.landTol ?? 420;
+    if (impact > tol) damageCar(c, (impact - tol) * 0.12);
     if (c !== player.inCar || !j) return;
 
     camera.shake = Math.max(camera.shake, 12);
@@ -320,7 +321,7 @@ function escapeSolid(c) {
     }
     c.vx *= 0.2;
     c.vy *= 0.2;
-    c.hp -= 15;
+    damageCar(c, 15);
 }
 
 // Garage stunts (player only). Landing on a different structure's deck is a ROOF-TO-ROOF! (kicker over the avenue onto

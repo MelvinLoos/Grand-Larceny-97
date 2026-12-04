@@ -508,7 +508,7 @@ export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul =
         if (c.hp <= 0 || (c.level !== level && !c.airborne)) continue;
         const d = Math.hypot(c.x - x, c.y - y);
         if (d < radius * 1.1) {
-            c.hp -= (1 - d / (radius * 1.15)) * 210 * dmgMul;
+            damageCar(c, (1 - d / (radius * 1.15)) * 210 * dmgMul);
             if (c.hp <= 0) destroyCar(c, fromPlayer);
         }
     }
@@ -520,6 +520,14 @@ export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul =
             damagePlayer((1 - dp / radius) * 95 * dmgMul);
         }
     }
+}
+
+// Every point of damage a car takes goes through here, so an archetype's `armor` multiplier (default 1) applies
+// uniformly to ramming, bullets, blasts and landings. Fire burn stays raw. Returns the HP actually removed.
+export function damageCar(c, amt) {
+    const dealt = amt * (c.spec?.armor ?? 1);
+    c.hp -= dealt;
+    return dealt;
 }
 
 export function destroyCar(car, byPlayer = true) {
