@@ -6,7 +6,7 @@ import { audio } from './audio.js';
 import { hookPressed } from './input.js';
 
 // --- TOW TRUCK HOOK ---
-// H (or the touch HOOK button) in a `towHook` car hooks the nearest driverless car whose end is within REACH of the
+// T (or the touch HOOK button) in a `towHook` car hooks the nearest driverless car whose end is within REACH of the
 // hitch behind the truck, or lets go. The towed car is a trailer: its leading end is held BAR px behind the hitch and
 // its heading relaxes onto the bar. `truck.towing` / `towed.towedBy` are non-enumerable on the car (see ecs/cars.js).
 // Everything here is deterministic: no simRand draws.

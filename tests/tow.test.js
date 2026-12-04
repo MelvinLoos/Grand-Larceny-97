@@ -24,9 +24,9 @@ function rig(ctx, type = 'bumbler') {
     return { truck, target };
 }
 const press = (sim) => {
-    sim.state.keys.KeyH = true;
+    sim.state.keys.KeyT = true;
     sim.tick(1);
-    sim.state.keys.KeyH = false;
+    sim.state.keys.KeyT = false;
     sim.tick(1);
 };
 
@@ -140,9 +140,9 @@ describe('tow hook', () => {
         const { sim } = ctx;
         const { truck } = rig(ctx);
         const rng0 = sim.rng.getState();
-        sim.state.keys.KeyH = true;
+        sim.state.keys.KeyT = true;
         ctx.tow.updateTow(1 / 60);
-        sim.state.keys.KeyH = false;
+        sim.state.keys.KeyT = false;
         ctx.tow.updateTow(1 / 60);
         expect(truck.towing).not.toBeNull();
         ctx.tow.releaseTow(truck);

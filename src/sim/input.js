@@ -101,13 +101,13 @@ export function footCommand(it) {
     return foot;
 }
 
-// True once per press of H (or the touch HOOK button, which presses KeyH)
+// True once per press of T (or the touch HOOK button, which presses KeyT)
 export function hookPressed() {
-    if (keys['KeyH'] && !inputState.hookLatch) {
+    if (keys['KeyT'] && !inputState.hookLatch) {
         inputState.hookLatch = true;
         return true;
     }
-    if (!keys['KeyH']) inputState.hookLatch = false;
+    if (!keys['KeyT']) inputState.hookLatch = false;
     return false;
 }
 
