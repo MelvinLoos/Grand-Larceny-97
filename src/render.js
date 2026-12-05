@@ -20,7 +20,10 @@ import {
     T_ROAD_X,
     T_WATER
 } from './config.js';
-import { groundAt } from './districts.js';
+import { D_DOWNTOWN, D_HARBOR, D_MIDTOWN, D_PARKSIDE, districtAtTile, groundAt } from './districts.js';
+import { PARKWAY } from './world/plan.js';
+import { isArterialRoad } from './world/roadclass.js';
+import { barriersAt } from './world/barriers.js';
 // The drawing context of the routine being baked: these Canvas 2D routines are art generators for the Pixi renderer and
 // only ever run onto offscreen canvases (see render/bake.js)
 let ctx = null;
@@ -55,6 +58,7 @@ import {
     camera,
     cars,
     exportBoard,
+    mapGrid,
     mission,
     payphones,
     player,
@@ -786,6 +790,136 @@ function drawBankAlleyMark(tx, ty) {
     ctx.restore();
 }
 
+// --- SHORELINE AUTOTILE (pass 1 / A1) ---
+// Shallows, foam and stepped corners on every water tile that meets land. Pure ground art: it reads mapGrid / bldgMeta
+// only, stays inside its own tile (a baked 4x4 page never bleeds) and sits UNDER the seawall barriers, which are drawn
+// after it. Flat bands and square notches only: no gradients, no arcs, so it matches the flat-shaded buildings.
+const SHORE_WALL = 16; // seawall parapet width inside the water tile (river.js BANK_W): the shallows start behind it
+const SHORE_STEPS = [
+    { d: 46, color: 'rgba(120, 205, 215, 0.12)' },
+    { d: 30, color: 'rgba(150, 225, 230, 0.14)' }
+];
+const isShoreLand = (tx, ty) => {
+    const t = mapGrid[ty]?.[tx];
+    return t !== undefined && t !== T_WATER && t !== T_RAMP && bldgMeta[ty]?.[tx]?.kind !== 'bridge';
+};
+// A broken foam cell: keyed by world position, so the dashes run on unbroken across tile (and page) borders
+const foamCell = (cx, cy, k) => (((cx * 73856093) ^ (cy * 19349663) ^ (k * 83492791)) >>> 0) % 5 !== 0;
+function drawShoreline(tx, ty, x, y) {
+    const n = isShoreLand(tx, ty - 1);
+    const e = isShoreLand(tx + 1, ty);
+    const s = isShoreLand(tx, ty + 1);
+    const w = isShoreLand(tx - 1, ty);
+    const ne = isShoreLand(tx + 1, ty - 1);
+    const se = isShoreLand(tx + 1, ty + 1);
+    const sw = isShoreLand(tx - 1, ty + 1);
+    const nw = isShoreLand(tx - 1, ty - 1);
+    if (!(n || e || s || w || ne || se || sw || nw)) {
+        ctx.fillStyle = 'rgba(6, 30, 72, 0.12)'; // open water: a shade deeper away from the coast
+        ctx.fillRect(x, y, TILE + 1, TILE + 1);
+        return;
+    }
+    for (const { d, color } of SHORE_STEPS) {
+        const a = d - SHORE_WALL;
+        ctx.fillStyle = color;
+        ctx.beginPath(); // one path per step: overlapping rects fill as a union, so corners never double their alpha
+        if (n) ctx.rect(x, y + SHORE_WALL, TILE + 1, a);
+        if (s) ctx.rect(x, y + TILE - d, TILE + 1, a);
+        if (w) ctx.rect(x + SHORE_WALL, y, a, TILE + 1);
+        if (e) ctx.rect(x + TILE - d, y, a, TILE + 1);
+        // land on a diagonal only: a square notch hugging that corner
+        if (nw && !n && !w) ctx.rect(x, y, a, a);
+        if (ne && !n && !e) ctx.rect(x + TILE - a, y, a, a);
+        if (sw && !s && !w) ctx.rect(x, y + TILE - a, a, a);
+        if (se && !s && !e) ctx.rect(x + TILE - a, y + TILE - a, a, a);
+        ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(236, 244, 240, 0.55)'; // foam: a broken light line right behind the seawall
+    for (let k = 0; k < TILE; k += 12) {
+        const cx = tx * 12 + k / 12;
+        const cy = ty * 12 + k / 12;
+        if (n && foamCell(cx, ty, 1)) ctx.fillRect(x + k, y + SHORE_WALL, 12, 3);
+        if (s && foamCell(cx, ty, 2)) ctx.fillRect(x + k, y + TILE - SHORE_WALL - 3, 12, 3);
+        if (w && foamCell(tx, cy, 3)) ctx.fillRect(x + SHORE_WALL, y + k, 3, 12);
+        if (e && foamCell(tx, cy, 4)) ctx.fillRect(x + TILE - SHORE_WALL - 3, y + k, 3, 12);
+    }
+}
+
+// --- ROAD HIERARCHY (pass 1 / B1) ---
+// Primary arterials (world/roadclass.js) read first: darker asphalt and a solid double-yellow centre line. Local streets
+// get lighter asphalt and a faded dash. Colour and paint only: the lane coordinates (LANE_OFFSET) are untouched.
+const ARTERIAL_LINE = 'rgba(232, 184, 36, 0.92)';
+const LOCAL_DASH = 'rgba(201, 198, 180, 0.55)';
+
+// --- STREET FURNITURE (pass 1 / D4) ---
+// Flat decals on plain pavement beside an arterial: a glass bus shelter (seen from above) on a mid-block face, and a
+// forecourt canopy on some Midtown / Harbor corner lots. Ground art only: a tile that holds any barrier (signal poles,
+// fences) or any meta is skipped, and the hash picks which tiles qualify, so the layout is stable without any RNG.
+function drawBusShelter(x, y, d) {
+    const horiz = d === 1 || d === 3; // road to the N / S: the shelter lies along that kerb
+    const w = horiz ? 46 : 22;
+    const h = horiz ? 22 : 46;
+    let px = x + (TILE - w) / 2;
+    let py = y + (TILE - h) / 2;
+    if (d === 0) px = x + TILE - w - 8;
+    else if (d === 2) px = x + 8;
+    else if (d === 1) py = y + TILE - h - 8;
+    else py = y + 8;
+    ctx.fillStyle = 'rgba(20, 19, 15, 0.16)';
+    ctx.fillRect(px + 3, py + 3, w, h);
+    ctx.fillStyle = 'rgba(176, 222, 232, 0.7)';
+    ctx.fillRect(px, py, w, h);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(px, py, w, h);
+    ctx.fillStyle = 'rgba(20, 19, 15, 0.3)'; // bench slats
+    if (horiz) ctx.fillRect(px + 6, py + h / 2 - 1, w - 12, 3);
+    else ctx.fillRect(px + w / 2 - 1, py + 6, 3, h - 12);
+    ctx.fillStyle = '#1d4f9a'; // route roundel at the end of the shelter
+    ctx.beginPath();
+    ctx.arc(horiz ? px + w + 8 : px + w / 2, horiz ? py + h / 2 : py + h + 8, 5, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+function drawGasCanopy(x, y, di) {
+    const cx = x + 22;
+    const cy = y + 40;
+    const w = 100;
+    const h = 62;
+    ctx.fillStyle = 'rgba(20, 19, 15, 0.18)';
+    ctx.fillRect(cx + 4, cy + 4, w, h);
+    ctx.fillStyle = di === D_HARBOR ? '#cfc8b4' : '#dcd2c2';
+    ctx.fillRect(cx, cy, w, h);
+    ctx.fillStyle = ROUTE; // brand fascia
+    ctx.fillRect(cx, cy, w, 9);
+    ctx.fillStyle = 'rgba(20, 19, 15, 0.22)'; // the two pump islands show through as ridges
+    ctx.fillRect(cx + 18, cy + 24, 6, 30);
+    ctx.fillRect(cx + w - 24, cy + 24, 6, 30);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx, cy, w, h);
+}
+
+function drawStreetFurniture(tx, ty, x, y) {
+    if (bldgMeta[ty][tx] || barriersAt(tx, ty)) return;
+    let roads = 0;
+    let art = -1;
+    for (let d = 0; d < 4; d++) {
+        const nx = tx + DIR_VECS[d].dx;
+        const ny = ty + DIR_VECS[d].dy;
+        const nt = mapGrid[ny]?.[nx];
+        if (nt !== T_ROAD_H && nt !== T_ROAD_V && nt !== T_ROAD_X) continue;
+        roads++;
+        if (art < 0 && isArterialRoad(nx, ny, nt)) art = d;
+    }
+    if (art < 0) return;
+    const h = ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
+    const di = districtAtTile(tx, ty);
+    if (roads >= 2) {
+        if ((di === D_HARBOR || di === D_MIDTOWN) && h % 17 === 0) drawGasCanopy(x, y, di);
+    } else if (h % 7 === 0) drawBusShelter(x, y, art);
+}
+
 // One ground tile at world (x, y). Bakers pass `out = null`; the live renderer collects building tiles in `out`.
 export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings) {
     if (t === T_WATER) {
@@ -804,6 +938,7 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
         }
         ctx.stroke();
         ctx.lineCap = 'butt';
+        drawShoreline(tx, ty, x, y);
         drawWaterDecor(ctx, tx, ty, x, y, nowMs);
         drawTileBarriers(ctx, tx, ty);
         const edgeH = ty === 0 || ty === MAP_SIZE - 1,
@@ -862,6 +997,7 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
             if (lot) drawApronTile(lot, apronEdge[ty * MAP_SIZE + tx], tx, ty, x, y, gd.walk);
             const kerb = curbKind[ty * MAP_SIZE + tx];
             if (kerb) drawKerbPaint(kerb, curbEdge[ty * MAP_SIZE + tx], x, y);
+            if (!lot && !kerb && t === T_PAVEMENT) drawStreetFurniture(tx, ty, x, y);
             drawTileBarriers(ctx, tx, ty); // fences, wickets and bollards live on pavement tiles
         }
     } else if (t === T_ALLEY) {
@@ -888,12 +1024,16 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
     } else if (t === T_ROAD_H || t === T_ROAD_V || t === T_ROAD_X) {
         const gd = groundAt(tx, ty);
         const curb = gd.walk;
-        ctx.fillStyle = gd.road;
+        const arterial = isArterialRoad(tx, ty, t);
+        ctx.fillStyle = shade(gd.road, arterial ? 0.88 : 1.1);
         ctx.fillRect(x, y, TILE + 1, TILE + 1);
         ctx.drawImage(GRIME[gd.concrete ? 'concrete' : 'road'][(tx * 5 + ty * 11) & 3], x, y, TILE + 1, TILE + 1);
-        ctx.fillStyle = '#c9c6b4';
+        ctx.fillStyle = arterial ? ARTERIAL_LINE : LOCAL_DASH;
         if (t === T_ROAD_H) {
-            for (let d = 12; d < TILE; d += 36) ctx.fillRect(x + d, y + TILE * 0.5 - 2, 20, 4);
+            if (arterial) {
+                ctx.fillRect(x, y + TILE * 0.5 - 5, TILE + 1, 3);
+                ctx.fillRect(x, y + TILE * 0.5 + 2, TILE + 1, 3);
+            } else for (let d = 12; d < TILE; d += 36) ctx.fillRect(x + d, y + TILE * 0.5 - 2, 20, 4);
             ctx.fillStyle = curb;
             ctx.fillRect(x, y, TILE + 1, 10);
             ctx.fillRect(x, y + TILE - 10, TILE + 1, 10);
@@ -908,7 +1048,10 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
                 ctx.fillText(STREETS_H[(ty - 2) / 4 + 1], x + TILE * 0.5, y + 26);
             }
         } else if (t === T_ROAD_V) {
-            for (let d = 12; d < TILE; d += 36) ctx.fillRect(x + TILE * 0.5 - 2, y + d, 4, 20);
+            if (arterial) {
+                ctx.fillRect(x + TILE * 0.5 - 5, y, 3, TILE + 1);
+                ctx.fillRect(x + TILE * 0.5 + 2, y, 3, TILE + 1);
+            } else for (let d = 12; d < TILE; d += 36) ctx.fillRect(x + TILE * 0.5 - 2, y + d, 4, 20);
             ctx.fillStyle = curb;
             ctx.fillRect(x, y, 10, TILE + 1);
             ctx.fillRect(x + TILE - 10, y, 10, TILE + 1);
@@ -955,6 +1098,176 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
         // a bascule crossing arm stands on the road itself (PR 16): it must be baked like any other barrier
         drawTileBarriers(ctx, tx, ty);
     }
+}
+
+// --- BOROUGH ROOF VOCABULARY (pass 1 / C2) ---
+// Plain buildings (no compound, interior, emblem or roof detail) get a roof that tells the borough apart by silhouette
+// and not just by colour. Everything is baked into the cached roof texture, deterministic from the tile hash (no RNG).
+const tileHash = (tx, ty) => ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
+// Roof axis of one tile: its longer side, or a stable per-tile coin flip when it is (nearly) square
+const roofAlongX = (b, rw, rh) => (Math.abs(rw - rh) > 6 ? rw >= rh : (tileHash(b.tx, b.ty) & 1) === 0);
+
+// Parkside: a pitched roof, ridge down the long axis, lit and shaded slopes, shingle courses, the odd chimney
+function drawPitchedRoof(b, x0, y0, rw, rh) {
+    const ax = roofAlongX(b, rw, rh);
+    ctx.fillStyle = 'rgba(255, 244, 220, 0.17)';
+    if (ax) ctx.fillRect(x0, y0, rw, rh / 2);
+    else ctx.fillRect(x0, y0, rw / 2, rh);
+    ctx.fillStyle = 'rgba(20, 19, 15, 0.2)';
+    if (ax) ctx.fillRect(x0, y0 + rh / 2, rw, rh / 2);
+    else ctx.fillRect(x0 + rw / 2, y0, rw / 2, rh);
+    ctx.strokeStyle = 'rgba(20, 19, 15, 0.13)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let k = 9; k < (ax ? rh : rw) / 2 - 2; k += 9)
+        for (const sgn of [-1, 1]) {
+            if (ax) {
+                ctx.moveTo(x0 + 2, y0 + rh / 2 + sgn * k);
+                ctx.lineTo(x0 + rw - 2, y0 + rh / 2 + sgn * k);
+            } else {
+                ctx.moveTo(x0 + rw / 2 + sgn * k, y0 + 2);
+                ctx.lineTo(x0 + rw / 2 + sgn * k, y0 + rh - 2);
+            }
+        }
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (ax) {
+        ctx.moveTo(x0, y0 + rh / 2);
+        ctx.lineTo(x0 + rw, y0 + rh / 2);
+    } else {
+        ctx.moveTo(x0 + rw / 2, y0);
+        ctx.lineTo(x0 + rw / 2, y0 + rh);
+    }
+    ctx.stroke();
+    if (tileHash(b.tx, b.ty) % 3 === 0) {
+        ctx.fillStyle = shade(b.meta.roof, 0.6);
+        ctx.lineWidth = 1.5;
+        const cx = ax ? x0 + rw * 0.68 - 6 : x0 + rw / 2 - 6;
+        const cy = ax ? y0 + rh / 2 - 6 : y0 + rh * 0.68 - 6;
+        ctx.fillRect(cx, cy, 12, 12);
+        ctx.strokeRect(cx, cy, 12, 12);
+    }
+}
+
+// Harbor: corrugated sheet roofs; sawtooth skylights on half of them, turbine vents on the rest
+function drawShedRoof(b, x0, y0, rw, rh) {
+    const ax = roofAlongX(b, rw, rh);
+    ctx.strokeStyle = 'rgba(20, 19, 15, 0.2)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let k = 8; k < (ax ? rw : rh) - 2; k += 9) {
+        if (ax) {
+            ctx.moveTo(x0 + k, y0 + 2);
+            ctx.lineTo(x0 + k, y0 + rh - 2);
+        } else {
+            ctx.moveTo(x0 + 2, y0 + k);
+            ctx.lineTo(x0 + rw - 2, y0 + k);
+        }
+    }
+    ctx.stroke();
+    if (b.meta.style % 2 === 0) {
+        for (let k = 14; k < (ax ? rw : rh) - 20; k += 28) {
+            ctx.fillStyle = 'rgba(190, 232, 238, 0.55)'; // the glazed face of the tooth
+            if (ax) ctx.fillRect(x0 + k, y0 + 4, 7, rh - 8);
+            else ctx.fillRect(x0 + 4, y0 + k, rw - 8, 7);
+            ctx.fillStyle = 'rgba(20, 19, 15, 0.18)'; // its shaded slope
+            if (ax) ctx.fillRect(x0 + k + 7, y0 + 4, 12, rh - 8);
+            else ctx.fillRect(x0 + 4, y0 + k + 7, rw - 8, 12);
+        }
+    } else {
+        ctx.lineWidth = 1.5;
+        for (const f of [0.3, 0.7]) {
+            ctx.beginPath();
+            ctx.arc(x0 + rw * (ax ? f : 0.5), y0 + rh * (ax ? 0.5 : f), Math.min(rw, rh) * 0.09 + 3, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(20, 19, 15, 0.25)';
+            ctx.fill();
+            ctx.strokeStyle = INK;
+            ctx.stroke();
+        }
+    }
+}
+
+// Downtown: curtain-wall sheen across the plate, and an HVAC bank on the roofs that carry no helipad / plant / pool
+function drawTowerRoof(b, x0, y0, rw, rh) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, y0, rw, rh);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+    ctx.beginPath();
+    ctx.moveTo(x0, y0 + rh * 0.55);
+    ctx.lineTo(x0 + rw * 0.45, y0);
+    ctx.lineTo(x0 + rw * 0.62, y0);
+    ctx.lineTo(x0, y0 + rh * 0.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+    ctx.beginPath();
+    ctx.moveTo(x0 + rw * 0.55, y0 + rh);
+    ctx.lineTo(x0 + rw, y0 + rh * 0.45);
+    ctx.lineTo(x0 + rw, y0 + rh * 0.62);
+    ctx.lineTo(x0 + rw * 0.72, y0 + rh);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    if (b.meta.style !== 3) return;
+    ctx.fillStyle = shade(b.meta.roof, 0.78);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 3; i++) {
+        const ux = x0 + rw * (0.16 + i * 0.27);
+        const uy = y0 + rh * 0.66;
+        const uw = rw * 0.2;
+        const uh = rh * 0.16;
+        ctx.fillRect(ux, uy, uw, uh);
+        ctx.strokeRect(ux, uy, uw, uh);
+        ctx.beginPath();
+        ctx.arc(ux + uw / 2, uy + uh / 2, Math.min(uw, uh) * 0.32, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+}
+
+// Midtown: tar-and-gravel roofs, and billboard frames on the first block row facing the crosstown expressway
+function drawMidtownRoof(b, x0, y0, rw, rh) {
+    ctx.fillStyle = 'rgba(14, 12, 18, 0.22)';
+    ctx.fillRect(x0, y0, rw, rh);
+    let r = tileHash(b.tx, b.ty) || 1;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+    for (let i = 0; i < 16; i++) {
+        r = (Math.imul(r, 1664525) + 1013904223) >>> 0;
+        const fx = (r & 0xffff) / 0xffff;
+        r = (Math.imul(r, 1664525) + 1013904223) >>> 0;
+        const fy = (r & 0xffff) / 0xffff;
+        ctx.fillRect(x0 + 4 + fx * (rw - 10), y0 + 4 + fy * (rh - 10), 2, 2);
+    }
+    if (!PARKWAY || b.ty !== PARKWAY.y1 + 2) return;
+    const bw = rw * 0.76;
+    const bh = rh * 0.24;
+    const bx = x0 + rw * 0.12;
+    const by = y0 + rh * 0.1;
+    ctx.fillStyle = 'rgba(20, 19, 15, 0.3)';
+    ctx.fillRect(bx + 3, by + 3, bw, bh);
+    ctx.fillStyle = '#191722';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = b.meta.neon || '#ff2bd6';
+    ctx.globalAlpha = 0.9;
+    ctx.fillRect(bx + 3, by + 3, bw - 6, bh - 6);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.fillStyle = '#191722';
+    ctx.fillRect(bx + bw * 0.2, by + bh, 5, rh * 0.12);
+    ctx.fillRect(bx + bw * 0.8 - 5, by + bh, 5, rh * 0.12);
+}
+
+function drawRoofVocab(di, b, x0, y0, rw, rh) {
+    if (di === D_PARKSIDE) drawPitchedRoof(b, x0, y0, rw, rh);
+    else if (di === D_HARBOR) drawShedRoof(b, x0, y0, rw, rh);
+    else if (di === D_DOWNTOWN) drawTowerRoof(b, x0, y0, rw, rh);
+    else if (di === D_MIDTOWN) drawMidtownRoof(b, x0, y0, rw, rh);
 }
 
 // The roof plate of a building drawn at (x0, y0), rw x rh (screen px): colour plate, grime, trim, neon, helipad/AC/pool.
@@ -1037,10 +1350,22 @@ export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
 
     ctx.globalAlpha = 1;
     bayFront?.();
+    const plain =
+        b.meta.kind === 'building' &&
+        !b.meta.compound &&
+        !b.meta.interior &&
+        !b.meta.roofDetail &&
+        !b.meta.emblem &&
+        !b.meta.canopy &&
+        !b.meta.curb;
+    const di = plain ? districtAtTile(b.tx, b.ty) : -1;
+    // Parkside and Harbor roofs REPLACE the generic helipad / plant / pool dressing: a pool or a helipad on a rowhouse or
+    // a shed reads wrong. Downtown and Midtown keep it and gain detail on top.
+    const owned = di === D_PARKSIDE || di === D_HARBOR;
 
-    if (b.meta.style === 0) {
+    if (!owned && b.meta.style === 0) {
         drawHelipad(x0, y0, rw, rh);
-    } else if (b.meta.style === 1) {
+    } else if (!owned && b.meta.style === 1) {
         ctx.fillStyle = shade(b.meta.roof, 0.72);
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.5;
@@ -1048,7 +1373,7 @@ export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
         ctx.strokeRect(x0 + rw * 0.2, y0 + rh * 0.22, rw * 0.22, rh * 0.22);
         ctx.fillRect(x0 + rw * 0.55, y0 + rh * 0.55, rw * 0.25, rh * 0.22);
         ctx.strokeRect(x0 + rw * 0.55, y0 + rh * 0.55, rw * 0.25, rh * 0.22);
-    } else if (b.meta.style === 2) {
+    } else if (!owned && b.meta.style === 2) {
         ctx.fillStyle = WATER;
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.5;
@@ -1056,6 +1381,7 @@ export function drawRoofTop(b, x0, y0, rw, rh, bayFront) {
         ctx.strokeRect(x0 + rw * 0.25, y0 + rh * 0.25, rw * 0.5, rh * 0.5);
     }
 
+    if (plain) drawRoofVocab(di, b, x0, y0, rw, rh);
     if (b.meta.canopy) drawCanopyBand(b.meta.canopy, x0, y0, rw, rh);
     if (b.meta.roofDetail) drawRoofDetail(b.meta.roofDetail, x0, y0, rw, rh);
     if (b.meta.curb) drawRoofCurb(b.meta.curb, x0, y0, rw, rh);
