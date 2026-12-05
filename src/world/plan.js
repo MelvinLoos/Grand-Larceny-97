@@ -1,10 +1,9 @@
 import { MAP_SIZE, PARKWAY_ROW, TILE, blockOrigin } from '../config.js';
-// --- THE CROSSTOWN PARKWAY (block row 11) ---
-// One whole block row across the map: a mown park strip on the north row, the expressway on the middle row, park and
-// service aprons on the south row. The band is a LIMITED-ACCESS speedway: local N-S avenues are severed at both median
-// rows and T into the parallel surface avenues instead, so only the authored slip-ramp interchanges below reach the
-// carriageway. Because the carriageway row itself is never cut, the expressway runs unbroken from the west coast to the
-// east, over the channel on a bascule bridge. The band separates the two northern boroughs from the two southern ones.
+// --- THE CROSSTOWN GREENWAY (block row 11) ---
+// One whole block row across the map, now pure parkland: lawn on all three rows. It separates the two northern boroughs
+// from the two southern ones, and only the four arterial columns below run straight across it (the perimeter avenues
+// and the two district arterials). Every other N-S avenue is severed at the band and T's into the parallel surface
+// avenues (y=46 / y=50), exactly as it did when the band carried the old expressway. The highway lives in the Beltway.
 export const PARKWAY =
     PARKWAY_ROW < 0
         ? null
@@ -13,7 +12,7 @@ export const PARKWAY =
               y0: blockOrigin(PARKWAY_ROW),
               y1: blockOrigin(PARKWAY_ROW) + 2,
               promenade: blockOrigin(PARKWAY_ROW),
-              expressway: blockOrigin(PARKWAY_ROW) + 1,
+              centre: blockOrigin(PARKWAY_ROW) + 1,
               park: blockOrigin(PARKWAY_ROW) + 2,
               // world rect, for foliage keep-out, lamps and the fold-out map label
               world: {
@@ -24,65 +23,9 @@ export const PARKWAY =
               }
           };
 
-// --- LIMITED-ACCESS INTERCHANGES ---
-// The Crosstown Expressway is a speedway: local N-S avenues never cross it at grade. The two median rows of the band
-// (promenade y=47, park y=49) are lawn at every avenue column except the authored slip-ramp connectors below, so each
-// local street terminates into the parallel surface avenue (y=46 / y=50) as an ordinary 3-arm T_ROAD_X, and the
-// carriageway row normalises to a clean straight T_ROAD_H between interchanges.
-//
-// A ramp is a single median tile that links a surface avenue to the carriageway. Keeping ONE side per column makes the
-// interchange a 3-arm T on the speedway, never a raw 4-way cross. The two central interchanges are staggered diamonds
-// (north leg on the arterial, south leg one block over) so each river bank keeps on/off access; the ring interchanges
-// keep both sides because the expressway ENDS there (its end tile would otherwise be a 1-arm dead end).
-// `side`: 'N' keeps the promenade row, 'S' keeps the park row.
-export const PARKWAY_INTERCHANGES =
-    PARKWAY_ROW < 0
-        ? []
-        : [
-              {
-                  id: 'west-ring',
-                  district: 0,
-                  x: 2,
-                  ramps: [
-                      { x: 2, side: 'N' },
-                      { x: 2, side: 'S' }
-                  ]
-              },
-              {
-                  id: 'downtown',
-                  district: 0,
-                  x: 22,
-                  ramps: [
-                      { x: 22, side: 'N' },
-                      { x: 26, side: 'S' }
-                  ]
-              },
-              {
-                  id: 'harbor',
-                  district: 1,
-                  x: 74,
-                  ramps: [
-                      { x: 70, side: 'N' },
-                      { x: 74, side: 'S' }
-                  ]
-              },
-              {
-                  id: 'east-ring',
-                  district: 1,
-                  x: 94,
-                  ramps: [
-                      { x: 94, side: 'N' },
-                      { x: 94, side: 'S' }
-                  ]
-              }
-          ];
-
-// Which median rows keep a connector at this avenue column ('N' / 'S'), or an empty set when the street is sealed.
-export const parkwayRampSidesAt = (x) => {
-    const out = new Set();
-    for (const i of PARKWAY_INTERCHANGES) for (const r of i.ramps) if (r.x === x) out.add(r.side);
-    return out;
-};
+// N-S avenue columns that cross the greenway at grade
+// (the perimeter avenues, the two district arterials, and the inner bay drive at x = 38 / 62 that frames the Beltway)
+export const GREENWAY_CROSSINGS = [2, 22, 38, 62, 74, 94];
 
 // --- BAY INLETS: the stepped coastline ---
 // Water clipped out of whole bisected tiles. `roads: true` on an entry additionally floods the avenue tiles inside the
@@ -104,28 +47,35 @@ export const INLETS = [
     { id: 'parkside-cove', x0: 83, y0: 3, x1: 93, y1: 5, roads: true },
     // Midtown SW: a drainage canal running south, fused across the avenue row that used to split it in two.
     { id: 'midtown-canal', x0: 3, y0: 55, x1: 5, y1: 61, roads: true },
-    // Harbor SE: the Pier 4 basin — two blocks wide by three tall, split only by the x = 58 avenue causeway (that
-    // causeway is what keeps the container yard's walk pocket connected to its crossing).
-    { id: 'harbor-basin-w', x0: 55, y0: 66, x1: 57, y1: 68, roads: true },
-    { id: 'harbor-basin-e', x0: 59, y0: 66, x1: 61, y1: 68, roads: true },
-    // Harbor SE: the basin's inner arm, fused across the interior avenue of its two blocks.
-    { id: 'harbor-arm', x0: 55, y0: 71, x1: 61, y1: 73, roads: true },
-    // Harbor SE: two deep southern slips (each two blocks long, avenue melted) with a container pad left standing in
-    // the first one, so the yard reads as a real port instead of a grid with blue squares.
-    { id: 'slip-south-a', x0: 67, y0: 79, x1: 69, y1: 85, roads: true, keep: [[68, 82, 69, 84]] },
-    { id: 'slip-south-b', x0: 71, y0: 83, x1: 73, y1: 89, roads: true }
+    // Harbor SE: the harbour bay, 17 tiles wide by 18 deep, opened to the river through the mouth below. Every interior
+    // avenue floods (x 58 / 62 / 66 / 70, y 74 / 78 / 82 / 86); the piers, quays and the Pier 4 container quay are
+    // re-stamped as land afterwards (PIERS), so the bay reads as a real port instead of puddles.
+    { id: 'harbor-bay', x0: 56, y0: 71, x1: 72, y1: 88, roads: true }
 ];
 
 // --- RIVER SLIPS: water cut straight off the channel, through the riverfront avenue ---
 // These deliberately cut a channel-bank avenue (x = 46 west, x = 50 east), so they declare it. Each cut spans a whole
 // block face, which is what keeps both cut ends ordinary 3-arm junctions and the two banks whole.
-// `east-slip` opens the east bank into Harbor Industrial; the two `west-cove` entries step the west bank out by 4
-// tiles at two non-bridge rows, so the river reads as a wide bend instead of a ruler-straight channel.
+// The central basin and the four coves step the banks out by 4+ tiles at non-bridge rows, so the river reads as a wide
+// bend instead of a ruler-straight channel.
 /** @type {(WaterRect & { cutArterials?: number[] })[]} */
 export const RIVER_SLIPS = [
-    { id: 'east-slip', x0: 50, y0: 63, x1: 53, y1: 65, roads: true, cutArterials: [50] },
-    // water on the pier's west face, fused with the slip above
-    { id: 'east-slip-arm', x0: 54, y0: 63, x1: 54, y1: 65, roads: true },
+    // The central basin: the channel opens into a stepped bay where the four boroughs meet. The rects flood the bank
+    // avenue (x=46 / x=50) and the surface avenues y=42 / 46 / 50 inside them; they overlay the retired crosstown band,
+    // and the old bridge decks at rows 46 and 48 are gone, so nothing crosses the open water between y=36 and y=64.
+    { id: 'central-bay-nw', x0: 43, y0: 39, x1: 46, y1: 42, roads: true, cutArterials: [46] },
+    { id: 'central-bay-w', x0: 39, y0: 43, x1: 46, y1: 53, roads: true, cutArterials: [46] },
+    { id: 'central-bay-e', x0: 50, y0: 39, x1: 53, y1: 53, roads: true, cutArterials: [50] },
+    // River coves, alternating banks (west cove at 11-13, east cove at 27-29, then the two existing west coves)
+    { id: 'west-cove-dt', x0: 43, y0: 11, x1: 46, y1: 13, roads: true, cutArterials: [46] },
+    // The bay mouth: two rows (y 80-81) through the riverfront avenue x=50 and the quay column x=55, between NBPD Harbor
+    // (y75-77) and NBFD Harbor (y87-89). The land strip at y=79 (x 51-53) is deliberate: it is the walk partner that keeps
+    // the bank-avenue junctions (50,78) and (54,78) attached to the east bank. x=50 and x=54 must flood end to end
+    // (junction to junction) or the avenue is left with a dead-end stub, hence the one-tile arms.
+    { id: 'harbor-mouth', x0: 50, y0: 79, x1: 50, y1: 81, roads: true, cutArterials: [50] },
+    { id: 'harbor-mouth-arm', x0: 51, y0: 80, x1: 55, y1: 81, roads: true },
+    { id: 'harbor-mouth-stub', x0: 54, y0: 79, x1: 54, y1: 79, roads: true },
+    { id: 'east-cove-pk', x0: 50, y0: 27, x1: 53, y1: 29, roads: true, cutArterials: [50] },
     { id: 'west-cove-n', x0: 43, y0: 71, x1: 46, y1: 73, roads: true, cutArterials: [46] },
     { id: 'west-cove-s', x0: 43, y0: 83, x1: 46, y1: 85, roads: true, cutArterials: [46] }
 ];
@@ -158,6 +108,25 @@ export const CENTRAL_PARK = {
     cutArterials: [22]
 };
 
+// --- HARBOUR PIERS & QUAYS ---
+// Land re-stamped as open pavement after the bay floods. Quays are the two bay edges the flood left as road stubs
+// (the x = 58 / 62 / 66 / 70 avenue ends on y = 89 and the y = 74 / 78 / 82 / 86 ends on x = 73); every pier is
+// pavement attached to a quay, so corner-diagonal walk edges at the avenue junctions keep the whole port on the east
+// bank walk graph. Pavement only: the Pier 4 hub stamps its container maze on `container-quay` (HUBS).
+/** @typedef {{ id: string, x0: number, y0: number, x1: number, y1: number }} LandRect */
+/** @type {LandRect[]} */
+export const PIERS = [
+    { id: 'south-quay', x0: 55, y0: 89, x1: 73, y1: 89 },
+    { id: 'west-quay-n', x0: 55, y0: 71, x1: 55, y1: 79 }, // the bay's west shore, split by the harbour mouth
+    { id: 'west-quay-s', x0: 55, y0: 82, x1: 55, y1: 88 },
+    { id: 'east-quay', x0: 73, y0: 71, x1: 73, y1: 88 },
+    { id: 'finger-pier', x0: 58, y0: 75, x1: 58, y1: 88 }, // long narrow finger pier
+    { id: 'container-quay', x0: 62, y0: 79, x1: 67, y1: 88 }, // wide rectangular container quay
+    { id: 'breakwater-arm', x0: 63, y0: 75, x1: 72, y1: 75 }, // L-shaped breakwater dock: the arm ...
+    { id: 'breakwater-hook', x0: 63, y0: 72, x1: 63, y1: 74 }, // ... and its hook
+    { id: 'fish-dock', x0: 70, y0: 83, x1: 72, y1: 88 }
+];
+
 // Every authored water rect, so one stamp and one guard can walk them all.
 export const WATER_RECTS = [...INLETS, ...RIVER_SLIPS, ...SHORE_BITES];
 
@@ -182,6 +151,76 @@ export const inCentralPark = (bx, by) => {
 
 // Is this block inside the crosstown parkway band?
 export const inParkwayBlock = (by) => PARKWAY_ROW >= 0 && by === PARKWAY_ROW;
+
+// --- THE BELTWAY: a connected rectangular inner-loop highway ---
+// A 7-tile-wide ring of block rows / columns 7, 8, 15, 16 (tiles 31..69, minus the open interior 38..62). It is built as
+// seven nested rectangles, outermost first, so every tile's job comes from one number, its LAYER:
+//   0 outer terrace (buildings facing the surface avenue)   4 inner track  (T_ROAD, two-way)
+//   1 outer verge   (grass)                                 5 inner verge  (grass)
+//   2 outer track   (T_ROAD, two-way)                       6 inner terrace
+//   3 passing lane  (T_ALLEY + APRON.HWY_PASS: player-only, never a road cell, never walked)
+// The tracks are never side by side (the pass lane separates them), so normaliseJunctions() cannot invent a fake
+// four-way and the AI stays on its own tracks. Local streets never punch through: the strips swallow every cross
+// avenue, and the only connections are the authored ramps (layers 0-1 / 5-6) and crossovers (layer 3 turned to road).
+export const BELTWAY = { x0: 31, y0: 31, x1: 69, y1: 69, width: 7 };
+const axisLayer = (v, lo, hi) => (v >= lo && v < lo + 7 ? v - lo : v <= hi && v > hi - 7 ? hi - v : Infinity);
+/** @returns {number} 0..6, or -1 when the tile is not part of the ring band */
+export function beltwayLayer(tx, ty) {
+    if (tx < BELTWAY.x0 || tx > BELTWAY.x1 || ty < BELTWAY.y0 || ty > BELTWAY.y1) return -1;
+    const l = Math.min(axisLayer(tx, BELTWAY.x0, BELTWAY.x1), axisLayer(ty, BELTWAY.y0, BELTWAY.y1));
+    return l === Infinity ? -1 : l;
+}
+// The tile at (layer, position along the leg). `at` is the x of an N / S leg tile and the y of a W / E leg tile.
+export const beltwayTile = (leg, layer, at) =>
+    leg === 'W'
+        ? [BELTWAY.x0 + layer, at]
+        : leg === 'E'
+          ? [BELTWAY.x1 - layer, at]
+          : leg === 'N'
+            ? [at, BELTWAY.y0 + layer]
+            : [at, BELTWAY.y1 - layer];
+// Ramp interchanges: an outer ramp (layers 0-1) up to the outer surface avenue, an inner ramp (layers 5-6) down to the
+// inner bay drive, and a median refuge (layer 3) that is the pedestrian crossing and a player shortcut between them.
+// The four bridge interchanges sit on the riverfront avenues x = 46 / 50.
+export const BELTWAY_INTERCHANGES = [
+    { id: 'nw-bridge', leg: 'N', at: 46 },
+    { id: 'ne-bridge', leg: 'N', at: 50 },
+    { id: 'sw-bridge', leg: 'S', at: 46 },
+    { id: 'se-bridge', leg: 'S', at: 50 },
+    { id: 'w-downtown', leg: 'W', at: 42 },
+    { id: 'w-midtown', leg: 'W', at: 58 },
+    { id: 'e-parkside', leg: 'E', at: 42 },
+    { id: 'e-harbor', leg: 'E', at: 58 }
+];
+// Crossovers: a passing-lane tile turned into road, joining the outer and inner track (a 3-arm T on both)
+export const BELTWAY_CROSSOVERS = [
+    { leg: 'N', at: 42 },
+    { leg: 'N', at: 54 },
+    { leg: 'S', at: 42 },
+    { leg: 'S', at: 54 },
+    { leg: 'W', at: 46 },
+    { leg: 'W', at: 54 },
+    { leg: 'E', at: 46 },
+    { leg: 'E', at: 54 }
+];
+// Blocks the ring owns, as "bx,by" keys: the random block loop skips them and every authored footprint stays out
+export const BELTWAY_BLOCKS = new Set();
+for (let a = 7; a <= 16; a++)
+    for (const b of [7, 8, 15, 16]) {
+        BELTWAY_BLOCKS.add(`${a},${b}`);
+        BELTWAY_BLOCKS.add(`${b},${a}`);
+    }
+export const inBeltwayBlock = (bx, by) => BELTWAY_BLOCKS.has(`${bx},${by}`);
+
+// --- RENDER-ONLY ANCHORS (pass 1 art: A6 water decor, D5 billboards) ---
+// Data, not render code, so retiring or moving the geometry they hang off is a one-line edit here. Nothing in the sim
+// reads these.
+export const WATER_DECOR = {
+    marina: 'parkside-cove', // INLETS id whose interior row holds moored hulls
+    beaconSlips: ['harbor-mouth', 'west-cove-dt', 'east-cove-pk', 'west-cove-n', 'west-cove-s'] // RIVER_SLIPS ids marked by a red / green beacon pair
+};
+// Midtown roof billboard frames, by building tile row (the first block row south of the crosstown band)
+export const BILLBOARDS = { rows: PARKWAY ? [PARKWAY.y1 + 2] : [] };
 
 // --- DISTRICT HUBS & FLAVOUR LANDMARKS ---
 // One Action Hub per borough plus a handful of named flavour spots. Hubs are hand-authored block patterns (the same
@@ -227,9 +266,11 @@ export const HUBS = [
         district: 3,
         kind: 'pier',
         phone: 'PIER 4 PHONE',
-        blocks: [
-            [15, 16],
-            [15, 17]
+        blocks: [],
+        // two 3x3 container masks (tile origins) on the harbour's container quay
+        origins: [
+            [63, 81],
+            [63, 85]
         ]
     }
 ];
@@ -240,7 +281,7 @@ export const FLAVOR = [
     { id: 'rickys-chop', name: "RICKY'S CHOP & BODEGA", district: 1, block: [18, 2], neon: '#ff8a2a' },
     { id: 'drainage-ramp', name: 'DRAINAGE STUNT RAMP', district: 1, block: [19, 7], neon: '#f0c040' },
     { id: 'starlight-motel', name: 'STARLIGHT HOURLY MOTEL', district: 2, block: [3, 16], neon: '#ff2bd6' },
-    { id: 'arcade-row', name: '24HR ARCADE ROW', district: 2, block: [8, 13], neon: '#22e5ff' },
+    { id: 'arcade-row', name: '24HR ARCADE ROW', district: 2, block: [9, 13], neon: '#22e5ff' },
     { id: 'union-hall', name: 'LOCAL 404 UNION HALL', district: 3, block: [17, 13], neon: '#ffb02e' },
     { id: 'scrap-yard', name: 'KOWALSKI SCRAP & CRUSHER', district: 3, block: [19, 18], neon: '#ff6a1f' }
 ];
@@ -351,9 +392,9 @@ export const SUPERBLOCKS = [
         id: 'pier-shed',
         district: 3,
         kind: 'warehouse',
-        bx0: 15,
+        bx0: 18,
         by0: 13,
-        bx1: 16,
+        bx1: 19,
         by1: 13,
         // a long shed swallowing the interior avenue, truck bay on the apron
         blocks: [
@@ -403,10 +444,10 @@ export const SUPERBLOCKS = [
         id: 'club-l',
         district: 2,
         kind: 'club',
-        bx0: 8,
-        by0: 15,
-        bx1: 9,
-        by1: 16,
+        bx0: 1,
+        by0: 14,
+        bx1: 2,
+        by1: 15,
         // an L of club mass over the top row and the left column, plaza + service alley in the notch
         blocks: [
             [0, 0, 6, 6, 'p'],
@@ -504,9 +545,9 @@ export const SUPERBLOCKS = [
         id: 'orchard-court',
         district: 1,
         kind: 'housing',
-        bx0: 15,
+        bx0: 21,
         by0: 9,
-        bx1: 16,
+        bx1: 22,
         by1: 10,
         // a U of rowhouse walls around an orchard court
         blocks: [
@@ -587,10 +628,10 @@ export const SUPERBLOCKS = [
         id: 'union-terrace',
         district: 0,
         kind: 'office',
-        bx0: 8,
-        by0: 9,
-        bx1: 10,
-        by1: 9,
+        bx0: 5,
+        by0: 6,
+        bx1: 7,
+        by1: 6,
         // a 3x1 terrace: frontage row, plaza setback, rear service bar
         blocks: [
             [0, 0, 10, 2, '.'],
@@ -605,14 +646,14 @@ export const SUPERBLOCKS = [
         kind: 'office',
         bx0: 5,
         by0: 10,
-        bx1: 7,
+        bx1: 6,
         by1: 10,
-        // a record hall with a courtyard drive and a low annex at the east end
+        // a record hall with a courtyard drive and a low annex
         blocks: [
-            [0, 0, 10, 2, '.'],
-            [0, 0, 10, 0, 'B'],
-            [1, 1, 9, 1, 'A'],
-            [3, 2, 7, 2, 'B']
+            [0, 0, 6, 2, '.'],
+            [0, 0, 6, 0, 'B'],
+            [1, 1, 5, 1, 'A'],
+            [2, 2, 4, 2, 'B']
         ]
     },
     {
@@ -672,10 +713,10 @@ export const SUPERBLOCKS = [
         id: 'arcade-row-t',
         district: 2,
         kind: 'club',
-        bx0: 8,
-        by0: 12,
-        bx1: 10,
-        by1: 12,
+        bx0: 2,
+        by0: 13,
+        bx1: 4,
+        by1: 13,
         // T: an arcade frontage bar with a central machine-hall wing
         blocks: [
             [0, 0, 10, 2, '.'],
@@ -770,9 +811,9 @@ export const SUPERBLOCKS = [
         id: 'bonded-l',
         district: 3,
         kind: 'warehouse',
-        bx0: 15,
+        bx0: 21,
         by0: 18,
-        bx1: 16,
+        bx1: 22,
         by1: 18,
         // L of bonded stores: north frontage plus the west column, truck bay in the notch
         blocks: [
@@ -802,10 +843,10 @@ export const SUPERBLOCKS = [
         id: 'fishmarket-row',
         district: 3,
         kind: 'warehouse',
-        bx0: 13,
-        by0: 21,
-        bx1: 15,
-        by1: 21,
+        bx0: 15,
+        by0: 22,
+        bx1: 17,
+        by1: 22,
         // three market sheds with two loading aprons between them
         blocks: [
             [0, 0, 10, 2, '.'],

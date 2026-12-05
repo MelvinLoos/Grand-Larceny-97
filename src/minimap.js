@@ -1,6 +1,5 @@
 import {
     DISTRICT_SPLIT,
-    EXPRESSWAY_ROW,
     MAP_SIZE,
     TILE,
     WORLD_SIZE,
@@ -18,7 +17,7 @@ import { HAZARD, INK, PAPER, ROUTE, WATER } from './palette.js';
 import { RIVER, isChannel } from './river.js';
 import { QUAYS, barge } from './sim/barge.js';
 import { bays, bldgMeta, game, mapGrid, mission, payphones, player } from './state.js';
-import { APRON, apron } from './world/grid.js';
+import { APRON, apron, isHighwayTile, isParkingApron } from './world/grid.js';
 import { isRoadTileType } from './world/lanes.js';
 import { isArterialRoad } from './world/roadclass.js';
 import { BAY_INFO } from './shops.js';
@@ -59,8 +58,8 @@ const shoreLand = (x, y) => {
     const t = mapGrid[y]?.[x];
     return t !== undefined && t !== T_WATER && t !== T_RAMP && bldgMeta[y]?.[x]?.kind !== 'bridge';
 };
-// 0 local street, 1 primary arterial, 2 the crosstown expressway carriageway
-const roadClass = (tx, ty, t) => (EXPRESSWAY_ROW >= 0 && ty === EXPRESSWAY_ROW ? 2 : isArterialRoad(tx, ty, t) ? 1 : 0);
+// 0 local street, 1 primary arterial, 2 a beltway track
+const roadClass = (tx, ty, t) => (isHighwayTile(tx, ty) ? 2 : isArterialRoad(tx, ty, t) ? 1 : 0);
 // Ink casing along the kerb sides of an arterial or the expressway (the sides with no road beyond them)
 function paintCasing(g, tx, ty, X, Y, cls) {
     if (!cls) return;
@@ -116,20 +115,22 @@ function bakeCity() {
             else if (t === T_GRASS) col = '#79a957';
             else if (t === T_BLDG)
                 col = gd.walk; // the sidewalk ring; the building plate is painted over it below
-            else if (t === T_ALLEY) col = '#8b5a45';
-            else if (t === T_BAY) {
+            else if (t === T_ALLEY) {
+                const hw = apron[ty * MAP_SIZE + tx];
+                col = hw === APRON.HWY_PASS ? '#f6d57a' : hw === APRON.HWY_REFUGE ? '#e8e2cc' : '#8b5a45';
+            } else if (t === T_BAY) {
                 // compound forecourt / impound yard reads as a paved lot, not as a mechanic-garage floor
                 const lot = apron[ty * MAP_SIZE + tx];
                 col = lot >= APRON.IMPOUND_SLOT ? '#3a3d43' : lot ? '#b6b8b3' : '#2d2c2e';
             } else if (t === T_PAVEMENT) {
                 const lot = apron[ty * MAP_SIZE + tx];
-                if (lot >= APRON.LOT_DOWNTOWN) {
+                if (isParkingApron(lot)) {
                     col = '#34373d'; // PR 22 surface lot: dark asphalt on the fold-out map
                 } else col = gd.walk;
             } else col = ROAD_FILL[roadClass(tx, ty, t)];
             g.fillStyle = col;
             g.fillRect(X, Y, PX, PX);
-            if (t === T_PAVEMENT && apron[ty * MAP_SIZE + tx] >= APRON.LOT_DOWNTOWN) {
+            if (t === T_PAVEMENT && isParkingApron(apron[ty * MAP_SIZE + tx])) {
                 // subtle stall rhythm, no icon that could be mistaken for the NBPD precinct 'P'
                 g.fillStyle = 'rgba(240, 240, 232, 0.55)';
                 for (let k = 5; k < PX; k += 10) g.fillRect(X + k, Y + 2, 1, PX - 4);

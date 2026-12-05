@@ -50,22 +50,22 @@ describe('PR 22 deterministic signal clock', () => {
     });
 });
 
-describe('limited-access expressway', () => {
-    it('puts zero signals on the carriageway and keeps them on the surface junctions that feed the ramps', async () => {
+describe('crosstown greenway', () => {
+    it('signals the two arterial crossings on both surface avenues and puts no signal inside the band', async () => {
         const sim = await boot(1997, { populate: false });
         const signals = await import('../src/world/signals.js');
         const plan = await import('../src/world/plan.js');
-        const { EXPRESSWAY_ROW, MAP_SIZE, PARKWAY_ROW, blockOrigin } = sim.config;
-        expect(signals.getSignals().some((r) => r.ty === EXPRESSWAY_ROW)).toBe(false);
-        for (let x = 2; x <= MAP_SIZE - 2; x++) expect(signals.signalAt(x, EXPRESSWAY_ROW)).toBeNull();
-        // each inboard ramp mouth stays an ordinary signalled surface junction (N ramp -> y=46, S ramp -> y=50).
-        // The ring ends are map-edge junctions, where a housing has no sidewalk to stand on (same as any perimeter
-        // corner), so only the four inboard mouths are asserted.
+        const { PARKWAY_ROW, blockOrigin } = sim.config;
         const yN = blockOrigin(PARKWAY_ROW) - 1;
         const yS = blockOrigin(PARKWAY_ROW) + 3;
-        const mouths = plan.PARKWAY_INTERCHANGES.flatMap((ic) => ic.ramps).filter((r) => r.x > 2 && r.x < MAP_SIZE - 2);
-        expect(mouths).toHaveLength(4);
-        for (const ramp of mouths) expect(signals.signalAt(ramp.x, ramp.side === 'N' ? yN : yS)).toBeTruthy();
+        for (let y = yN + 1; y < yS; y++)
+            for (let x = 2; x < sim.config.MAP_SIZE - 2; x++) expect(signals.signalAt(x, y)).toBeNull();
+        // the two district arterials are the only crossings that meet the surface avenues as real (3+ arm) junctions; the
+        // inner bay drive (x = 38 / 62) runs straight through, and the perimeter ends are map-edge junctions
+        for (const x of plan.GREENWAY_CROSSINGS.filter((v) => v === 22 || v === 74)) {
+            expect(signals.signalAt(x, yN)).toBeTruthy();
+            expect(signals.signalAt(x, yS)).toBeTruthy();
+        }
     });
 });
 

@@ -82,7 +82,7 @@ describe('flat tile storage', () => {
                 } else expect(g.zProfile[i]).toBe(g.Z.FLAT);
             }
         expect(buildings.count).toBe(rows);
-        expect(z).toEqual({ bridge: 18, ramp: 2, gap: 1 }); // 3 channel columns x 6 deck rows
+        expect(z).toEqual({ bridge: 30, ramp: 2, gap: 1 }); // 3 channel columns x 10 deck rows (4 road decks, the beltway's 4 track decks and its 2 pass-lane decks)
     });
 
     it('overwriting a tile frees its registry row for reuse', async () => {

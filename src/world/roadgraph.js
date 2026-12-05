@@ -11,7 +11,7 @@ import {
     T_ROAD_X
 } from '../config.js';
 import { chunkOfTile } from './chunks.js';
-import { Z, bldgMeta, mapGrid, tileType, zProfile } from './grid.js';
+import { APRON, Z, apron, bldgMeta, mapGrid, tileType, zProfile } from './grid.js';
 import { DIR_VECS, getLaneCoord, isRoadCell } from './lanes.js';
 
 // Road graph (traffic, police, rescue and, later, Tier 2/3 routing) and walk graph (pedestrians / citizens), built
@@ -219,6 +219,8 @@ const walkable = (i) => {
         }
         return !!meta.fp;
     }
+    // the Beltway's passing lane is asphalt under an alley tile: pedestrians never walk it (its refuge tiles stay walkable)
+    if (t === T_ALLEY && apron[i] === APRON.HWY_PASS) return false;
     return t === T_PAVEMENT || t === T_GRASS || t === T_ALLEY || t === T_ROAD_X;
 };
 

@@ -357,7 +357,7 @@ describe('render contract', () => {
         const { RIVER } = await import('../src/river.js');
         // RiverFx maps RIVER.bridges at initPixi time, when BRIDGES is still empty (buildCity runs later).
         // The overlay indexes its sprites by this order, so the live array must line up row for row.
-        expect(RIVER.bridges).toEqual([22, 48, 70]); // bascule rows in the 96-tile city
+        expect(RIVER.bridges).toEqual([22, 70]); // bascule rows in the 96-tile city
         expect(bg.BRIDGES.map((b) => b.row)).toEqual(RIVER.bridges);
     });
 });
@@ -426,4 +426,95 @@ describe('cars slide off bridge guardrails', () => {
         expect(car.x).toBeGreaterThan(x0 + 40); // rolled east along the span, not pinned
         expect(car.speed).toBeGreaterThan(60);
     }, 30000);
+});
+
+describe('fixed high-clearance spans (Beltway crossings, rows 78 / 90)', () => {
+    const SPANS = [
+        ['the Beltway north crossing', RIVER.fixed[0], RIVER.fixed[1]],
+        ['an ordinary fixed deck', 78, 78]
+    ];
+
+    async function sailUnder(first, last, spawn) {
+        const { sim, bg } = await riverSim();
+        bg.barge.moored = null;
+        bg.barge.state = 'SAIL';
+        bg.barge.dir = 1;
+        bg.barge.x = RIVER.center;
+        bg.barge.y = first * T - 260;
+        bg.barge.speed = 130;
+        const { player } = sim.state;
+        const rider = spawn(sim, bg, player);
+        return { sim, bg, rider, player, last };
+    }
+
+    for (const [name, first, last] of SPANS) {
+        it(`keeps a car glued to the hull while it sails under ${name}`, async () => {
+            const {
+                sim,
+                bg,
+                rider: car
+            } = await sailUnder(first, last, (sim, bg, player) => {
+                const c = sim.entities.createCar('hellcrab', bg.barge.x, bg.barge.y, 0, 'player');
+                sim.entities.addCar(c);
+                player.inCar = c;
+                player.x = c.x;
+                player.y = c.y;
+                return c;
+            });
+            let worstDy = 0;
+            let badZ = 0;
+            let under = 0;
+            for (let i = 0; i < 400; i++) {
+                sim.tick(1);
+                worstDy = Math.max(worstDy, Math.abs(car.y - bg.barge.y));
+                if (car.z > 12) badZ++;
+                if (car.y > first * T && car.y < (last + 1) * T) under++;
+            }
+            expect(under).toBeGreaterThan(20); // it really did pass beneath the span
+            expect(bg.barge.y).toBeGreaterThan((last + 1) * T - 190);
+            expect(worstDy).toBeLessThan(8);
+            expect(badZ).toBe(0); // never snatched up onto the deck above
+            expect(car.onBarge).toBe(true);
+            expect(car.sink).toBe(0);
+        }, 90000);
+
+        it(`carries the player on foot under ${name}`, async () => {
+            const { sim, bg, player } = await sailUnder(first, last, (sim, bg, player) => {
+                player.inCar = null;
+                player.x = bg.barge.x - 30;
+                player.y = bg.barge.y + 60;
+                return null;
+            });
+            let worstDy = 0;
+            for (let i = 0; i < 400; i++) {
+                sim.tick(1);
+                worstDy = Math.max(worstDy, Math.abs(player.y - bg.barge.y - 60));
+            }
+            expect(player.y).toBeGreaterThan(first * T);
+            expect(worstDy).toBeLessThan(8);
+            expect(player.swimming).toBeFalsy();
+        }, 90000);
+    }
+
+    it('leaves a car driving on the deck above the hull on the deck', async () => {
+        const { sim, bg } = await riverSim();
+        bg.barge.moored = null;
+        bg.barge.state = 'SAIL';
+        bg.barge.x = RIVER.center;
+        bg.barge.y = (78 + 0.5) * T;
+        bg.barge.speed = 0;
+        const car = sim.entities.createCar('hellcrab', RIVER.center, (78 + 0.5) * T, 0, 'player');
+        car.z = 18;
+        sim.entities.addCar(car);
+        sim.state.player.inCar = car;
+        sim.tick(5);
+        expect(car.onBarge).toBe(false);
+        expect(car.z).toBe(18);
+    }, 90000);
+
+    it('derives the bridge sound / map position from the channel, not a literal column', async () => {
+        const { sim, bg } = await riverSim();
+        for (const b of bg.BRIDGES) expect(b.x).toBe(RIVER.center);
+        expect(sim.river.RIVER.star.x).toBe(RIVER.center); // the booted module instance, not the statically imported one
+    });
 });

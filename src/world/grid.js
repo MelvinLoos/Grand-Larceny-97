@@ -35,10 +35,17 @@ export const APRON = {
     LOT_DOWNTOWN: 10, // PR 22 open-air surface lot: painted asphalt + white stalls
     LOT_PARKSIDE: 11,
     LOT_MIDTOWN: 12,
-    LOT_HARBOR: 13
+    LOT_HARBOR: 13,
+    HWY_PASS: 14, // beltway passing lane: asphalt + dashed markings under a T_ALLEY tile (player-only, never walked)
+    HWY_REFUGE: 15 // beltway median refuge: hatched pedestrian crossing / player shortcut between the two tracks
 };
 export const apron = new Uint8Array(N);
 export const apronSide = new Uint8Array(N);
+// Beltway mask (1 = a highway track, pass lane or deck tile). Written by the city generator, read by speed tables,
+// signals, the minimap road class and the renderer; empty until the beltway is stamped.
+export const highway = new Uint8Array(N);
+export const isHighwayTile = (tx, ty) =>
+    tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE && highway[ty * MAP_SIZE + tx] === 1;
 // Lots are painted per tile but read as one pad: adjacent tiles of the same group share a seamless edge (no concrete
 // cross cutting through the middle of a 2x2 yard). PLAZA belongs to no group - it is pavement, not tarmac.
 export const apronGroup = (v) =>
@@ -48,10 +55,10 @@ export const apronGroup = (v) =>
           ? 2
           : v >= APRON.FIRE_APRON && v <= APRON.FIRE_BAY
             ? 3
-            : v >= APRON.LOT_DOWNTOWN
+            : v >= APRON.LOT_DOWNTOWN && v <= APRON.LOT_HARBOR
               ? 4 + (v - APRON.LOT_DOWNTOWN) // one seamless group per district lot
               : 0;
-export const isParkingApron = (v) => v >= APRON.LOT_DOWNTOWN;
+export const isParkingApron = (v) => v >= APRON.LOT_DOWNTOWN && v <= APRON.LOT_HARBOR;
 
 export const mapGrid = Array.from({ length: MAP_SIZE }, (_, y) => tileType.subarray(y * MAP_SIZE, (y + 1) * MAP_SIZE));
 export const bldgMeta = Array.from({ length: MAP_SIZE }, () => new Array(MAP_SIZE).fill(null));
@@ -65,6 +72,7 @@ export function resetGrid() {
     curbSide.fill(0);
     apron.fill(APRON.NONE);
     apronSide.fill(0);
+    highway.fill(0);
     resetBuildings();
     for (let ty = 0; ty < MAP_SIZE; ty++)
         for (let tx = 0; tx < MAP_SIZE; tx++) {

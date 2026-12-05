@@ -115,16 +115,18 @@ class CarView {
     hide() {
         this.root.visible = this.shadow.visible = this.turretShadow.visible = false;
     }
-    update(c, skin, nowSec, airLayer, upper = null) {
+    update(c, skin, nowSec, airLayer, upper = null, riders = null) {
         const l = skin.dh;
         const w = skin.dw;
         const z = Math.max(0, c.z);
         const sink = c.sink || 0;
         // a car parked or driving on a stacked floor draws (with its shadow) over everything on the ground plane
         const up = (!c.airborne && c.level > 0 && upper?.[c.level]) || null; // that floor's { shadows, bodies }
-        const target = c.airborne ? airLayer : up ? up.bodies : this.bodyLayer;
+        // a car riding the river barge draws just above the hull, so a fixed overpass can cover it (render/riverfx.js)
+        const ride = !c.airborne && !up && c.onBarge && riders ? riders : null;
+        const target = c.airborne ? airLayer : up ? up.bodies : ride ? ride.bodies : this.bodyLayer;
         if (this.root.parent !== target) target.addChild(this.root);
-        const shadowParent = up ? up.shadows : this.shadowLayer;
+        const shadowParent = up ? up.shadows : ride ? ride.shadows : this.shadowLayer;
         if (this.shadow.parent !== shadowParent) shadowParent.addChild(this.shadow, this.turretShadow);
         this.root.visible = true;
         this.root.position.set(c.x, c.y);
@@ -282,11 +284,12 @@ class CarView {
 
 export class CarLayer {
     // upper: per stacked level, { shadows, bodies } containers on the 'upper' layer for cars on that floor (null = all on street)
-    constructor(bodyLayer, shadowLayer, airLayer, fallback, upper = null) {
+    constructor(bodyLayer, shadowLayer, airLayer, fallback, upper = null, riders = null) {
         this.bodyLayer = bodyLayer;
         this.shadowLayer = shadowLayer;
         this.airLayer = airLayer;
         this.upper = upper;
+        this.riders = riders; // { shadows, bodies } containers for cars on the barge
         this.views = [];
         this.fallback = fallback; // Graphics for cars with no sprite art
         this.fallbackUsed = false;
@@ -309,7 +312,7 @@ export class CarLayer {
             let v = this.views[n];
             if (!v) v = this.views[n] = new CarView(this.bodyLayer, this.shadowLayer);
             n++;
-            v.update(c, skin, nowSec, this.airLayer, this.upper);
+            v.update(c, skin, nowSec, this.airLayer, this.upper, this.riders);
         }
         for (let i = n; i < this.views.length; i++) this.views[i].hide();
     }

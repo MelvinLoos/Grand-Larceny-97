@@ -207,7 +207,7 @@ describe('road graph', () => {
         }
     });
 
-    it('marks the three intact bridges, and the broken drawbridge as a police-only stunt edge', async () => {
+    it('marks every intact road deck, and the broken drawbridge as a police-only stunt edge', async () => {
         const { sim, g } = await graph();
         const { roadNodes: N, roadEdges: E, RE } = g;
         const bridge = [];
@@ -216,7 +216,7 @@ describe('road graph', () => {
             if (E.flags[e] & RE.BRIDGE) bridge.push(e);
             if (E.flags[e] & RE.STUNT_RAMP) stunt.push(e);
         }
-        expect(bridge.length).toBe(12); // 6 deck rows x 2 directions
+        expect(bridge.length).toBe(16); // 8 road deck rows (the pass-lane decks are not road cells) x 2 directions
         expect(
             bridge.every((e) => N.ty[E.from[e]] === N.ty[E.to[e]] && sim.river.RIVER.decks.includes(N.ty[E.from[e]])) // bascule + fixed decks
         ).toBe(true);
@@ -265,7 +265,7 @@ describe('map layout shape (pass 2: aggressive grid-breaking, connected water)',
         const BL = (sim.config.MAP_SIZE - 4) / 4;
         expect(plan.SUPERBLOCKS.length).toBeGreaterThanOrEqual(30);
         expect(plan.superBlockKeys.size).toBeGreaterThanOrEqual(90); // merged block count
-        const claimed = new Set([...plan.superBlockKeys, ...plan.hubBlockKeys]);
+        const claimed = new Set([...plan.superBlockKeys, ...plan.hubBlockKeys, ...plan.BELTWAY_BLOCKS]);
         let untouched = 0;
         const perDistrict = [0, 0, 0, 0];
         for (let by = 0; by + 2 < BL; by++)
@@ -350,14 +350,36 @@ describe('map layout shape (pass 2: aggressive grid-breaking, connected water)',
         expect(cove.size).toBeGreaterThanOrEqual(30); // Parkside: three blocks fused into one bay
         const canal = inland.find((b) => b.bx0 <= 3 && b.bx1 >= 5);
         expect(canal.size).toBeGreaterThanOrEqual(21); // Midtown canal fused across its avenue
-        // a shipping slip cut straight off the east bank, through the riverfront avenue
-        for (let y = 63; y <= 65; y++) expect(water(x1 + 1, y)).toBe(true);
-        expect(water(x1 + 2, 64)).toBe(true);
-        expect(water(x1 + 4, 64)).toBe(true);
-        // the west bank steps out into a cove on two non-bridge rows
-        expect(water(x0 - 1, 72)).toBe(true);
+        // the central basin: a stepped bay 4-8 tiles deep into each inner corner, joined to the channel
+        for (const y of [41, 45, 52]) for (const x of [x0, x1]) expect(water(x, y)).toBe(true);
+        for (const x of [40, 43, 46]) expect(water(x, 45)).toBe(true); // west lobe, 8 deep at its widest
+        expect(water(40, 41)).toBe(false); // the nw step is narrower than the west lobe
+        for (const x of [50, 53]) expect(water(x, 45)).toBe(true); // east lobe, 4 deep
+        // no road crosses the open water between the two northern and two southern bridges
+        for (let y = 36; y <= 56; y++) for (let x = x0; x <= x1; x++) expect(sim.river.isBridgeTile(x, y)).toBe(false);
+        // coves alternate banks: west 11-13, east 27-29, west 71-73, west 83-85
+        expect(water(x0 - 3, 12)).toBe(true);
+        expect(water(x1 + 3, 28)).toBe(true);
         expect(water(x0 - 3, 72)).toBe(true);
         expect(water(x0 - 1, 84)).toBe(true);
+        // the harbour: a wide bay joined to the river through a two-row mouth, with piers and quays standing in it
+        for (const x of [x1 + 1, x1 + 3, x1 + 6]) for (const y of [80, 81]) expect(water(x, y)).toBe(true); // the mouth
+        for (const [x, y] of [
+            [57, 72],
+            [60, 77],
+            [69, 80],
+            [68, 87]
+        ])
+            expect(water(x, y)).toBe(true); // the bay
+        for (const [x, y] of [
+            [58, 80],
+            [64, 75],
+            [66, 84],
+            [71, 85],
+            [60, 89],
+            [73, 80]
+        ])
+            expect(water(x, y)).toBe(false); // piers / quays
     });
 
     it('joins Central Park to its pond block into one L with an integrated lake', async () => {
@@ -378,41 +400,34 @@ describe('map layout shape (pass 2: aggressive grid-breaking, connected water)',
         expect(lake).toBeGreaterThanOrEqual(20); // one multi-tile lake straddling the seam
     });
 
-    it('keeps the crosstown expressway limited-access: 2-4 slip interchanges, no crossing streets', async () => {
-        const { sim, plan, mapGrid, road, deg } = await shape();
-        const { MAP_SIZE, EXPRESSWAY_ROW, PARKWAY_ROW, blockOrigin, T_ROAD_H, T_ROAD_X, T_GRASS } = sim.config;
-        const yN = blockOrigin(PARKWAY_ROW); // promenade / north median
-        const yS = yN + 2; // park / south median
-        expect(EXPRESSWAY_ROW).toBe(yN + 1);
-        expect(plan.PARKWAY_INTERCHANGES.length).toBeGreaterThanOrEqual(2);
-        expect(plan.PARKWAY_INTERCHANGES.length).toBeLessThanOrEqual(4);
-        const rampX = new Set(plan.PARKWAY_INTERCHANGES.flatMap((i) => i.ramps.map((r) => r.x)));
-        let sealed = 0;
-        for (let x = 2; x <= MAP_SIZE - 2; x += 4) {
-            if (rampX.has(x)) {
-                // a slip interchange: a 3-arm T on the carriageway, never a raw 4-way cross
-                expect(mapGrid[EXPRESSWAY_ROW][x]).toBe(T_ROAD_X);
-                expect(deg(x, EXPRESSWAY_ROW)).toBe(3);
-            } else {
-                // sealed: the carriageway runs straight and both medians are greenway
-                expect(mapGrid[EXPRESSWAY_ROW][x]).toBe(T_ROAD_H);
-                expect(mapGrid[yN][x]).toBe(T_GRASS);
-                expect(mapGrid[yS][x]).toBe(T_GRASS);
-                // and the street terminates into the surface avenues, never a 1-arm stub
-                expect(mapGrid[yN - 1][x]).toBe(T_ROAD_X);
-                expect(mapGrid[yS + 1][x]).toBe(T_ROAD_X);
-                // 3 arms where the avenue really reaches the surface row; a superblock that already swallowed that
-                // interior avenue (or the channel bank) leaves a valid 2-arm corner instead.
-                expect(deg(x, yN - 1)).toBeGreaterThanOrEqual(2);
-                expect(deg(x, yS + 1)).toBeGreaterThanOrEqual(2);
-                sealed++;
+    it('turns the crosstown band into a greenway crossed only by the listed avenues', async () => {
+        const { sim, plan, mapGrid, road } = await shape();
+        const { MAP_SIZE, PARKWAY_ROW, blockOrigin, T_GRASS, T_WATER } = sim.config;
+        const { x0: cx0, x1: cx1 } = sim.river.RIVER;
+        const rows = [0, 1, 2].map((i) => blockOrigin(PARKWAY_ROW) + i);
+        expect(plan.GREENWAY_CROSSINGS).toEqual([2, 22, 38, 62, 74, 94]);
+        let lawn = 0;
+        for (const y of rows)
+            for (let x = 2; x <= MAP_SIZE - 3; x++) {
+                if (x >= cx0 && x <= cx1) continue; // the channel is carved afterwards
+                if (plan.beltwayLayer(x, y) >= 0) continue; // the Beltway ring is stamped over the band's middle
+                if (plan.GREENWAY_CROSSINGS.includes(x)) {
+                    expect(road(mapGrid[y][x])).toBe(true);
+                } else if (mapGrid[y][x] !== T_WATER) {
+                    expect(mapGrid[y][x]).toBe(T_GRASS);
+                    lawn++;
+                }
             }
-        }
-        expect(sealed).toBeGreaterThanOrEqual(16);
-        // the carriageway itself is continuous coast to coast and never 4-way
-        for (let x = 2; x <= MAP_SIZE - 2; x++) {
-            expect(road(mapGrid[EXPRESSWAY_ROW][x])).toBe(true);
-            expect(deg(x, EXPRESSWAY_ROW)).toBeLessThanOrEqual(3);
+        expect(lawn).toBeGreaterThan(120); // the ring and basin take the middle of the band
+        // no carriageway: every row of the band is lawn between the crossings, and the crossings run straight through
+        for (const x of plan.GREENWAY_CROSSINGS)
+            for (const y of rows) expect(sim.state.mapGrid[y][x]).toBe(sim.config.T_ROAD_V);
+        // the band row streets T into the surface avenues rather than dead-ending
+        for (let x = 6; x <= 90; x += 4) {
+            if (plan.GREENWAY_CROSSINGS.includes(x) || (x >= cx0 - 1 && x <= cx1 + 1)) continue;
+            if (x >= plan.BELTWAY.x0 - 1 && x <= plan.BELTWAY.x1 + 1) continue; // sealed by the ring instead
+            if (mapGrid[rows[0] - 1][x] === T_WATER) continue; // flooded by the central basin
+            expect(mapGrid[rows[0] - 1][x]).toBe(sim.config.T_ROAD_X);
         }
     });
 });

@@ -5,7 +5,7 @@ import { HAZARD, INK, WATER } from './palette.js';
 import { RIVER, isChannel } from './river.js';
 import { QUAYS } from './sim/barge.js';
 import { barriersAt } from './world/barriers.js';
-import { INLETS, RIVER_SLIPS } from './world/plan.js';
+import { INLETS, RIVER_SLIPS, WATER_DECOR } from './world/plan.js';
 import { bldgMeta, mapGrid } from './state.js';
 
 // --- RIVER, BRIDGES, SEAWALLS & THE BROKEN DRAWBRIDGE (ground + overlay passes) ---
@@ -51,9 +51,9 @@ export function drawWaterDecor(g, tx, ty, x, y, nowMs) {
         g.fillRect(x, y, T + 1, 34);
         g.fillStyle = 'rgba(8, 28, 48, 0.16)';
         g.fillRect(x, y + 34, T + 1, 14);
-        if (tx !== 28) drawPier(g, x + 56, y, false);
+        if (tx !== RIVER.x0 + 1) drawPier(g, x + 56, y, false);
     }
-    if (isBridge(tx, ty + 1) && tx !== 28) drawPier(g, x + 56, y + T - 30, true);
+    if (isBridge(tx, ty + 1) && tx !== RIVER.x0 + 1) drawPier(g, x + 56, y + T - 30, true);
 
     if (ty === MAP_SIZE - 1 && RIVER.slips.includes(tx)) drawSlipway(g, x, y);
     drawPermanentPiers(g, tx, y);
@@ -65,12 +65,12 @@ export function drawWaterDecor(g, tx, ty, x, y, nowMs) {
 // Static ground art baked with the page: nothing here is a barrier, a collider or part of the barge's path. Hulls sit
 // only in the interior row of the Parkside cove, buoys hug the channel banks outside the shallows, and a red / green
 // beacon pair marks the mouth of each river slip. Placement is hash-driven from the plan data, so it needs no RNG.
-const COVE = INLETS.find((r) => r.id === 'parkside-cove');
+const COVE = INLETS.find((r) => r.id === WATER_DECOR.marina);
 const HULLS = ['#f2efe4', '#d23a2a', '#2f6db5', '#e8c46a', '#f2efe4'];
 const PORT = '#d23a2a';
 const STARBOARD = '#2fa84f';
 // slip mouths: the tiles on the cut bank avenue at each end of the slip, red to the north and green to the south
-const BEACONS = RIVER_SLIPS.filter((r) => r.cutArterials?.length).flatMap((r) => [
+const BEACONS = RIVER_SLIPS.filter((r) => WATER_DECOR.beaconSlips.includes(r.id)).flatMap((r) => [
     { tx: r.cutArterials[0], ty: r.y0, north: true },
     { tx: r.cutArterials[0], ty: r.y1, north: false }
 ]);
@@ -139,7 +139,7 @@ function drawBuoy(g, cx, cy, color) {
     g.fillRect(cx - 8, cy - 1.5, 16, 3);
 }
 
-const nearDeck = (ty) => [...RIVER.decks, RIVER.broken].some((d) => Math.abs(ty - d) <= 1);
+const nearDeck = (ty) => [...RIVER.decks, ...RIVER.passRows, RIVER.broken].some((d) => Math.abs(ty - d) <= 1);
 const onPier = (wx, wy) =>
     QUAYS.some((q) => wx > q.pier.x0 - 16 && wx < q.pier.x1 + 16 && wy > q.pier.y0 - 16 && wy < q.pier.y1 + 16);
 
@@ -480,7 +480,8 @@ export function drawBridgeDeck(g, tx, ty, x, y) {
         g.fillStyle = 'rgba(236, 230, 210, 0.35)';
         g.fillRect(x + jx + 4, y + 10, 2, T - 20);
     }
-    g.fillStyle = HAZARD;
+    // the Beltway's passing-lane rows carry white lane dashes; every other deck keeps its yellow centre line
+    g.fillStyle = RIVER.passRows.includes(ty) ? 'rgba(236, 236, 226, 0.85)' : HAZARD;
     for (let d = 12; d < T; d += 36) g.fillRect(x + d, y + T / 2 - 2, 20, 4);
     overlayTiles.push(tx, ty);
 }
@@ -500,11 +501,19 @@ function drawRail(g, x, y, w, top) {
 }
 
 export function drawBridgeRails(g, tx, ty) {
-    // PR 16: the three intact spans draw their guardrails dynamically (render/riverfx.js), so an open bascule can
-    // hide them without invalidating a 4x4 ground page. Only the broken drawbridge's stubs stay baked here.
-    if (isBridge(tx, ty)) return;
+    // PR 16: the bascule spans draw their guardrails dynamically (render/riverfx.js), so an open leaf can hide them
+    // without invalidating a 4x4 ground page. Fixed spans and the broken drawbridge's stubs are baked here.
     const x = tx * T;
     const y = ty * T;
+    if (isBridge(tx, ty)) {
+        // A fixed span (high-clearance overpass) is baked here: rails on every edge that faces open water, none between
+        // the lanes of one crossing. The three bascules are skipped; riverfx draws theirs live so they can hide.
+        if (RIVER.bridges.includes(ty)) return;
+        const deckRow = (r) => RIVER.decks.includes(r) || RIVER.passRows.includes(r);
+        if (!deckRow(ty - 1)) drawRail(g, x, y, T, true);
+        if (!deckRow(ty + 1)) drawRail(g, x, y + T - 8, T, false);
+        return;
+    }
     const sx = tx === RIVER.x0 ? x : x + LIP;
     drawRail(g, sx, y, LIP, true);
     drawRail(g, sx, y + T - 8, LIP, false);

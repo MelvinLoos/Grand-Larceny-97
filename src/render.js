@@ -21,7 +21,7 @@ import {
     T_WATER
 } from './config.js';
 import { D_DOWNTOWN, D_HARBOR, D_MIDTOWN, D_PARKSIDE, districtAtTile, groundAt } from './districts.js';
-import { PARKWAY } from './world/plan.js';
+import { BILLBOARDS } from './world/plan.js';
 import { isArterialRoad } from './world/roadclass.js';
 import { barriersAt } from './world/barriers.js';
 // The drawing context of the routine being baked: these Canvas 2D routines are art generators for the Pixi renderer and
@@ -454,6 +454,49 @@ function drawApronTile(paint, mouth, tx, ty, x, y, walk) {
 
 // A cutaway shop's baked interior floor plan, clipped to one ground tile so a 2x1 shop bakes correctly even across a
 // 4x4 page boundary. Drawn under the extruded mass; revealed when Scene fades the roof/walls (cutA -> 0.06).
+// --- THE BELTWAY PASSING LANE (pass 2) ---
+// APRON.HWY_PASS is plain asphalt between the two tracks with white dashed lane lines; APRON.HWY_REFUGE is the hatched
+// concrete median where a pedestrian (or the player) crosses between them. Ground art only: the tile type is T_ALLEY.
+const isHighwayApron = (v) => v === APRON.HWY_PASS || v === APRON.HWY_REFUGE;
+const hwApronAt = (tx, ty) => isHighwayApron(apronKind[ty * MAP_SIZE + tx]);
+function drawHighwayPass(tx, ty, x, y) {
+    const gd = groundAt(tx, ty);
+    const refuge = apronKind[ty * MAP_SIZE + tx] === APRON.HWY_REFUGE;
+    const horiz = hwApronAt(tx - 1, ty) || hwApronAt(tx + 1, ty) || isRoadCell(tx - 1, ty) || isRoadCell(tx + 1, ty);
+    ctx.fillStyle = refuge ? '#b9b6a8' : shade(gd.road, 0.86);
+    ctx.fillRect(x, y, TILE + 1, TILE + 1);
+    ctx.drawImage(GRIME[gd.concrete || refuge ? 'concrete' : 'road'][(tx * 5 + ty * 11) & 3], x, y, TILE + 1, TILE + 1);
+    if (refuge) {
+        // yellow-and-ink hatching with a clear crossing lane down the middle of the median
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, TILE + 1, TILE + 1);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(224, 176, 32, 0.85)';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        for (let k = -TILE; k < TILE * 2; k += 26) {
+            ctx.moveTo(x + k, y + TILE);
+            ctx.lineTo(x + k + TILE, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = INK;
+        if (horiz) {
+            ctx.fillRect(x, y, TILE + 1, 4);
+            ctx.fillRect(x, y + TILE - 4, TILE + 1, 4);
+        } else {
+            ctx.fillRect(x, y, 4, TILE + 1);
+            ctx.fillRect(x + TILE - 4, y, 4, TILE + 1);
+        }
+        return;
+    }
+    ctx.fillStyle = 'rgba(236, 236, 226, 0.85)';
+    if (horiz) for (let d = 12; d < TILE; d += 36) ctx.fillRect(x + d, y + TILE * 0.5 - 2, 20, 4);
+    if (!horiz || hwApronAt(tx, ty - 1) || hwApronAt(tx, ty + 1))
+        for (let d = 12; d < TILE; d += 36) ctx.fillRect(x + TILE * 0.5 - 2, y + d, 4, 20);
+}
+
 function drawShopShutter(g, r) {
     g.fillStyle = '#3a3d43';
     g.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
@@ -1000,6 +1043,10 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
             if (!lot && !kerb && t === T_PAVEMENT) drawStreetFurniture(tx, ty, x, y);
             drawTileBarriers(ctx, tx, ty); // fences, wickets and bollards live on pavement tiles
         }
+    } else if (t === T_ALLEY && bldgMeta[ty][tx]?.kind === 'bridge') {
+        drawBridgeDeck(ctx, tx, ty, x, y); // the Beltway's passing-lane deck over the channel
+    } else if (t === T_ALLEY && isHighwayApron(apronKind[ty * MAP_SIZE + tx])) {
+        drawHighwayPass(tx, ty, x, y);
     } else if (t === T_ALLEY) {
         ctx.drawImage(brickTile(), x, y, TILE + 1, TILE + 1);
         drawBankAlleyMark(tx, ty);
@@ -1034,12 +1081,15 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
                 ctx.fillRect(x, y + TILE * 0.5 - 5, TILE + 1, 3);
                 ctx.fillRect(x, y + TILE * 0.5 + 2, TILE + 1, 3);
             } else for (let d = 12; d < TILE; d += 36) ctx.fillRect(x + d, y + TILE * 0.5 - 2, 20, 4);
+            // a track has no kerb on its passing-lane side: the lane is open asphalt
+            const kN = !hwApronAt(tx, ty - 1);
+            const kS = !hwApronAt(tx, ty + 1);
             ctx.fillStyle = curb;
-            ctx.fillRect(x, y, TILE + 1, 10);
-            ctx.fillRect(x, y + TILE - 10, TILE + 1, 10);
+            if (kN) ctx.fillRect(x, y, TILE + 1, 10);
+            if (kS) ctx.fillRect(x, y + TILE - 10, TILE + 1, 10);
             ctx.fillStyle = INK;
-            ctx.fillRect(x, y + 9, TILE + 1, 2.5);
-            ctx.fillRect(x, y + TILE - 11.5, TILE + 1, 2.5);
+            if (kN) ctx.fillRect(x, y + 9, TILE + 1, 2.5);
+            if (kS) ctx.fillRect(x, y + TILE - 11.5, TILE + 1, 2.5);
             if (tx % 4 === 0 && STREETS_H[(ty - 2) / 4 + 1]) {
                 ctx.fillStyle = 'rgba(236, 230, 210, 0.45)';
                 ctx.font = '700 17px "Barlow Condensed", sans-serif';
@@ -1052,12 +1102,14 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
                 ctx.fillRect(x + TILE * 0.5 - 5, y, 3, TILE + 1);
                 ctx.fillRect(x + TILE * 0.5 + 2, y, 3, TILE + 1);
             } else for (let d = 12; d < TILE; d += 36) ctx.fillRect(x + TILE * 0.5 - 2, y + d, 4, 20);
+            const kW = !hwApronAt(tx - 1, ty);
+            const kE = !hwApronAt(tx + 1, ty);
             ctx.fillStyle = curb;
-            ctx.fillRect(x, y, 10, TILE + 1);
-            ctx.fillRect(x + TILE - 10, y, 10, TILE + 1);
+            if (kW) ctx.fillRect(x, y, 10, TILE + 1);
+            if (kE) ctx.fillRect(x + TILE - 10, y, 10, TILE + 1);
             ctx.fillStyle = INK;
-            ctx.fillRect(x + 9, y, 2.5, TILE + 1);
-            ctx.fillRect(x + TILE - 11.5, y, 2.5, TILE + 1);
+            if (kW) ctx.fillRect(x + 9, y, 2.5, TILE + 1);
+            if (kE) ctx.fillRect(x + TILE - 11.5, y, 2.5, TILE + 1);
             if (ty % 4 === 0 && STREETS_V[(tx - 2) / 4 + 1]) {
                 ctx.save();
                 ctx.translate(x + 26, y + TILE * 0.5);
@@ -1082,17 +1134,22 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
                 if (rW) ctx.fillRect(x + 4, y + z, 14, 10);
                 if (rE) ctx.fillRect(x + TILE - 18, y + z, 14, 10);
             }
-            if (!rN || !rS || !rW || !rE) {
+            // closed sides get a kerb, except a side that opens onto the Beltway's passing lane
+            const cN = !rN && !hwApronAt(tx, ty - 1);
+            const cS = !rS && !hwApronAt(tx, ty + 1);
+            const cW = !rW && !hwApronAt(tx - 1, ty);
+            const cE = !rE && !hwApronAt(tx + 1, ty);
+            if (cN || cS || cW || cE) {
                 ctx.fillStyle = curb;
-                if (!rN) ctx.fillRect(x, y, TILE + 1, 10);
-                if (!rS) ctx.fillRect(x, y + TILE - 10, TILE + 1, 10);
-                if (!rW) ctx.fillRect(x, y, 10, TILE + 1);
-                if (!rE) ctx.fillRect(x + TILE - 10, y, 10, TILE + 1);
+                if (cN) ctx.fillRect(x, y, TILE + 1, 10);
+                if (cS) ctx.fillRect(x, y + TILE - 10, TILE + 1, 10);
+                if (cW) ctx.fillRect(x, y, 10, TILE + 1);
+                if (cE) ctx.fillRect(x + TILE - 10, y, 10, TILE + 1);
                 ctx.fillStyle = INK;
-                if (!rN) ctx.fillRect(x, y + 9, TILE + 1, 2.5);
-                if (!rS) ctx.fillRect(x, y + TILE - 11.5, TILE + 1, 2.5);
-                if (!rW) ctx.fillRect(x + 9, y, 2.5, TILE + 1);
-                if (!rE) ctx.fillRect(x + TILE - 11.5, y, 2.5, TILE + 1);
+                if (cN) ctx.fillRect(x, y + 9, TILE + 1, 2.5);
+                if (cS) ctx.fillRect(x, y + TILE - 11.5, TILE + 1, 2.5);
+                if (cW) ctx.fillRect(x + 9, y, 2.5, TILE + 1);
+                if (cE) ctx.fillRect(x + TILE - 11.5, y, 2.5, TILE + 1);
             }
         }
         // a bascule crossing arm stands on the road itself (PR 16): it must be baked like any other barrier
@@ -1242,7 +1299,7 @@ function drawMidtownRoof(b, x0, y0, rw, rh) {
         const fy = (r & 0xffff) / 0xffff;
         ctx.fillRect(x0 + 4 + fx * (rw - 10), y0 + 4 + fy * (rh - 10), 2, 2);
     }
-    if (!PARKWAY || b.ty !== PARKWAY.y1 + 2) return;
+    if (!BILLBOARDS.rows.includes(b.ty)) return;
     const bw = rw * 0.76;
     const bh = rh * 0.24;
     const bx = x0 + rw * 0.12;

@@ -157,7 +157,11 @@ export function updateCarVertical(c, dt) {
     // Ambient traffic and lot cars never climb a garage ramp on their own (only the player, the law and parked cars
     // that are taken over do): they stay on the floor they are on.
     const noClimb = c.aiMode === 'traffic' || c.aiMode === 'parking' || c.aiMode === 'unparking';
-    const s = c.airborne || noClimb ? surfaceAt(c.x, c.y, c.level) : groundSurfaceAt(c.x, c.y, c.level, c.z);
+    const s = c.airborne
+        ? surfaceAt(c.x, c.y, c.level)
+        : noClimb
+          ? surfaceAt(c.x, c.y, c.level, c.z)
+          : groundSurfaceAt(c.x, c.y, c.level, c.z);
 
     if (c.airborne) {
         // Ran into the face of the far ramp: bounce off and drop into the river
