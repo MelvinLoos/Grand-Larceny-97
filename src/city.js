@@ -1,6 +1,5 @@
 import {
     BLOCKS,
-    CHANNEL_COL,
     MAP_SIZE,
     PHONE_RING_PERIOD,
     TILE,
@@ -66,6 +65,7 @@ import {
     CENTRAL_PARK,
     FLAVOR,
     HUBS,
+    GREENWAY_CROSSINGS,
     PARKWAY,
     PONDS,
     SUPERBLOCKS,
@@ -76,8 +76,7 @@ import {
     inCentralPark,
     inSuperblock,
     inletCoversBlock,
-    inParkwayBlock,
-    parkwayRampSidesAt
+    inParkwayBlock
 } from './world/plan.js';
 import { simRand } from './sim/rng.js';
 
@@ -1168,33 +1167,18 @@ function stampWater() {
     }
 }
 
-// 3f2. The Crosstown Parkway band: park strip / expressway / park + service aprons, stamped over the whole block row.
-// The carriageway row is stamped continuously; the seal pass below then removes every local avenue from the two median
-// rows, so a local street T's into the surface avenue instead of cutting across the speedway. The expressway itself
-// stays unbroken from coast to coast. Must run before carveRiver(), which turns row 48 into a bridge where it crosses
-// the channel.
-function stampParkway() {
+// 3f2. The Crosstown Greenway: the three rows of block row 11 become lawn coast to coast, except the open sea and the
+// four arterial crossings. Every other N-S avenue is severed here (the street T's into the surface avenue at y=46 / y=50,
+// which normaliseJunctions types as an ordinary 3-arm junction). No RNG. Must run before carveRiver(), which stamps
+// the channel columns afterwards.
+function stampGreenway() {
     if (!PARKWAY) return;
-    const { promenade, expressway, park } = PARKWAY;
-    for (let bx = 0; bx < BLOCKS; bx++) {
-        if (bx === CHANNEL_COL) continue; // the channel carves its own column afterwards
-        const x0 = blockOrigin(bx);
-        for (let i = 0; i < 3; i++) {
-            const tx = x0 + i;
-            setTile(tx, promenade, T_GRASS);
-            setTile(tx, expressway, T_ROAD_H);
-            setTile(tx, park, T_GRASS);
+    for (let y = PARKWAY.promenade; y <= PARKWAY.park; y++)
+        for (let x = 2; x <= MAP_SIZE - 3; x++) {
+            if (mapGrid[y][x] === T_WATER) continue;
+            if (x % 4 === 2 && GREENWAY_CROSSINGS.includes(x)) continue; // the crossing stays the base-grid avenue
+            setTile(x, y, T_GRASS);
         }
-    }
-    // Limited access: sever every N-S avenue at the band except the authored slip ramps. The two median rows become
-    // lawn, so the street T's into the y=46 / y=50 surface avenues (normaliseJunctions types the 3-arm ends) and the
-    // carriageway row stays a continuous straight T_ROAD_H between interchanges. No RNG, so the seeded stream is
-    // untouched; the ramp columns are the only places a median tile stays road.
-    for (let x = 2; x <= MAP_SIZE - 2; x += 4) {
-        const sides = parkwayRampSidesAt(x);
-        if (!sides.has('N')) setTile(x, promenade, T_GRASS);
-        if (!sides.has('S')) setTile(x, park, T_GRASS);
-    }
     Object.assign(LANDMARKS.parkwayRect, {
         x0: 2,
         y0: PARKWAY.y0,
@@ -1371,11 +1355,11 @@ export function buildCity() {
     Object.assign(LANDMARKS.yardRect, { x0: yx0, y0: yy0, x1: yx0 + 6, y1: yy0 + 2 });
     registerBay('export', yx0 + 3, yy0 + 1);
 
-    // 3d. Merged superblocks, district hubs, flavour landmarks, then the parkway band, then the river and its bridges.
+    // 3d. Merged superblocks, district hubs, flavour landmarks, then the greenway band, then the river and its bridges.
     stampSuperblocks();
     stampHubs();
     stampFlavor();
-    stampParkway();
+    stampGreenway();
     carveRiver();
 
     // 3e. Hospitals and police precincts: one of each on every river bank (L-shaped building + apron / impound yard)

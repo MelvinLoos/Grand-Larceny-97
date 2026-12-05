@@ -38,7 +38,7 @@ export const RIVER = {
     col: CHANNEL_COL,
     x0: CHANNEL_X0, // first water tile
     x1: CHANNEL_X1, // last water tile
-    bridges: [22, 48, 70], // bascule rows (48 carries the Crosstown Expressway); keep <= 3: the barge HOLD budget
+    bridges: [22, 70], // bascule rows; keep <= 3: the barge HOLD budget
     fixed: [46, 78, 90], // permanent-deck crossings (no lift, no queue)
     broken: 58,
     slips: [MAP_SIZE - 18, MAP_SIZE - 10], // south seawall gaps (tile x) where cars and swimmers can enter / leave the sea

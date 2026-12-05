@@ -24,7 +24,6 @@ export const DISTRICT_SPLIT = CHANNEL_X1 + 1;
 export const DISTRICT_SPLIT_Y = PARKWAY_ROW < 0 ? MAP_SIZE / 2 : blockOrigin(PARKWAY_ROW) + 3;
 // The expressway itself: the middle tile row of the parkway band (-1 when there is no band). Traffic AI cruises faster
 // here (world/lanes.js speedMulAt).
-export const EXPRESSWAY_ROW = PARKWAY_ROW < 0 ? -1 : blockOrigin(PARKWAY_ROW) + 1;
 if (!Number.isInteger(BLOCKS) || BLOCKS < 1)
     throw new Error(`MAP_SIZE (${MAP_SIZE}) must be 4 * blocks + 4 so the avenue/block grid closes exactly`);
 // The district id column and several packed tile keys are stored in typed arrays; keep the map inside their range.

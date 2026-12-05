@@ -216,7 +216,7 @@ describe('road graph', () => {
             if (E.flags[e] & RE.BRIDGE) bridge.push(e);
             if (E.flags[e] & RE.STUNT_RAMP) stunt.push(e);
         }
-        expect(bridge.length).toBe(12); // 6 deck rows x 2 directions
+        expect(bridge.length).toBe(10); // 5 deck rows x 2 directions
         expect(
             bridge.every((e) => N.ty[E.from[e]] === N.ty[E.to[e]] && sim.river.RIVER.decks.includes(N.ty[E.from[e]])) // bascule + fixed decks
         ).toBe(true);
@@ -378,41 +378,31 @@ describe('map layout shape (pass 2: aggressive grid-breaking, connected water)',
         expect(lake).toBeGreaterThanOrEqual(20); // one multi-tile lake straddling the seam
     });
 
-    it('keeps the crosstown expressway limited-access: 2-4 slip interchanges, no crossing streets', async () => {
-        const { sim, plan, mapGrid, road, deg } = await shape();
-        const { MAP_SIZE, EXPRESSWAY_ROW, PARKWAY_ROW, blockOrigin, T_ROAD_H, T_ROAD_X, T_GRASS } = sim.config;
-        const yN = blockOrigin(PARKWAY_ROW); // promenade / north median
-        const yS = yN + 2; // park / south median
-        expect(EXPRESSWAY_ROW).toBe(yN + 1);
-        expect(plan.PARKWAY_INTERCHANGES.length).toBeGreaterThanOrEqual(2);
-        expect(plan.PARKWAY_INTERCHANGES.length).toBeLessThanOrEqual(4);
-        const rampX = new Set(plan.PARKWAY_INTERCHANGES.flatMap((i) => i.ramps.map((r) => r.x)));
-        let sealed = 0;
-        for (let x = 2; x <= MAP_SIZE - 2; x += 4) {
-            if (rampX.has(x)) {
-                // a slip interchange: a 3-arm T on the carriageway, never a raw 4-way cross
-                expect(mapGrid[EXPRESSWAY_ROW][x]).toBe(T_ROAD_X);
-                expect(deg(x, EXPRESSWAY_ROW)).toBe(3);
-            } else {
-                // sealed: the carriageway runs straight and both medians are greenway
-                expect(mapGrid[EXPRESSWAY_ROW][x]).toBe(T_ROAD_H);
-                expect(mapGrid[yN][x]).toBe(T_GRASS);
-                expect(mapGrid[yS][x]).toBe(T_GRASS);
-                // and the street terminates into the surface avenues, never a 1-arm stub
-                expect(mapGrid[yN - 1][x]).toBe(T_ROAD_X);
-                expect(mapGrid[yS + 1][x]).toBe(T_ROAD_X);
-                // 3 arms where the avenue really reaches the surface row; a superblock that already swallowed that
-                // interior avenue (or the channel bank) leaves a valid 2-arm corner instead.
-                expect(deg(x, yN - 1)).toBeGreaterThanOrEqual(2);
-                expect(deg(x, yS + 1)).toBeGreaterThanOrEqual(2);
-                sealed++;
+    it('turns the crosstown band into a greenway crossed only by the four arterials', async () => {
+        const { sim, plan, mapGrid, road } = await shape();
+        const { MAP_SIZE, PARKWAY_ROW, blockOrigin, T_GRASS, T_WATER } = sim.config;
+        const { x0: cx0, x1: cx1 } = sim.river.RIVER;
+        const rows = [0, 1, 2].map((i) => blockOrigin(PARKWAY_ROW) + i);
+        expect(plan.GREENWAY_CROSSINGS).toEqual([2, 22, 74, 94]);
+        let lawn = 0;
+        for (const y of rows)
+            for (let x = 2; x <= MAP_SIZE - 3; x++) {
+                if (x >= cx0 && x <= cx1) continue; // the channel is carved afterwards
+                if (plan.GREENWAY_CROSSINGS.includes(x)) {
+                    expect(road(mapGrid[y][x])).toBe(true);
+                } else if (mapGrid[y][x] !== T_WATER) {
+                    expect(mapGrid[y][x]).toBe(T_GRASS);
+                    lawn++;
+                }
             }
-        }
-        expect(sealed).toBeGreaterThanOrEqual(16);
-        // the carriageway itself is continuous coast to coast and never 4-way
-        for (let x = 2; x <= MAP_SIZE - 2; x++) {
-            expect(road(mapGrid[EXPRESSWAY_ROW][x])).toBe(true);
-            expect(deg(x, EXPRESSWAY_ROW)).toBeLessThanOrEqual(3);
+        expect(lawn).toBeGreaterThan(200);
+        // no carriageway: every row of the band is lawn between the crossings, and the crossings run straight through
+        for (const x of plan.GREENWAY_CROSSINGS)
+            for (const y of rows) expect(sim.state.mapGrid[y][x]).toBe(sim.config.T_ROAD_V);
+        // the band row streets T into the surface avenues rather than dead-ending
+        for (let x = 6; x <= 90; x += 4) {
+            if (plan.GREENWAY_CROSSINGS.includes(x) || (x >= cx0 - 1 && x <= cx1 + 1)) continue;
+            expect(mapGrid[rows[0] - 1][x]).toBe(sim.config.T_ROAD_X);
         }
     });
 });

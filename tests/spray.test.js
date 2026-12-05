@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WORLD_SIZE } from '../src/config.js';
+import { TILE } from '../src/config.js';
 import { boot } from './harness.js';
 
 // PR 16: wet-road tyre spray and curbside puddles. Everything is driven by weather.wet01 and a private LCG, so a dry
@@ -12,12 +12,12 @@ async function spraySim() {
     return { sim, spray, weather };
 }
 
-// A car that is already up to speed on a junction tile in the middle of the map (the default camera sits there)
+// A car that is already up to speed on a plain straight avenue tile (28, 30)
 function fastCar() {
     return {
         eid: 11,
-        x: WORLD_SIZE / 2,
-        y: WORLD_SIZE / 2,
+        x: 28.5 * TILE,
+        y: 30.5 * TILE,
         angle: 0,
         vx: 320,
         vy: 0,
@@ -36,6 +36,8 @@ describe('tyre spray', () => {
         const { sim, spray, weather } = await spraySim();
         const car = fastCar();
         sim.state.cars.push(car);
+        sim.state.camera.x = car.x; // spray only spawns for cars near the camera
+        sim.state.camera.y = car.y;
         sim.state.particles.clear();
         weather.override = 0;
         weather.wet01 = 0;

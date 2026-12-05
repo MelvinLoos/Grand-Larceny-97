@@ -357,7 +357,7 @@ describe('render contract', () => {
         const { RIVER } = await import('../src/river.js');
         // RiverFx maps RIVER.bridges at initPixi time, when BRIDGES is still empty (buildCity runs later).
         // The overlay indexes its sprites by this order, so the live array must line up row for row.
-        expect(RIVER.bridges).toEqual([22, 48, 70]); // bascule rows in the 96-tile city
+        expect(RIVER.bridges).toEqual([22, 70]); // bascule rows in the 96-tile city
         expect(bg.BRIDGES.map((b) => b.row)).toEqual(RIVER.bridges);
     });
 });

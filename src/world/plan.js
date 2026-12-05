@@ -1,10 +1,9 @@
 import { MAP_SIZE, PARKWAY_ROW, TILE, blockOrigin } from '../config.js';
-// --- THE CROSSTOWN PARKWAY (block row 11) ---
-// One whole block row across the map: a mown park strip on the north row, the expressway on the middle row, park and
-// service aprons on the south row. The band is a LIMITED-ACCESS speedway: local N-S avenues are severed at both median
-// rows and T into the parallel surface avenues instead, so only the authored slip-ramp interchanges below reach the
-// carriageway. Because the carriageway row itself is never cut, the expressway runs unbroken from the west coast to the
-// east, over the channel on a bascule bridge. The band separates the two northern boroughs from the two southern ones.
+// --- THE CROSSTOWN GREENWAY (block row 11) ---
+// One whole block row across the map, now pure parkland: lawn on all three rows. It separates the two northern boroughs
+// from the two southern ones, and only the four arterial columns below run straight across it (the perimeter avenues
+// and the two district arterials). Every other N-S avenue is severed at the band and T's into the parallel surface
+// avenues (y=46 / y=50), exactly as it did when the band carried the old expressway. The highway lives in the Beltway.
 export const PARKWAY =
     PARKWAY_ROW < 0
         ? null
@@ -13,7 +12,7 @@ export const PARKWAY =
               y0: blockOrigin(PARKWAY_ROW),
               y1: blockOrigin(PARKWAY_ROW) + 2,
               promenade: blockOrigin(PARKWAY_ROW),
-              expressway: blockOrigin(PARKWAY_ROW) + 1,
+              centre: blockOrigin(PARKWAY_ROW) + 1,
               park: blockOrigin(PARKWAY_ROW) + 2,
               // world rect, for foliage keep-out, lamps and the fold-out map label
               world: {
@@ -24,65 +23,8 @@ export const PARKWAY =
               }
           };
 
-// --- LIMITED-ACCESS INTERCHANGES ---
-// The Crosstown Expressway is a speedway: local N-S avenues never cross it at grade. The two median rows of the band
-// (promenade y=47, park y=49) are lawn at every avenue column except the authored slip-ramp connectors below, so each
-// local street terminates into the parallel surface avenue (y=46 / y=50) as an ordinary 3-arm T_ROAD_X, and the
-// carriageway row normalises to a clean straight T_ROAD_H between interchanges.
-//
-// A ramp is a single median tile that links a surface avenue to the carriageway. Keeping ONE side per column makes the
-// interchange a 3-arm T on the speedway, never a raw 4-way cross. The two central interchanges are staggered diamonds
-// (north leg on the arterial, south leg one block over) so each river bank keeps on/off access; the ring interchanges
-// keep both sides because the expressway ENDS there (its end tile would otherwise be a 1-arm dead end).
-// `side`: 'N' keeps the promenade row, 'S' keeps the park row.
-export const PARKWAY_INTERCHANGES =
-    PARKWAY_ROW < 0
-        ? []
-        : [
-              {
-                  id: 'west-ring',
-                  district: 0,
-                  x: 2,
-                  ramps: [
-                      { x: 2, side: 'N' },
-                      { x: 2, side: 'S' }
-                  ]
-              },
-              {
-                  id: 'downtown',
-                  district: 0,
-                  x: 22,
-                  ramps: [
-                      { x: 22, side: 'N' },
-                      { x: 26, side: 'S' }
-                  ]
-              },
-              {
-                  id: 'harbor',
-                  district: 1,
-                  x: 74,
-                  ramps: [
-                      { x: 70, side: 'N' },
-                      { x: 74, side: 'S' }
-                  ]
-              },
-              {
-                  id: 'east-ring',
-                  district: 1,
-                  x: 94,
-                  ramps: [
-                      { x: 94, side: 'N' },
-                      { x: 94, side: 'S' }
-                  ]
-              }
-          ];
-
-// Which median rows keep a connector at this avenue column ('N' / 'S'), or an empty set when the street is sealed.
-export const parkwayRampSidesAt = (x) => {
-    const out = new Set();
-    for (const i of PARKWAY_INTERCHANGES) for (const r of i.ramps) if (r.x === x) out.add(r.side);
-    return out;
-};
+// N-S avenue columns that cross the greenway at grade
+export const GREENWAY_CROSSINGS = [2, 22, 74, 94];
 
 // --- BAY INLETS: the stepped coastline ---
 // Water clipped out of whole bisected tiles. `roads: true` on an entry additionally floods the avenue tiles inside the

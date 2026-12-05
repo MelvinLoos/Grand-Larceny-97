@@ -1,6 +1,5 @@
 import {
     DISTRICT_SPLIT,
-    EXPRESSWAY_ROW,
     MAP_SIZE,
     TILE,
     WORLD_SIZE,
@@ -18,7 +17,7 @@ import { HAZARD, INK, PAPER, ROUTE, WATER } from './palette.js';
 import { RIVER, isChannel } from './river.js';
 import { QUAYS, barge } from './sim/barge.js';
 import { bays, bldgMeta, game, mapGrid, mission, payphones, player } from './state.js';
-import { APRON, apron, isParkingApron } from './world/grid.js';
+import { APRON, apron, isHighwayTile, isParkingApron } from './world/grid.js';
 import { isRoadTileType } from './world/lanes.js';
 import { isArterialRoad } from './world/roadclass.js';
 import { BAY_INFO } from './shops.js';
@@ -59,8 +58,8 @@ const shoreLand = (x, y) => {
     const t = mapGrid[y]?.[x];
     return t !== undefined && t !== T_WATER && t !== T_RAMP && bldgMeta[y]?.[x]?.kind !== 'bridge';
 };
-// 0 local street, 1 primary arterial, 2 the crosstown expressway carriageway
-const roadClass = (tx, ty, t) => (EXPRESSWAY_ROW >= 0 && ty === EXPRESSWAY_ROW ? 2 : isArterialRoad(tx, ty, t) ? 1 : 0);
+// 0 local street, 1 primary arterial, 2 a beltway track
+const roadClass = (tx, ty, t) => (isHighwayTile(tx, ty) ? 2 : isArterialRoad(tx, ty, t) ? 1 : 0);
 // Ink casing along the kerb sides of an arterial or the expressway (the sides with no road beyond them)
 function paintCasing(g, tx, ty, X, Y, cls) {
     if (!cls) return;
