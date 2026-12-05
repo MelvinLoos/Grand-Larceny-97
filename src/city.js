@@ -849,6 +849,18 @@ function stampParkingLots() {
 }
 
 const HUB_ACCENT = ['#22e5ff', '#f0c040', '#ff2bd6', '#ffb02e']; // one turf/neon accent per district
+// Flavour landmarks look for their host building in their own block first, then the 8 neighbours
+const flavorScanOrder = [
+    [0, 0],
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+    [1, 1],
+    [-1, 1],
+    [1, -1],
+    [-1, -1]
+];
 
 // --- DISTRICT HUBS (world/plan.js) ---
 // One Action Hub per borough, hand-authored from the primitives the random blocks already use: 3x3 templates, container
@@ -975,15 +987,21 @@ function stampPierHub(blocks) {
 function stampFlavor() {
     for (const f of FLAVOR) {
         const [bx, by] = f.block;
-        const x0 = blockOrigin(bx);
-        const y0 = blockOrigin(by);
+        // The named building can be in a neighbouring block when this one seeded no buildings at all (a wharf or a
+        // vacant lot); the sign simply moves to the nearest frontage that exists.
         let best = null;
-        for (let j = 0; j < 3; j++)
-            for (let i = 0; i < 3; i++) {
-                const m = bldgMeta[y0 + j]?.[x0 + i];
-                if (!m || m.kind !== 'building') continue;
-                if (!best || m.h > best.m.h) best = { m, tx: x0 + i, ty: y0 + j };
-            }
+        for (const [dbx, dby] of flavorScanOrder) {
+            const x0 = blockOrigin(bx + dbx);
+            const y0 = blockOrigin(by + dby);
+            if (x0 < 2 || y0 < 2 || x0 > MAP_SIZE - 5 || y0 > MAP_SIZE - 5) continue;
+            for (let j = 0; j < 3; j++)
+                for (let i = 0; i < 3; i++) {
+                    const m = bldgMeta[y0 + j]?.[x0 + i];
+                    if (!m || m.kind !== 'building') continue;
+                    if (!best || m.h > best.m.h) best = { m, tx: x0 + i, ty: y0 + j };
+                }
+            if (best) break;
+        }
         if (!best) continue;
         setTile(best.tx, best.ty, T_BLDG, { ...best.m, neon: f.neon, signText: f.name });
         LANDMARKS.flavor.push({

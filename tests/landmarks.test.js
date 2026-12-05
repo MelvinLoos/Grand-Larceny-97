@@ -361,7 +361,7 @@ describe('district hubs (world/plan.js)', () => {
         const { districtAtTile } = await import('../src/districts.js');
         expect(LANDMARKS.hubs).toHaveLength(4);
         expect(LANDMARKS.hubs.map((h) => h.district).sort()).toEqual([0, 1, 2, 3]);
-        expect(LANDMARKS.flavor.length).toBeGreaterThanOrEqual(6);
+        expect(LANDMARKS.flavor).toHaveLength(8); // every named spot resolves
         for (const h of LANDMARKS.hubs) {
             // the hub sits inside the borough it belongs to, and the campaign can dial it by label
             expect(districtAtTile(Math.floor(h.x / T), Math.floor(h.y / T))).toBe(h.district);
