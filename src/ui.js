@@ -14,7 +14,9 @@ import { closeCityMap, openCityMap, resizeCityMap, setupCityMap, stepCityMapZoom
 import { toggleTelemetry } from './telemetry.js';
 import { footZoomTarget } from './camera-zoom.js';
 import { beginRun, loadRecords, persist, refreshSurfaces } from './records.js';
-import { clearStick, setupTouch } from './touch.js';
+import { clearStick, setupTouch, syncTouchMode } from './touch.js';
+import { installRemoteKeys } from './input/remote-keys.js';
+import { installSpatialNav } from './input/spatial-nav.js';
 
 const manualEl = document.getElementById('manual');
 const MANUAL_TABS = {
@@ -132,6 +134,15 @@ export function toggleHeadlights() {
     return true;
 }
 
+// H / controller L3: honk (cop and emergency cars also toggle the siren)
+export function hornTap() {
+    const car = player.inCar;
+    if (!car) return;
+    if (car.spec.isPolice || car.spec.isEmergency) car.sirenOn = !car.sirenOn;
+    car.hornAt = simClock.now; // a horn snaps nearby distracted walkers awake (PR 15)
+    audio.horn(car);
+}
+
 export function clearInputs() {
     for (const k in keys) keys[k] = false;
     mouse.down = false;
@@ -233,14 +244,23 @@ export function setupEvents() {
     if (window.matchMedia('(any-pointer: coarse)').matches) game.dprCap = 1.5;
     window.addEventListener('resize', handleResize);
     // Switching between desktop and phone (devtools device mode, docking a tablet) changes the pointer type, which the DPR
-    // cap, touch layout, lightmap and page-cache sizes are all chosen from at load. Reload once
-    // the change settles instead of flickering through half-applied settings.
+    // cap, touch layout, lightmap and page-cache sizes are all chosen from at load. On the title screen reload once the
+    // change settles. Mid-run a reload would throw the run away (an HDMI / Cast attach or a docked tablet can flip the
+    // media query), so there the touch overlay and DPR cap are re-evaluated in place.
     let reloadTimer = 0;
-    const reloadSoon = () => {
+    const onPointerMedia = () => {
         clearTimeout(reloadTimer);
+        if (game.state !== 'title') {
+            if (window.matchMedia('(any-pointer: coarse)').matches) game.dprCap = Math.min(game.dprCap, 1.5);
+            syncTouchMode();
+            handleResize();
+            return;
+        }
         reloadTimer = setTimeout(() => location.reload(), 250);
     };
-    window.matchMedia('(any-pointer: coarse)').addEventListener('change', reloadSoon);
+    window.matchMedia('(any-pointer: coarse)').addEventListener('change', onPointerMedia);
+    installRemoteKeys(() => game.state);
+    installSpatialNav(() => game, isDialogueOpen);
     const ro = new ResizeObserver(measureHud);
     ro.observe(document.querySelector('.st-status'));
     ro.observe(document.querySelector('#touch-controls .actions'));
@@ -321,13 +341,8 @@ export function setupEvents() {
             else if (e.code === 'Digit7') cycleWeapon(WIDX.flame);
             else if (e.code === 'Digit8') cycleWeapon(WIDX.rocket);
             else if (e.code === 'KeyR' && player.inCar) cycleRadio();
-            else if (e.code === 'KeyH' && player.inCar) {
-                if (player.inCar.spec.isPolice || player.inCar.spec.isEmergency) {
-                    player.inCar.sirenOn = !player.inCar.sirenOn;
-                }
-                player.inCar.hornAt = simClock.now; // a horn snaps nearby distracted walkers awake (PR 15)
-                audio.horn(player.inCar);
-            } else if (e.code === 'KeyL' && player.inCar) toggleHeadlights();
+            else if (e.code === 'KeyH' && player.inCar) hornTap();
+            else if (e.code === 'KeyL' && player.inCar) toggleHeadlights();
         }
     });
 

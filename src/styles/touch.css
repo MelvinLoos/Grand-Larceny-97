@@ -117,3 +117,8 @@ body.touch-ui #touch-controls {
 #touch-controls.on-foot .fire {
     grid-column: 2;
 }
+
+/* A gamepad has taken over: the on-screen controls step aside until the next touch (see touch.js padTookOver) */
+body.pad-active #touch-controls {
+    display: none;
+}

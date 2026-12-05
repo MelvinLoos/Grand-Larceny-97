@@ -4,11 +4,10 @@ import { buzz } from './haptics.js';
 import { safeInsets } from './safe.js';
 import { game, keys, player, stick } from './state.js';
 import { simClock } from './sim/clock.js';
+import { STICK_RADIUS, stickVector } from './input/stick-math.js';
 import { cycleRadio, cycleWeapon, measureHud, toggleHeadlights } from './ui.js';
 
-const RADIUS = 56;
-const DEADZONE = RADIUS * 0.18;
-const FOLLOW = RADIUS * 1.4; // past this the stick origin drags along with the thumb
+const RADIUS = STICK_RADIUS;
 const MARGIN = RADIUS + 12;
 const SIREN_HOLD_MS = 300;
 
@@ -73,29 +72,18 @@ function setupStick() {
     });
 
     function move(e) {
-        let dx = e.clientX - ox;
-        let dy = e.clientY - oy;
-        let d = Math.hypot(dx, dy);
-        if (d > FOLLOW) {
-            // Wide thumb sweep: slide the origin along so the stick re-centres under the thumb
-            const k = (d - FOLLOW) / d;
-            ox += dx * k;
-            oy += dy * k;
+        // Wide thumb sweep: the origin slides along so the stick re-centres under the thumb
+        const v = stickVector(ox, oy, e.clientX, e.clientY, RADIUS);
+        if (v.ox !== ox || v.oy !== oy) {
+            ox = v.ox;
+            oy = v.oy;
             placeBase(ox, oy);
-            dx = e.clientX - ox;
-            dy = e.clientY - oy;
-            d = FOLLOW;
         }
-        const c = Math.min(d, RADIUS);
-        const nx = d > 0 ? dx / d : 0;
-        const ny = d > 0 ? dy / d : 0;
-        knob.style.transform = `translate(${nx * c}px, ${ny * c}px)`;
-        if (d < DEADZONE) {
-            stick.mag = 0;
-        } else {
-            stick.mag = Math.min(1, (d - DEADZONE) / (RADIUS - DEADZONE));
-            stick.x = nx;
-            stick.y = ny;
+        knob.style.transform = `translate(${v.knobX}px, ${v.knobY}px)`;
+        stick.mag = v.mag;
+        if (!v.dead) {
+            stick.x = v.nx;
+            stick.y = v.ny;
         }
     }
 
@@ -220,20 +208,41 @@ function setTouchUI(on) {
     });
 }
 
+// A gamepad (or the paired phone) taking over hides the touch overlay; the next finger on the screen brings it back
+let padHid = false;
+let touchWanted = false; // the touch overlay was on when the pad took over
+export function padTookOver() {
+    if (padHid) return;
+    padHid = true;
+    touchWanted = document.body.classList.contains('touch-ui');
+    document.body.classList.add('pad-active');
+    if (touchWanted) setTouchUI(false);
+}
+
+// Pointer media changed mid-run (HDMI / Cast attached, tablet docked): re-evaluate the overlay without reloading
+export function syncTouchMode() {
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    if (padHid) touchWanted = coarse;
+    else setTouchUI(coarse);
+}
+
 export function setupTouch() {
     setupStick();
     setupButtons();
     const touchFirst = window.matchMedia('(pointer: coarse)').matches;
     setTouchUI(touchFirst);
-    if (!touchFirst) {
-        window.addEventListener(
-            'pointerdown',
-            (e) => {
-                if (e.pointerType === 'touch') setTouchUI(true);
-                else if (e.pointerType === 'mouse') setTouchUI(false);
-            },
-            true
-        );
-    }
+    window.addEventListener(
+        'pointerdown',
+        (e) => {
+            if (e.pointerType === 'touch') {
+                if (padHid) {
+                    padHid = false;
+                    document.body.classList.remove('pad-active');
+                }
+                setTouchUI(true);
+            } else if (e.pointerType === 'mouse' && !touchFirst) setTouchUI(false);
+        },
+        true
+    );
     document.getElementById('touch-controls').addEventListener('contextmenu', (e) => e.preventDefault());
 }

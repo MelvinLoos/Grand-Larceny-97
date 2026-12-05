@@ -1,4 +1,4 @@
-import { keys, mouse, stick } from '../state.js';
+import { keys, mouse, pad, stick } from '../state.js';
 
 // Input adapter: turns raw device state (keyboard, mouse, the analog touch stick and the virtual Fire / Brake keys
 // the touch buttons press) into what the player *means* this step. The simulation reads intent only, so keyboard
@@ -25,7 +25,14 @@ export const intent = {
     fireHeld: false, // on-foot weapon: mouse, Ctrl, touch FIRE, or Space when on foot
     jetHeld: false, // fire-engine roof cannon: mouse, Ctrl, touch FIRE, or Space
     cannonHeld: false, // tank cannon: mouse, left Ctrl, touch FIRE
-    assistAim: false // touch FIRE without the mouse: nudge the aim onto a target
+    assistAim: false, // touch FIRE without the mouse: nudge the aim onto a target
+    padDrive: false, // gamepad-style analog driving (relative steering) is live
+    steer: 0, // -1..1 relative steering from the pad
+    gas: 0,
+    padBrake: 0,
+    padHandbrake: false,
+    aimOn: false, // right stick aims on foot / slews the turret
+    aimAngle: 0
 };
 
 // Reads the devices into `intent`. `inCar`: is the player in a vehicle (Space is the fire key only on foot)
@@ -41,16 +48,32 @@ export function readIntent(inCar) {
     i.stickX = stick.x;
     i.stickY = stick.y;
     i.stickMag = stick.mag;
-    const fire = mouse.down || keys['ControlLeft'] || keys['ControlRight'] || keys['Fire'];
+    const padLive = pad.active;
+    const padFire = padLive && pad.fire;
+    const fire = mouse.down || keys['ControlLeft'] || keys['ControlRight'] || keys['Fire'] || padFire;
     i.fireHeld = !!(fire || (!inCar && i.brake));
     i.jetHeld = !!(fire || i.brake);
-    i.cannonHeld = !!(mouse.down || keys['ControlLeft'] || keys['Fire']);
-    i.assistAim = !!keys['Fire'] && !mouse.down;
+    i.cannonHeld = !!(mouse.down || keys['ControlLeft'] || keys['Fire'] || padFire);
+    i.aimOn = padLive && pad.aimOn;
+    i.aimAngle = pad.aimAngle;
+    i.assistAim = (!!keys['Fire'] || (padFire && !i.aimOn)) && !mouse.down;
+    // Gamepad-style sources: relative steering + analog pedals in a car, or the move stick (on foot, or point-to-go)
+    i.padDrive = padLive && inCar && pad.relative;
+    i.steer = i.padDrive ? pad.steer : 0;
+    i.gas = i.padDrive ? pad.gas : 0;
+    i.padBrake = i.padDrive ? pad.brake : 0;
+    i.padHandbrake = padLive && pad.handbrake;
+    if (padLive && !i.padDrive && pad.mmag > 0 && !i.stickOn) {
+        i.stickOn = true;
+        i.stickX = pad.mx;
+        i.stickY = pad.my;
+        i.stickMag = pad.mmag;
+    }
     return i;
 }
 
 // Is the player asking for the handbrake? The keyboard Space is the fire key in a fire engine; touch BRAKE is not
-export const handbrakeHeld = (it, spec) => it.touchBrake || (it.brake && !spec.turret);
+export const handbrakeHeld = (it, spec) => it.touchBrake || it.padHandbrake || (it.brake && !spec.turret);
 
 // Analog throttle (-1..1) and heading error for driving a car. With the stick it is point-to-go: the car turns
 // toward where the stick points, backing up instead when the stick points mostly behind it (with hysteresis so a
@@ -58,6 +81,7 @@ export const handbrakeHeld = (it, spec) => it.touchBrake || (it.brake && !spec.t
 const drive = { throttle: 0, headingErr: 0 };
 export function driveCommand(car, it) {
     let throttle = it.up ? 1 : it.down ? -1 : 0;
+    if (it.padDrive && !it.up && !it.down) throttle = it.gas - it.padBrake; // analog triggers
     let headingErr = 0;
     if (it.stickOn) {
         const diff = wrap(Math.atan2(it.stickY, it.stickX) - car.angle);
