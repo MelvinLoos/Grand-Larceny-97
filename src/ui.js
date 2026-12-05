@@ -26,6 +26,7 @@ import {
 } from './platform/display.js';
 import { getGhost, nextGhost, setGhost } from './platform/settings.js';
 import { setSteerRelative, setSteerSmoothing } from './input/sources.js';
+import { closeTvMenu, isTvMenuOpen, setupPairingUI } from './net/pairing-ui.js';
 import { installRemoteKeys } from './input/remote-keys.js';
 import { installSpatialNav } from './input/spatial-nav.js';
 
@@ -251,6 +252,8 @@ export function openManual() {
     document.getElementById('resume-lbl').textContent =
         game.manualFrom === 'title' ? 'Back to the box' : 'Back to the streets';
     document.getElementById('btn-restart').hidden = game.manualFrom === 'title';
+    const pair = document.getElementById('btn-pair');
+    if (pair) pair.hidden = game.manualFrom === 'title'; // the title has its own TV & Controllers button
     const openMap = document.getElementById('btn-open-map');
     if (openMap) openMap.hidden = game.manualFrom === 'title'; // the map needs a live run
     document.getElementById('manual-card')?.classList.remove('show-keys');
@@ -329,6 +332,14 @@ export function setupEvents() {
             if (dialogueKey(e) && !isDialogueOpen()) clearInputs();
             return;
         }
+        if (isTvMenuOpen()) {
+            // The pairing dialog is above the title and the pause menu: Back closes it, everything else is plain focus + OK
+            if (e.code === 'Escape') {
+                e.preventDefault();
+                closeTvMenu();
+            }
+            return;
+        }
         if (!manualEl.hidden) {
             if (e.code === 'Escape' || e.code === 'KeyP') {
                 e.preventDefault();
@@ -350,7 +361,9 @@ export function setupEvents() {
             return;
         }
         if (game.state === 'title') {
-            if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+            // Enter / Space on a focused menu button (Read the manual, TV & controllers) is that button's own click
+            const onOtherButton = e.target instanceof HTMLElement && e.target.closest('button:not(#btn-start-game)');
+            if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat && !onOtherButton) {
                 e.preventDefault();
                 startGame();
             }
@@ -474,6 +487,10 @@ export function setupEvents() {
         document.getElementById('manual-card')?.classList.toggle('show-keys');
     });
     document.getElementById('btn-start-game').addEventListener('click', startGame);
+    setupPairingUI({
+        startOrResume: () => (game.state === 'title' ? startGame() : !manualEl.hidden && closeManual()),
+        toggleCast: () => setCastMode(!game.cast, true)
+    });
     document.getElementById('btn-restart').addEventListener('click', () => {
         audio.init();
         clearStory(); // a New Run wipes flags/completed/seen dialogue, and populateWorld resets the runner
