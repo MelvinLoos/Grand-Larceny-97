@@ -438,3 +438,12 @@
         animation: none !important;
     }
 }
+
+/* Short landscape screens wider than the small-screen breakpoint (e.g. 915x412 phones): the feature list would push the
+   title's action row (manual, TV & controllers) off the bottom, so drop it exactly as the narrower layouts do. */
+@media (max-height: 500px) and (orientation: landscape) {
+    .blurbs,
+    .sysreq {
+        display: none;
+    }
+}

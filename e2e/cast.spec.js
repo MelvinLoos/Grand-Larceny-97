@@ -52,3 +52,70 @@ test('Cast mode toggles live from the pause menu without reloading', async ({ pa
     await page.locator('#btn-cast').tap();
     await expect(page.locator('body')).not.toHaveClass(/cast/);
 });
+
+test('pressing the Cast option starts the cast session and shows the mirroring steps', async ({ page }) => {
+    // record what the page asks the browser for on that tap (all of it needs a user gesture)
+    await page.addInitScript(() => {
+        window.__asked = [];
+        Element.prototype.requestFullscreen = function () {
+            window.__asked.push('fullscreen');
+            return Promise.resolve();
+        };
+        Object.defineProperty(document, 'fullscreenEnabled', { value: true });
+        try {
+            Object.defineProperty(screen.orientation, 'lock', {
+                value: (o) => (window.__asked.push('lock:' + o), Promise.resolve())
+            });
+        } catch {
+            // orientation API absent
+        }
+        Object.defineProperty(navigator, 'wakeLock', {
+            value: {
+                request: (t) => (
+                    window.__asked.push('wake:' + t),
+                    Promise.resolve({ release: () => Promise.resolve(), addEventListener() {} })
+                )
+            },
+            configurable: true
+        });
+    });
+    await page.goto('/');
+    await expect(page.locator('#btn-start-game')).toBeFocused({ timeout: 60_000 });
+    await page.locator('#btn-tv').tap();
+    await page.locator('#tv-cast').tap();
+
+    await expect(page.locator('body')).toHaveClass(/cast/);
+    await expect(page.locator('#tv-menu')).toBeVisible(); // stays open with the next step, instead of vanishing
+    await expect(page.locator('#tv-v-cast')).toBeVisible();
+    await expect(page.locator('#tv-cast-steps')).toContainText(/Cast|Mirroring/);
+    await expect
+        .poll(() => page.evaluate(() => window.__asked))
+        .toEqual(expect.arrayContaining(['fullscreen', 'wake:screen']));
+    await expect.poll(() => page.evaluate(() => window.__asked.includes('lock:landscape'))).toBe(true);
+
+    await page.locator('#tv-cast-off').tap(); // and it can be undone from the same screen
+    await expect(page.locator('body')).not.toHaveClass(/cast/);
+    await expect(page.locator('#tv-menu')).toBeHidden();
+});
+
+test('the title screen keeps its action buttons on screen on a short landscape phone', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#btn-start-game')).toBeFocused({ timeout: 60_000 });
+    for (const id of ['#btn-open-manual', '#btn-tv']) {
+        const r = await page.locator(id).boundingBox();
+        expect(r.y + r.height, id).toBeLessThanOrEqual(412);
+        expect(r.x + r.width, id).toBeLessThanOrEqual(915);
+    }
+});
+
+test('the title links are readable (light text on the dark title, not ink on ink)', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#btn-start-game')).toBeFocused({ timeout: 60_000 });
+    for (const id of ['#btn-open-manual', '#btn-tv']) {
+        const luminance = await page.locator(id).evaluate((el) => {
+            const [r, g, b] = getComputedStyle(el).color.match(/\d+/g).map(Number);
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        });
+        expect(luminance, id).toBeGreaterThan(150);
+    }
+});

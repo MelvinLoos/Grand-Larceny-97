@@ -272,6 +272,8 @@ body.cast #cast-pad {
     color: var(--hazard);
 }
 #tv-status,
+#tv-cast-state,
+#tv-cast-steps,
 .tv-help,
 #tv-fallback-text,
 #tv-pad-err {
