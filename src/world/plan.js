@@ -46,16 +46,10 @@ export const INLETS = [
     { id: 'parkside-cove', x0: 83, y0: 3, x1: 93, y1: 5, roads: true },
     // Midtown SW: a drainage canal running south, fused across the avenue row that used to split it in two.
     { id: 'midtown-canal', x0: 3, y0: 55, x1: 5, y1: 61, roads: true },
-    // Harbor SE: the Pier 4 basin — two blocks wide by three tall, split only by the x = 58 avenue causeway (that
-    // causeway is what keeps the container yard's walk pocket connected to its crossing).
-    { id: 'harbor-basin-w', x0: 55, y0: 66, x1: 57, y1: 68, roads: true },
-    { id: 'harbor-basin-e', x0: 59, y0: 66, x1: 61, y1: 68, roads: true },
-    // Harbor SE: the basin's inner arm, fused across the interior avenue of its two blocks.
-    { id: 'harbor-arm', x0: 55, y0: 71, x1: 61, y1: 73, roads: true },
-    // Harbor SE: two deep southern slips (each two blocks long, avenue melted) with a container pad left standing in
-    // the first one, so the yard reads as a real port instead of a grid with blue squares.
-    { id: 'slip-south-a', x0: 67, y0: 79, x1: 69, y1: 85, roads: true, keep: [[68, 82, 69, 84]] },
-    { id: 'slip-south-b', x0: 71, y0: 83, x1: 73, y1: 89, roads: true }
+    // Harbor SE: the harbour bay, 17 tiles wide by 18 deep, opened to the river through the mouth below. Every interior
+    // avenue floods (x 58 / 62 / 66 / 70, y 74 / 78 / 82 / 86); the piers, quays and the Pier 4 container quay are
+    // re-stamped as land afterwards (PIERS), so the bay reads as a real port instead of puddles.
+    { id: 'harbor-bay', x0: 56, y0: 71, x1: 72, y1: 88, roads: true }
 ];
 
 // --- RIVER SLIPS: water cut straight off the channel, through the riverfront avenue ---
@@ -73,6 +67,13 @@ export const RIVER_SLIPS = [
     { id: 'central-bay-e', x0: 50, y0: 39, x1: 53, y1: 53, roads: true, cutArterials: [50] },
     // River coves, alternating banks (west cove at 11-13, east cove at 27-29, then the two existing west coves)
     { id: 'west-cove-dt', x0: 43, y0: 11, x1: 46, y1: 13, roads: true, cutArterials: [46] },
+    // The bay mouth: two rows (y 80-81) through the riverfront avenue x=50 and the quay column x=55, between NBPD Harbor
+    // (y75-77) and NBFD Harbor (y87-89). The land strip at y=79 (x 51-53) is deliberate: it is the walk partner that keeps
+    // the bank-avenue junctions (50,78) and (54,78) attached to the east bank. x=50 and x=54 must flood end to end
+    // (junction to junction) or the avenue is left with a dead-end stub, hence the one-tile arms.
+    { id: 'harbor-mouth', x0: 50, y0: 79, x1: 50, y1: 81, roads: true, cutArterials: [50] },
+    { id: 'harbor-mouth-arm', x0: 51, y0: 80, x1: 55, y1: 81, roads: true },
+    { id: 'harbor-mouth-stub', x0: 54, y0: 79, x1: 54, y1: 79, roads: true },
     { id: 'east-cove-pk', x0: 50, y0: 27, x1: 53, y1: 29, roads: true, cutArterials: [50] },
     { id: 'west-cove-n', x0: 43, y0: 71, x1: 46, y1: 73, roads: true, cutArterials: [46] },
     { id: 'west-cove-s', x0: 43, y0: 83, x1: 46, y1: 85, roads: true, cutArterials: [46] }
@@ -106,6 +107,25 @@ export const CENTRAL_PARK = {
     cutArterials: [22]
 };
 
+// --- HARBOUR PIERS & QUAYS ---
+// Land re-stamped as open pavement after the bay floods. Quays are the two bay edges the flood left as road stubs
+// (the x = 58 / 62 / 66 / 70 avenue ends on y = 89 and the y = 74 / 78 / 82 / 86 ends on x = 73); every pier is
+// pavement attached to a quay, so corner-diagonal walk edges at the avenue junctions keep the whole port on the east
+// bank walk graph. Pavement only: the Pier 4 hub stamps its container maze on `container-quay` (HUBS).
+/** @typedef {{ id: string, x0: number, y0: number, x1: number, y1: number }} LandRect */
+/** @type {LandRect[]} */
+export const PIERS = [
+    { id: 'south-quay', x0: 55, y0: 89, x1: 73, y1: 89 },
+    { id: 'west-quay-n', x0: 55, y0: 71, x1: 55, y1: 79 }, // the bay's west shore, split by the harbour mouth
+    { id: 'west-quay-s', x0: 55, y0: 82, x1: 55, y1: 88 },
+    { id: 'east-quay', x0: 73, y0: 71, x1: 73, y1: 88 },
+    { id: 'finger-pier', x0: 58, y0: 75, x1: 58, y1: 88 }, // long narrow finger pier
+    { id: 'container-quay', x0: 62, y0: 79, x1: 67, y1: 88 }, // wide rectangular container quay
+    { id: 'breakwater-arm', x0: 63, y0: 75, x1: 72, y1: 75 }, // L-shaped breakwater dock: the arm ...
+    { id: 'breakwater-hook', x0: 63, y0: 72, x1: 63, y1: 74 }, // ... and its hook
+    { id: 'fish-dock', x0: 70, y0: 83, x1: 72, y1: 88 }
+];
+
 // Every authored water rect, so one stamp and one guard can walk them all.
 export const WATER_RECTS = [...INLETS, ...RIVER_SLIPS, ...SHORE_BITES];
 
@@ -136,7 +156,7 @@ export const inParkwayBlock = (by) => PARKWAY_ROW >= 0 && by === PARKWAY_ROW;
 // reads these.
 export const WATER_DECOR = {
     marina: 'parkside-cove', // INLETS id whose interior row holds moored hulls
-    beaconSlips: ['west-cove-dt', 'east-cove-pk', 'west-cove-n', 'west-cove-s'] // RIVER_SLIPS ids marked by a red / green beacon pair
+    beaconSlips: ['harbor-mouth', 'west-cove-dt', 'east-cove-pk', 'west-cove-n', 'west-cove-s'] // RIVER_SLIPS ids marked by a red / green beacon pair
 };
 // Midtown roof billboard frames, by building tile row (the first block row south of the crosstown band)
 export const BILLBOARDS = { rows: PARKWAY ? [PARKWAY.y1 + 2] : [] };
@@ -185,9 +205,11 @@ export const HUBS = [
         district: 3,
         kind: 'pier',
         phone: 'PIER 4 PHONE',
-        blocks: [
-            [15, 16],
-            [15, 17]
+        blocks: [],
+        // two 3x3 container masks (tile origins) on the harbour's container quay
+        origins: [
+            [63, 81],
+            [63, 85]
         ]
     }
 ];
@@ -728,9 +750,9 @@ export const SUPERBLOCKS = [
         id: 'bonded-l',
         district: 3,
         kind: 'warehouse',
-        bx0: 15,
+        bx0: 21,
         by0: 18,
-        bx1: 16,
+        bx1: 22,
         by1: 18,
         // L of bonded stores: north frontage plus the west column, truck bay in the notch
         blocks: [
@@ -760,10 +782,10 @@ export const SUPERBLOCKS = [
         id: 'fishmarket-row',
         district: 3,
         kind: 'warehouse',
-        bx0: 13,
-        by0: 21,
-        bx1: 15,
-        by1: 21,
+        bx0: 15,
+        by0: 22,
+        bx1: 17,
+        by1: 22,
         // three market sheds with two loading aprons between them
         blocks: [
             [0, 0, 10, 2, '.'],

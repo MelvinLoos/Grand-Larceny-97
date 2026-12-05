@@ -362,6 +362,24 @@ describe('map layout shape (pass 2: aggressive grid-breaking, connected water)',
         expect(water(x1 + 3, 28)).toBe(true);
         expect(water(x0 - 3, 72)).toBe(true);
         expect(water(x0 - 1, 84)).toBe(true);
+        // the harbour: a wide bay joined to the river through a two-row mouth, with piers and quays standing in it
+        for (const x of [x1 + 1, x1 + 3, x1 + 6]) for (const y of [80, 81]) expect(water(x, y)).toBe(true); // the mouth
+        for (const [x, y] of [
+            [57, 72],
+            [60, 77],
+            [69, 80],
+            [68, 87]
+        ])
+            expect(water(x, y)).toBe(true); // the bay
+        for (const [x, y] of [
+            [58, 80],
+            [64, 75],
+            [66, 84],
+            [71, 85],
+            [60, 89],
+            [73, 80]
+        ])
+            expect(water(x, y)).toBe(false); // piers / quays
     });
 
     it('joins Central Park to its pond block into one L with an integrated lake', async () => {

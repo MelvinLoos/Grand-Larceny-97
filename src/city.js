@@ -67,6 +67,7 @@ import {
     HUBS,
     GREENWAY_CROSSINGS,
     PARKWAY,
+    PIERS,
     PONDS,
     SUPERBLOCKS,
     WATER_RECTS,
@@ -138,7 +139,7 @@ const COMPOUNDS = [
     // golden RNG stream is untouched; verified by tests/firehouse.test.js). CENTRAL sits central-west; HARBOR sits on
     // the dockyard block beside NBPD Harbor, > 4,600 px from Central Park so it never wakes during the golden run.
     { id: 'firehouse-west', kind: 'firehouse', name: 'NBFD CENTRAL', bx: 5, by: 5 },
-    { id: 'firehouse-east', kind: 'firehouse', name: 'NBFD HARBOR', bx: 12, by: 20 }
+    { id: 'firehouse-east', kind: 'firehouse', name: 'NBFD HARBOR', bx: 12, by: 21 }
 ];
 const COMPOUND_BLOCKS = new Set(COMPOUNDS.map((c) => `${c.bx},${c.by}`));
 // US CROSS HOSPITAL: a 0.42 clinical tower on the west, a 0.16 ER intake wing with a warm red canopy band, and the L
@@ -954,7 +955,9 @@ const flavorScanOrder = [
 function stampHubs() {
     const r = rngFor(0xbeef + 1997);
     for (const hub of HUBS) {
-        const blocks = hub.blocks.map(([bx, by]) => ({ bx, by, tx: blockOrigin(bx), ty: blockOrigin(by) }));
+        const blocks = hub.origins
+            ? hub.origins.map(([tx, ty]) => ({ tx, ty }))
+            : hub.blocks.map(([bx, by]) => ({ bx, by, tx: blockOrigin(bx), ty: blockOrigin(by) }));
         const rect = {
             x0: Math.min(...blocks.map((b) => b.tx)),
             y0: Math.min(...blocks.map((b) => b.ty)),
@@ -1162,6 +1165,9 @@ function stampWater() {
         if (!strip.length) break;
         for (const [tx, ty] of strip) setTile(tx, ty, T_WATER, null);
     }
+    // Piers and quays: open pavement re-stamped over the flood (and over the avenue stubs it left behind)
+    for (const p of PIERS)
+        for (let ty = p.y0; ty <= p.y1; ty++) for (let tx = p.x0; tx <= p.x1; tx++) setTile(tx, ty, T_PAVEMENT, null);
 }
 
 // 3f2. The Crosstown Greenway: the three rows of block row 11 become lawn coast to coast, except the open sea and the

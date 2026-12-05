@@ -45,9 +45,9 @@ describe('cutaway interiors — geometry & collision', () => {
         for (const c of [...LANDMARKS.hospitals, ...LANDMARKS.precincts, ...LANDMARKS.firehouses])
             for (let ty = c.ty; ty <= c.ty + 2; ty++)
                 for (let tx = c.tx; tx <= c.tx + 2; tx++) expect(shopTiles.has(ty * MAP_SIZE + tx)).toBe(false);
-        for (const ph of sim.state.payphones) expect(shopTiles.has(tile(ph.y) * 60 + tile(ph.x))).toBe(false);
-        for (const pk of LANDMARKS.pickups) expect(shopTiles.has(tile(pk.y) * 60 + tile(pk.x))).toBe(false);
-        for (const b of sim.state.bays) expect(shopTiles.has(b.ty * 60 + b.tx)).toBe(false);
+        for (const ph of sim.state.payphones) expect(shopTiles.has(tile(ph.y) * MAP_SIZE + tile(ph.x))).toBe(false);
+        for (const pk of LANDMARKS.pickups) expect(shopTiles.has(tile(pk.y) * MAP_SIZE + tile(pk.x))).toBe(false);
+        for (const b of sim.state.bays) expect(shopTiles.has(b.ty * MAP_SIZE + b.tx)).toBe(false);
     });
 
     it('keeps shop tiles on the walk graph but off the spawnable sidewalk', async () => {
