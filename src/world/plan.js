@@ -118,5 +118,58 @@ export const FLAVOR = [
     { id: 'scrap-yard', name: 'KOWALSKI SCRAP & CRUSHER', district: 3, block: [19, 18], neon: '#ff6a1f' }
 ];
 
+// --- SUPERBLOCKS: DATA-DRIVEN MULTI-BLOCK FOOTPRINTS ---
+// A superblock owns every block in [bx0..bx1] x [by0..by1] AND the interior avenue tiles between them, so a 2x1 merge is
+// 7x3 tiles and a 2x2 merge is 7x7. It is stamped from an explicit local rect list (0-based from the footprint origin,
+// inclusive, with an optional flush side) plus an optional single `mass` building.
+//
+// Two properties keep this engine-safe:
+//   * every avenue tile a merge swallows sits between junctions at both ends, so the two ends become ordinary 3-arm
+//     T_ROAD_X junctions - normaliseJunctions() types them and ai.js turns at them with no new code;
+//   * a merge may never span a PRIMARY arterial, so the crosstown parkway, the expressway, the channel banks and the
+//     district arterials keep running straight through.
+export const PRIMARY_X = new Set([2, 46, 50, 94, 22, 74]); // perimeter, channel banks, district arterials
+export const PRIMARY_Y = new Set([2, 48, 94, 22, 74]); // perimeter, parkway/expressway, district arterials
+
+// The interior avenue coordinates a footprint would swallow
+export function superblockInteriorAxes(s) {
+    const xs = [];
+    const ys = [];
+    for (let bx = s.bx0; bx < s.bx1; bx++) xs.push(blockOrigin(bx) + 3);
+    for (let by = s.by0; by < s.by1; by++) ys.push(blockOrigin(by) + 3);
+    return { xs, ys };
+}
+
+// A merge that would cut a primary arterial (dev assert in city.js)
+export function crossesPrimaryArterial(s) {
+    const { xs, ys } = superblockInteriorAxes(s);
+    return xs.some((x) => PRIMARY_X.has(x)) || ys.some((y) => PRIMARY_Y.has(y));
+}
+
+/**
+ * @typedef {{ lx0: number, ly0: number, lx1: number, ly1: number, ch: string, side?: number }} SuperRect
+ * @typedef {{
+ *   id: string, district: number, kind?: string,
+ *   bx0: number, by0: number, bx1: number, by1: number,
+ *   blocks: SuperRect[],
+ *   mass?: { rect: [number, number, number, number], h?: number, roof?: string, wall?: string, dark?: string,
+ *            sign?: string, emblem?: string, roofDetail?: string, neon?: string }
+ * }} Superblock
+ */
+/** @type {Superblock[]} */
+export const SUPERBLOCKS = [];
+
+// Blocks a superblock claims, as "bx,by" keys (the random block loop skips these)
+export const superBlockKeys = new Set(
+    SUPERBLOCKS.flatMap((s) => {
+        const keys = [];
+        for (let bx = s.bx0; bx <= s.bx1; bx++) for (let by = s.by0; by <= s.by1; by++) keys.push(`${bx},${by}`);
+        return keys;
+    })
+);
+
+// Is this block inside a superblock footprint?
+export const inSuperblock = (bx, by) => superBlockKeys.has(`${bx},${by}`);
+
 // Blocks a hub claims, as "bx,by" keys (the random block loop skips these)
 export const hubBlockKeys = new Set(HUBS.flatMap((h) => h.blocks.map(([bx, by]) => `${bx},${by}`)));

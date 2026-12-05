@@ -60,9 +60,20 @@ import {
 } from './interiors.js';
 import { stampSafehouses } from './safehouses.js';
 import { BARRIER_MAX } from './world/barriers.js';
-import { buildRoadGraph, buildWalkGraph, walkNodeAt } from './world/roadgraph.js';
+import { buildRoadGraph, buildWalkGraph, walkEdges, walkNodeAt, walkNodes } from './world/roadgraph.js';
 import { buildSignals } from './world/signals.js';
-import { FLAVOR, HUBS, INLETS, PARKWAY, hubBlockKeys, inletCoversBlock, inParkwayBlock } from './world/plan.js';
+import {
+    FLAVOR,
+    HUBS,
+    INLETS,
+    PARKWAY,
+    SUPERBLOCKS,
+    crossesPrimaryArterial,
+    hubBlockKeys,
+    inSuperblock,
+    inletCoversBlock,
+    inParkwayBlock
+} from './world/plan.js';
 import { simRand } from './sim/rng.js';
 
 // --- CITY GENERATION ---
@@ -293,6 +304,12 @@ function stampChar(x, y, ch, rand) {
     else if (ch === 'C') setTile(x, y, T_BLDG, containerMeta(x, y));
     else if (ch === 'A') setTile(x, y, T_ALLEY);
     else if (ch === 'Y') setTile(x, y, T_BAY);
+    else if (ch === 'g') setTile(x, y, T_GRASS);
+    else if (ch === '~') setTile(x, y, T_WATER, null);
+    else if (ch === 'p')
+        setTile(x, y, T_PAVEMENT, null); // plaza paint is added by the caller (apron table)
+    else if (ch === 'K')
+        return; // keep whatever the base grid / previous pass put here
     else setTile(x, y, T_PAVEMENT);
 }
 
@@ -848,6 +865,68 @@ function stampParkingLots() {
     }
 }
 
+// --- DISTRICT SUPERBLOCKS (world/plan.js) ---
+// A superblock owns several blocks plus the interior avenue tiles between them. It is stamped from an explicit local rect
+// list, so the author decides exactly which avenue runs it swallows: a swallowed run is always bounded by junctions at
+// both ends, which turns those ends into ordinary 3-arm T_ROAD_X junctions (normaliseJunctions types them, ai.js turns at
+// them). An optional `mass` paints one shared building over a local rect: render/scene.js draws a single roof plate for
+// any meta carrying `rect` + `compound`, so a campus reads as ONE building while collision stays per-tile solid.
+function stampSuperblocks() {
+    for (const s of SUPERBLOCKS) {
+        if (crossesPrimaryArterial(s)) throw new Error(`superblock "${s.id}" would cut a primary arterial`); // hard guard, see plan.js
+        const x0 = blockOrigin(s.bx0);
+        const y0 = blockOrigin(s.by0);
+        const r = rngFor(s.bx0 * 7919 + s.by0 * 104729 + s.bx1 * 31 + s.by1 * 17 + 5);
+        for (const rect of s.blocks) {
+            const [lx0, ly0, lx1, ly1, ch, side] = rect;
+            for (let j = ly0; j <= ly1; j++)
+                for (let i = lx0; i <= lx1; i++) {
+                    const tx = x0 + i;
+                    const ty = y0 + j;
+                    stampChar(tx, ty, ch, r);
+                    if (ch === 'p') {
+                        // plaza apron paint: the same purpose-built lot art the compounds use
+                        const k = ty * MAP_SIZE + tx;
+                        apron[k] = APRON.PLAZA;
+                        apronSide[k] = side ?? 1;
+                    }
+                }
+        }
+        if (s.mass) {
+            const [lx0, ly0, lx1, ly1] = s.mass.rect;
+            const base = buildingMeta(x0 + lx0, y0 + ly0, r);
+            const meta = {
+                ...base,
+                h: s.mass.h ?? Math.max(base.h, 0.42),
+                roof: s.mass.roof ?? base.roof,
+                wall: s.mass.wall ?? base.wall,
+                dark: s.mass.dark ?? base.dark,
+                neon: s.mass.neon ?? base.neon,
+                emblem: s.mass.emblem ?? null,
+                roofDetail: s.mass.roofDetail ?? null,
+                // one plate for the whole mass, and the renderer's per-frame dedupe origin
+                rect: {
+                    x0: (x0 + lx0) * TILE,
+                    y0: (y0 + ly0) * TILE,
+                    x1: (x0 + lx1 + 1) * TILE,
+                    y1: (y0 + ly1 + 1) * TILE
+                },
+                compound: { tx: x0 + lx0, ty: y0 + ly0 }
+            };
+            for (let j = ly0; j <= ly1; j++) for (let i = lx0; i <= lx1; i++) setTile(x0 + i, y0 + j, T_BLDG, meta);
+        }
+        // created on first use, so a table with no entries leaves the hashed LANDMARKS payload untouched
+        (LANDMARKS.superblocks ??= []).push({
+            id: s.id,
+            district: s.district,
+            kind: s.kind ?? 'campus',
+            rect: { x0, y0, x1: blockOrigin(s.bx1) + 2, y1: blockOrigin(s.by1) + 2 },
+            x: ((x0 + blockOrigin(s.bx1) + 3) / 2) * TILE,
+            y: ((y0 + blockOrigin(s.by1) + 3) / 2) * TILE
+        });
+    }
+}
+
 const HUB_ACCENT = ['#22e5ff', '#f0c040', '#ff2bd6', '#ffb02e']; // one turf/neon accent per district
 // Flavour landmarks look for their host building in their own block first, then the 8 neighbours
 const flavorScanOrder = [
@@ -1083,6 +1162,7 @@ export function buildCity() {
     payphones.length = 0;
     resetAnchors();
     LANDMARKS.gangTurfs.length = 0;
+    if (LANDMARKS.superblocks) LANDMARKS.superblocks.length = 0;
     LANDMARKS.hubs.length = 0;
     LANDMARKS.flavor.length = 0;
     LANDMARKS.parkedCars.length = 0;
@@ -1134,6 +1214,7 @@ export function buildCity() {
             if (inParkwayBlock(by)) continue; // the Crosstown Parkway owns this whole block row
             if (inletCoversBlock(bx, by)) continue; // flooded by a bay inlet
             if (hubBlockKeys.has(`${bx},${by}`)) continue; // an Action Hub (stamped below)
+            if (inSuperblock(bx, by)) continue; // a merged superblock (stamped below)
             const x0 = blockOrigin(bx);
             const y0 = blockOrigin(by);
             const d = districtAtTile(x0 + 1, y0 + 1);
@@ -1224,7 +1305,8 @@ export function buildCity() {
     Object.assign(LANDMARKS.yardRect, { x0: yx0, y0: yy0, x1: yx0 + 6, y1: yy0 + 2 });
     registerBay('export', yx0 + 3, yy0 + 1);
 
-    // 3d. District hubs + named flavour landmarks, then the Crosstown Parkway band, then the river and its bridges.
+    // 3d. Merged superblocks, district hubs, flavour landmarks, then the parkway band, then the river and its bridges.
+    stampSuperblocks();
     stampHubs();
     stampFlavor();
     stampParkway();
@@ -1433,6 +1515,33 @@ function normaliseJunctions() {
         }
 }
 
+// Flood-fills the walk graph and returns the component sizes. Used by validateCity to hold the "two banks" property at
+// build time instead of relying on a test being run.
+function walkComponentSizes() {
+    const N = walkNodes;
+    const E = walkEdges;
+    const comp = new Int32Array(N.count).fill(-1);
+    const sizes = [];
+    for (let s = 0; s < N.count; s++) {
+        if (comp[s] >= 0) continue;
+        const id = sizes.length;
+        let size = 0;
+        const stack = [s];
+        comp[s] = id;
+        while (stack.length) {
+            const n = stack.pop();
+            size++;
+            for (let e = N.start[n]; e < N.start[n + 1]; e++)
+                if (comp[E.to[e]] < 0) {
+                    comp[E.to[e]] = id;
+                    stack.push(E.to[e]);
+                }
+        }
+        sizes.push(size);
+    }
+    return sizes;
+}
+
 // Structural invariants the simulation and the AI rely on. Dev-only: a broken layout should fail loudly at build time
 // rather than surface later as a mystery traffic jam or an unreachable payphone.
 export function validateCity() {
@@ -1451,6 +1560,14 @@ export function validateCity() {
             if (n < 2) errors.push(`road tile ${tx},${ty} has ${n} road neighbour(s)`);
             if (n >= 3 && mapGrid[ty][tx] !== T_ROAD_X) errors.push(`junction ${tx},${ty} is not T_ROAD_X`);
         }
+    // The city is two banks either side of the channel, and merging may never strand a walkable island.
+    const sizes = walkComponentSizes();
+    if (sizes.length !== 2) errors.push(`walk graph has ${sizes.length} components (expected 2): ${sizes.join(',')}`);
+    else if (Math.min(...sizes) < 500) errors.push(`a walk bank is too small: ${sizes.join(',')}`);
+    // A superblock may never pave over the primary arterials, and its single roof plate must be fully solid.
+    for (const s of SUPERBLOCKS) {
+        if (crossesPrimaryArterial(s)) errors.push(`superblock "${s.id}" cuts a primary arterial`);
+    }
     const spot = LANDMARKS.playerSpawn;
     if (walkNodeAt[Math.floor(spot.y / TILE) * MAP_SIZE + Math.floor(spot.x / TILE)] < 0)
         errors.push('playerSpawn is not on a walk node');
@@ -1474,6 +1591,7 @@ function applySetbacks() {
         for (let tx = 0; tx < MAP_SIZE; tx++) {
             const m = bldgMeta[ty][tx];
             if (mapGrid[ty][tx] !== T_BLDG || !m || m.kind !== 'building') continue; // compounds set their own fp
+            if (m.compound) continue; // a shared mass: one fp object cannot describe its hundreds of tiles
             const wide = DISTRICTS[districtAtTile(tx, ty)].bldg.wideWalk ?? 0.3;
             const bx = Math.floor((tx - 3) / 4);
             const by = Math.floor((ty - 3) / 4);
