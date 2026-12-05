@@ -20,7 +20,7 @@ test('boots, plays, opens map + pause menu, zero errors', async ({ page }) => {
     // 1. The renderer booted and the city finished building: the START button is only focused/enabled once
     //    initPixi, buildCity and populateWorld have all resolved (see src/main.js).
     const start = page.locator('#btn-start-game');
-    await expect(start).toBeVisible();
+    await expect(start).toBeFocused({ timeout: 60_000 }); // init focuses it only after setupEvents() wired the click handler
     await start.click();
 
     // 2. A run is live. `#hud` gains the `on` class inside startGame() (src/ui.js) — a pure DOM signal,
