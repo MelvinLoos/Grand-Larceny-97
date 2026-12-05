@@ -198,7 +198,7 @@ export function populateWorld() {
     emergency.scanT = 0;
     firePools.length = 0; // no street blaze survives a restart
     impact.nudges = impact.knockdowns = impact.plows = impact.nearMisses = 0;
-    initCitizens(2400);
+    initCitizens(1500);
     resetSafehouseRuntime(); // PR 23: nothing owned, garages empty (no simRand draws)
     resetTrophy(); // the Unicorn is unfound and unstashed again
     resetInteriorRuntime(); // shops back to 'open', glass unbroken, roster staffed (no simRand draws)
