@@ -40,6 +40,18 @@ const garageSpot = (id, level) => {
 
 const plain = (p) => (p ? { x: p.x, y: p.y, level: p.level ?? 0, z: p.z ?? 0 } : null);
 
+// A district Action Hub (world/plan.js) by id: the point a mission marker or a briefing walks you to.
+const hubSpot = (id) => {
+    const hub = LANDMARKS.hubs.find((h) => h.id === id);
+    return hub ? { x: hub.x, y: hub.y, level: 0, z: 0 } : null;
+};
+
+// A named flavour landmark by id (a re-signed building on an ordinary block).
+const flavorSpot = (id) => {
+    const spot = LANDMARKS.flavor.find((f) => f.id === id);
+    return spot ? { x: spot.x, y: spot.y, level: 0, z: 0 } : null;
+};
+
 // Every spot a mission may name. `scripts/missions-graph.mjs` asserts the data only uses ids from this table;
 // `tests/storyline.test.js` asserts each one resolves after buildCity().
 export const SPOTS = {
@@ -48,6 +60,25 @@ export const SPOTS = {
     'payphone:financial-plaza': () => phoneSpot('FINANCIAL PLAZA'),
     'payphone:harbor-yard': () => phoneSpot('HARBOR YARD'),
     'payphone:midtown': () => phoneSpot('MIDTOWN PAYPHONE'),
+    // one ringing phone per Action Hub: the district contacts each hold court at their own hub
+    'payphone:vanguard': () => phoneSpot('VANGUARD PLAZA'),
+    'payphone:overlook': () => phoneSpot('OVERLOOK COURTS'),
+    'payphone:velvet': () => phoneSpot('VELVET LOUNGE'),
+    'payphone:pier4': () => phoneSpot('PIER 4 PHONE'),
+    // district Action Hubs (world/plan.js -> LANDMARKS.hubs)
+    'hub:vanguard-plaza': () => hubSpot('vanguard-plaza'),
+    'hub:overlook-courts': () => hubSpot('overlook-courts'),
+    'hub:velvet-lounge': () => hubSpot('velvet-lounge'),
+    'hub:pier-4': () => hubSpot('pier-4'),
+    // named flavour landmarks (LANDMARKS.flavor)
+    'flavor:l-orchidee': () => flavorSpot('l-orchidee'),
+    'flavor:reserve-annex': () => flavorSpot('reserve-annex'),
+    'flavor:rickys-chop': () => flavorSpot('rickys-chop'),
+    'flavor:drainage-ramp': () => flavorSpot('drainage-ramp'),
+    'flavor:starlight-motel': () => flavorSpot('starlight-motel'),
+    'flavor:arcade-row': () => flavorSpot('arcade-row'),
+    'flavor:union-hall': () => flavorSpot('union-hall'),
+    'flavor:scrap-yard': () => flavorSpot('scrap-yard'),
     'midtown-courtyard': () => plain(LANDMARKS.missions.hotCar),
     'harbor-drop': () => plain(LANDMARKS.missions.drop),
     'financial-plaza': () => plain(LANDMARKS.missions.boss),
@@ -71,7 +102,11 @@ const PHONE_LABELS = [
     ['PARKSIDE WEST', 'payphone:parkside-west'],
     ['FINANCIAL PLAZA', 'payphone:financial-plaza'],
     ['HARBOR YARD', 'payphone:harbor-yard'],
-    ['MIDTOWN', 'payphone:midtown']
+    ['MIDTOWN', 'payphone:midtown'],
+    ['VANGUARD PLAZA', 'payphone:vanguard'],
+    ['OVERLOOK COURTS', 'payphone:overlook'],
+    ['VELVET LOUNGE', 'payphone:velvet'],
+    ['PIER 4', 'payphone:pier4']
 ];
 
 export function payphoneSpotId(ph) {

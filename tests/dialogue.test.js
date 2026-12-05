@@ -52,7 +52,7 @@ describe('dialogue walker (headless)', () => {
         expect(missions.dialogueNode().choices).toHaveLength(3);
         missions.dialogueChoose(2); // WHERE EXACTLY? -> tip
         expect(missions.dialogueNode().id).toBe('tip');
-        expect(state.mission.params.tip).toBe('midtown-courtyard');
+        expect(state.mission.params.tip).toBe('hub:velvet-lounge');
         missions.dialogueAdvance();
         expect(missions.dialogueNode().id).toBe('go');
         missions.dialogueAdvance();

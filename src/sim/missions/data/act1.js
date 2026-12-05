@@ -22,7 +22,7 @@ export const MISSIONS = [
             {
                 kind: 'acquire_car',
                 entity: 'car',
-                spawn: { type: 'hellcrab', spot: 'midtown-courtyard', color: '#e2559b', tag: 'pink-hellcrab' },
+                spawn: { type: 'hellcrab', spot: 'hub:velvet-lounge', color: '#e2559b', tag: 'pink-hellcrab' },
                 objective: 'STEAL THE PINK HELLCRAB GTS IN MIDTOWN!',
                 marker: 'goto',
                 onStart: [
@@ -70,7 +70,7 @@ export const MISSIONS = [
                 truck: 'truck',
                 spawn: {
                     truck: { type: 'towtruck', spot: 'harbor-drop', tag: 'wrecker' },
-                    target: { type: 'armored_van', spot: 'harbor-van-lane', tag: 'strongbox', towable: true }
+                    target: { type: 'armored_van', spot: 'hub:pier-4', tag: 'strongbox', towable: true }
                 },
                 spot: 'harbor-drop',
                 radius: 110,
@@ -163,7 +163,7 @@ export const DIALOGUES = [
                 speaker: 'mama-volta',
                 mood: 'smirk',
                 lines: [
-                    "HEY KID. THAT PINK HELLCRAB'S BEEN SITTING IN A MIDTOWN COURTYARD ALL WEEK.",
+                    "HEY KID. THAT PINK HELLCRAB'S BEEN SITTING BEHIND THE VELVET LOUNGE ALL WEEK.",
                     'MY BUYER WANTS IT AT THE HARBOR YARD. TONIGHT.'
                 ],
                 choices: [
@@ -190,8 +190,8 @@ export const DIALOGUES = [
             tip: {
                 speaker: 'mama-volta',
                 mood: 'neutral',
-                lines: ['MIDTOWN COURTYARD, OFF NEON ROW. LOOK FOR THE PINK PAINT AND THE BAD ATTITUDE.'],
-                effects: [{ type: 'map_tip', spot: 'midtown-courtyard' }],
+                lines: ['THE VELVET LOUNGE, RED LIGHT MIDTOWN. ASK FOR THE BACK ALLEY. LOOK FOR THE PINK PAINT.'],
+                effects: [{ type: 'map_tip', spot: 'hub:velvet-lounge' }],
                 next: 'go'
             },
             go: {
@@ -226,7 +226,7 @@ export const DIALOGUES = [
                 speaker: 'cousin-ricky',
                 mood: 'panicked',
                 lines: [
-                    'THE STRONGBOX BROKE DOWN IN THE HARBOR LANE. ARMORED. HEAVY. MINE.',
+                    'THE STRONGBOX BROKE DOWN IN THE PIER 4 YARD. ARMORED. HEAVY. MINE.',
                     'YOU TAKE THE WRECKER, YOU HOOK IT, YOU PARK IT IN THE YARD. EASY MONEY.'
                 ],
                 choices: [
