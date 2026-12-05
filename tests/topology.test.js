@@ -216,7 +216,7 @@ describe('road graph', () => {
             if (E.flags[e] & RE.BRIDGE) bridge.push(e);
             if (E.flags[e] & RE.STUNT_RAMP) stunt.push(e);
         }
-        expect(bridge.length).toBe(10); // 5 deck rows x 2 directions
+        expect(bridge.length).toBe(8); // 4 deck rows x 2 directions
         expect(
             bridge.every((e) => N.ty[E.from[e]] === N.ty[E.to[e]] && sim.river.RIVER.decks.includes(N.ty[E.from[e]])) // bascule + fixed decks
         ).toBe(true);
@@ -350,12 +350,16 @@ describe('map layout shape (pass 2: aggressive grid-breaking, connected water)',
         expect(cove.size).toBeGreaterThanOrEqual(30); // Parkside: three blocks fused into one bay
         const canal = inland.find((b) => b.bx0 <= 3 && b.bx1 >= 5);
         expect(canal.size).toBeGreaterThanOrEqual(21); // Midtown canal fused across its avenue
-        // a shipping slip cut straight off the east bank, through the riverfront avenue
-        for (let y = 63; y <= 65; y++) expect(water(x1 + 1, y)).toBe(true);
-        expect(water(x1 + 2, 64)).toBe(true);
-        expect(water(x1 + 4, 64)).toBe(true);
-        // the west bank steps out into a cove on two non-bridge rows
-        expect(water(x0 - 1, 72)).toBe(true);
+        // the central basin: a stepped bay 4-8 tiles deep into each inner corner, joined to the channel
+        for (const y of [41, 45, 52]) for (const x of [x0, x1]) expect(water(x, y)).toBe(true);
+        for (const x of [40, 43, 46]) expect(water(x, 45)).toBe(true); // west lobe, 8 deep at its widest
+        expect(water(40, 41)).toBe(false); // the nw step is narrower than the west lobe
+        for (const x of [50, 53]) expect(water(x, 45)).toBe(true); // east lobe, 4 deep
+        // no road crosses the open water between the two northern and two southern bridges
+        for (let y = 36; y <= 56; y++) for (let x = x0; x <= x1; x++) expect(sim.river.isBridgeTile(x, y)).toBe(false);
+        // coves alternate banks: west 11-13, east 27-29, west 71-73, west 83-85
+        expect(water(x0 - 3, 12)).toBe(true);
+        expect(water(x1 + 3, 28)).toBe(true);
         expect(water(x0 - 3, 72)).toBe(true);
         expect(water(x0 - 1, 84)).toBe(true);
     });
@@ -402,6 +406,7 @@ describe('map layout shape (pass 2: aggressive grid-breaking, connected water)',
         // the band row streets T into the surface avenues rather than dead-ending
         for (let x = 6; x <= 90; x += 4) {
             if (plan.GREENWAY_CROSSINGS.includes(x) || (x >= cx0 - 1 && x <= cx1 + 1)) continue;
+            if (mapGrid[rows[0] - 1][x] === T_WATER) continue; // flooded by the central basin
             expect(mapGrid[rows[0] - 1][x]).toBe(sim.config.T_ROAD_X);
         }
     });

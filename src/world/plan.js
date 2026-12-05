@@ -61,13 +61,19 @@ export const INLETS = [
 // --- RIVER SLIPS: water cut straight off the channel, through the riverfront avenue ---
 // These deliberately cut a channel-bank avenue (x = 46 west, x = 50 east), so they declare it. Each cut spans a whole
 // block face, which is what keeps both cut ends ordinary 3-arm junctions and the two banks whole.
-// `east-slip` opens the east bank into Harbor Industrial; the two `west-cove` entries step the west bank out by 4
-// tiles at two non-bridge rows, so the river reads as a wide bend instead of a ruler-straight channel.
+// The central basin and the four coves step the banks out by 4+ tiles at non-bridge rows, so the river reads as a wide
+// bend instead of a ruler-straight channel.
 /** @type {(WaterRect & { cutArterials?: number[] })[]} */
 export const RIVER_SLIPS = [
-    { id: 'east-slip', x0: 50, y0: 63, x1: 53, y1: 65, roads: true, cutArterials: [50] },
-    // water on the pier's west face, fused with the slip above
-    { id: 'east-slip-arm', x0: 54, y0: 63, x1: 54, y1: 65, roads: true },
+    // The central basin: the channel opens into a stepped bay where the four boroughs meet. The rects flood the bank
+    // avenue (x=46 / x=50) and the surface avenues y=42 / 46 / 50 inside them; they overlay the retired crosstown band,
+    // and the old bridge decks at rows 46 and 48 are gone, so nothing crosses the open water between y=36 and y=64.
+    { id: 'central-bay-nw', x0: 43, y0: 39, x1: 46, y1: 42, roads: true, cutArterials: [46] },
+    { id: 'central-bay-w', x0: 39, y0: 43, x1: 46, y1: 53, roads: true, cutArterials: [46] },
+    { id: 'central-bay-e', x0: 50, y0: 39, x1: 53, y1: 53, roads: true, cutArterials: [50] },
+    // River coves, alternating banks (west cove at 11-13, east cove at 27-29, then the two existing west coves)
+    { id: 'west-cove-dt', x0: 43, y0: 11, x1: 46, y1: 13, roads: true, cutArterials: [46] },
+    { id: 'east-cove-pk', x0: 50, y0: 27, x1: 53, y1: 29, roads: true, cutArterials: [50] },
     { id: 'west-cove-n', x0: 43, y0: 71, x1: 46, y1: 73, roads: true, cutArterials: [46] },
     { id: 'west-cove-s', x0: 43, y0: 83, x1: 46, y1: 85, roads: true, cutArterials: [46] }
 ];
@@ -130,7 +136,7 @@ export const inParkwayBlock = (by) => PARKWAY_ROW >= 0 && by === PARKWAY_ROW;
 // reads these.
 export const WATER_DECOR = {
     marina: 'parkside-cove', // INLETS id whose interior row holds moored hulls
-    beaconSlips: ['east-slip', 'west-cove-n', 'west-cove-s'] // RIVER_SLIPS ids marked by a red / green beacon pair
+    beaconSlips: ['west-cove-dt', 'east-cove-pk', 'west-cove-n', 'west-cove-s'] // RIVER_SLIPS ids marked by a red / green beacon pair
 };
 // Midtown roof billboard frames, by building tile row (the first block row south of the crosstown band)
 export const BILLBOARDS = { rows: PARKWAY ? [PARKWAY.y1 + 2] : [] };

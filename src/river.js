@@ -39,7 +39,7 @@ export const RIVER = {
     x0: CHANNEL_X0, // first water tile
     x1: CHANNEL_X1, // last water tile
     bridges: [22, 70], // bascule rows; keep <= 3: the barge HOLD budget
-    fixed: [46, 78, 90], // permanent-deck crossings (no lift, no queue)
+    fixed: [78, 90], // permanent-deck crossings (no lift, no queue)
     broken: 58,
     slips: [MAP_SIZE - 18, MAP_SIZE - 10], // south seawall gaps (tile x) where cars and swimmers can enter / leave the sea
     star: { x: 0, y: 0 }, // drawbridge centre, for the map icon
