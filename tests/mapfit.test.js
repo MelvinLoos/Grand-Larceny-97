@@ -61,15 +61,15 @@ describe('fullscreen map camera math', () => {
     });
 
     it('initial framing centres on the player, clamped to the island + water margin', () => {
-        const desktop = computeInitialMapView(1440, 900, 4320, 4320);
+        const desktop = computeInitialMapView(1440, 900, WORLD_SIZE / 2, WORLD_SIZE / 2);
         expect(desktop.zoom).toBeCloseTo(1440 / WORLD_SIZE, 12);
-        expect(desktop.cx).toBeCloseTo(4320, 6);
-        expect(desktop.cy).toBeCloseTo(4320, 6);
+        expect(desktop.cx).toBeCloseTo(WORLD_SIZE / 2, 6);
+        expect(desktop.cy).toBeCloseTo(WORLD_SIZE / 2, 6);
 
         const landscape = computeInitialMapView(844, 390, 300, 300);
         expect(landscape.zoom).toBeCloseTo(844 / WORLD_SIZE, 12);
-        expect(landscape.cx).toBeCloseTo(3888, 6); // world exactly fills the width: clamped flush to the margin
-        expect(landscape.cy).toBeLessThan(4320); // clamped toward the top of the island
+        expect(landscape.cx).toBeCloseTo(WORLD_SIZE / 2 - WORLD_SIZE * 0.05, 6); // world exactly fills the width: clamped flush to the margin
+        expect(landscape.cy).toBeLessThan(WORLD_SIZE / 2); // clamped toward the top of the island
 
         for (const [, vw, vh] of VIEWPORTS) {
             const v = computeInitialMapView(vw, vh, 300, 300);
@@ -128,10 +128,10 @@ describe('fullscreen map camera math', () => {
     });
 
     it('two-finger pinch scales around the midpoint; 2 -> 1 re-anchors with no jump', () => {
-        let v = { zoom: 0.1, cx: 4320, cy: 4320, vw: 844, vh: 390 };
+        let v = { zoom: 0.06, cx: WORLD_SIZE / 2, cy: WORLD_SIZE / 2, vw: 844, vh: 390 };
         const before = worldAt(v, 200, 200); // midpoint world point
         v = pinchMapView(v, { x: 100, y: 200 }, { x: 300, y: 200 }, { x: 50, y: 180 }, { x: 450, y: 220 });
-        expect(v.zoom).toBeCloseTo(0.1 * (Math.hypot(400, 40) / 200), 6); // finger distance ratio
+        expect(v.zoom).toBeCloseTo(0.06 * (Math.hypot(400, 40) / 200), 6); // finger distance ratio
         const after = worldAt(v, 250, 200); // midpoint moved to (250, 200)
         expect(after.x).toBeCloseTo(before.x, 3);
         expect(after.y).toBeCloseTo(before.y, 2);

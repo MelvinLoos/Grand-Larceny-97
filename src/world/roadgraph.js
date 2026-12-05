@@ -26,8 +26,10 @@ export const RN = { JUNCTION: 1, SIGNAL: 2 }; // node flags (SIGNAL is reserved 
 export const RE = { CIVILIAN_OK: 1, BRIDGE: 2, STUNT_RAMP: 4, ONE_WAY: 8, CLOSED: 16 }; // edge flags
 export const CRUISE_LIMIT = 245; // px/s: the traffic cruise cap, speedLimit is stored /4
 
-const maxNodes = (N >> 2) + 64;
-const maxEdges = N + 256;
+// Capacity: a node is any junction, corner or dead end, and denser/more organic layouts (superblocks, T-junctions,
+// cross-town arterials) add nodes without adding road tiles, so size the tables off N itself rather than a ratio.
+const maxNodes = N;
+const maxEdges = N * 2;
 
 export const roadNodes = {
     tx: new Uint16Array(maxNodes),

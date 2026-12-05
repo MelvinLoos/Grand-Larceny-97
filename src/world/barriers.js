@@ -24,7 +24,8 @@ export const F_CLIMB = 2;
 export const F_BROKEN = 4;
 export const F_OPEN = 8; // a dynamic gate retracted out of the way (NOT smashed: heals nowhere, never re-baked by updateRiver)
 const NO_DIR = 255;
-const MAX = 4096;
+const MAX = 12288; // ~2.6x the 60-tile city: signals dominate the count
+export const BARRIER_MAX = MAX; // capacity of the table (world.js asserts it is never reached)
 
 export const barrierTable = {
     x0: new Float32Array(MAX),

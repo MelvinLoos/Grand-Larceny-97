@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { RIVER } from '../src/river.js';
+import { QUAYS } from '../src/sim/barge.js';
 import { boot } from './harness.js';
 
 // PR 16: the scheduled river barge and the three bascule bridges.
@@ -20,18 +22,18 @@ describe('bascule holding and gates', () => {
         bg.barge.state = 'SAIL';
         bg.barge.moored = null;
         bg.barge.dir = 1;
-        bg.barge.y = 14 * T - 360 - 60; // 60 px before the (HL = 190) holding point
+        bg.barge.y = RIVER.bridges[0] * T - 360 - 60; // 60 px before the (HL = 190) holding point
         bg.barge.speed = 130;
         sim.tick(120);
         expect(bg.barge.state).toBe('HOLD');
-        expect(Math.abs(bg.barge.y - (14 * T - 360))).toBeLessThan(8);
+        expect(Math.abs(bg.barge.y - (RIVER.bridges[0] * T - 360))).toBeLessThan(8);
         expect(sim.events.count('foghorn')).toBe(1);
         expect(sim.events.count('bridgeBell')).toBe(1);
         const b14 = bg.BRIDGES[0];
         for (let s = 0; s < 12 && b14.phase !== bg.BRIDGE_PHASE.OPEN; s++) {
             sim.tick(60);
             if (b14.phase === bg.BRIDGE_PHASE.OPEN) break;
-            expect(bg.barge.y + 190).toBeLessThan(14 * T); // never creeps under a bridge that is still lifting
+            expect(bg.barge.y + 190).toBeLessThan(RIVER.bridges[0] * T); // never creeps under a bridge that is still lifting
         }
         expect(b14.phase).toBe(bg.BRIDGE_PHASE.OPEN);
         sim.tick(60 * 8);
@@ -40,35 +42,35 @@ describe('bascule holding and gates', () => {
 
     it('traffic queues up behind the crossing arm without reversing', async () => {
         const { sim, bg } = await riverSim();
-        expect(bg.requestBridge(14)).toBe(true);
-        const car = sim.entities.createCar('bumbler', 24.5 * T, 14 * T + 103, 0, 'traffic');
+        expect(bg.requestBridge(RIVER.bridges[0])).toBe(true);
+        const car = sim.entities.createCar('bumbler', (RIVER.x0 - 2.5) * T, RIVER.bridges[0] * T + 103, 0, 'traffic');
         sim.entities.addCar(car);
         car.roadDir = 0;
         car.nextRoadDir = 0;
         car.cruiseSpeed = 210;
         // keep the player close so the far-traffic recycler leaves this car exactly where the test put it
-        sim.state.player.x = 25.5 * T;
-        sim.state.player.y = 13.5 * T;
+        sim.state.player.x = (RIVER.x0 - 1.5) * T;
+        sim.state.player.y = (RIVER.bridges[0] - 0.5) * T;
         sim.tick(150);
-        // stopped behind the crossing arm on the fixed approach deck (x = 3960), clear of the N-S avenue...
-        expect(car.x).toBeLessThan(3960);
-        expect(car.x).toBeGreaterThan(24.5 * T); // but it did drive up to the queue
-        // ...and its whole body (rear at car.x - 28) stays east of the northbound avenue lane at x = 3847:
+        // stopped behind the crossing arm on the fixed approach deck (x = RIVER.hingeW), clear of the N-S avenue...
+        expect(car.x).toBeLessThan(RIVER.hingeW);
+        expect(car.x).toBeGreaterThan((RIVER.x0 - 2.5) * T); // but it did drive up to the queue
+        // ...and its whole body (rear at car.x - 28) stays east of the northbound avenue lane at x = sim.city.getLaneCoord(RIVER.x0 - 1, 3):
         // the stopped Eastbound car never blocks a North/Southbound car on tx = 26.
-        expect(car.x - 28).toBeGreaterThan(3847);
+        expect(car.x - 28).toBeGreaterThan(sim.city.getLaneCoord(RIVER.x0 - 1, 3));
         expect(car.speed).toBeLessThan(12);
         expect(car.reverseTimer).toBe(0); // the stuck-unstick wiggle is suppressed while holding
-        expect(bg.requestBridge(30)).toBe(false); // a second bridge may not open while one is out
+        expect(bg.requestBridge(RIVER.bridges[1])).toBe(false); // a second bridge may not open while one is out
     }, 60000);
 
     it('adds +45 to the opening span in the police flow field', async () => {
         const { sim, bg } = await riverSim();
         const field = sim.city.policeFlowDist;
-        sim.city.buildFlowField(field, 26.5 * T, 14.5 * T);
-        const closed = field[14][28];
-        bg.requestBridge(14);
-        sim.city.buildFlowField(field, 26.5 * T, 14.5 * T);
-        const open = field[14][28];
+        sim.city.buildFlowField(field, (RIVER.x0 - 0.5) * T, (RIVER.bridges[0] + 0.5) * T);
+        const closed = field[RIVER.bridges[0]][RIVER.x0 + 1];
+        bg.requestBridge(RIVER.bridges[0]);
+        sim.city.buildFlowField(field, (RIVER.x0 - 0.5) * T, (RIVER.bridges[0] + 0.5) * T);
+        const open = field[RIVER.bridges[0]][RIVER.x0 + 1];
         expect(closed).toBeLessThan(10);
         expect(open).toBeGreaterThan(closed + 80); // 45 per tile across the whole span
     }, 30000);
@@ -76,19 +78,19 @@ describe('bascule holding and gates', () => {
     it('keeps the pier head gate solid unless the barge is moored there', async () => {
         const { sim, bg } = await riverSim();
         const river = sim.river;
-        expect(river.lowBarrierAt(4036, 864, 0, true)).toBe(null); // moored north: the head gate is open
-        expect(river.lowBarrierAt(4036, 864, 0, false)).toBe(null);
+        expect(river.lowBarrierAt(QUAYS[0].headX + 2, QUAYS[0].berthY, 0, true)).toBe(null); // moored north: the head gate is open
+        expect(river.lowBarrierAt(QUAYS[0].headX + 2, QUAYS[0].berthY, 0, false)).toBe(null);
         sim.tick(60 * 23); // cast off at 22 s
         expect(bg.barge.moored).toBe(null);
-        expect(river.lowBarrierAt(4036, 864, 0, true)).not.toBe(null); // and shut behind it
-        expect(river.lowBarrierAt(4036, 864, 40, true)).toBe(null); // airborne cars still clear it
+        expect(river.lowBarrierAt(QUAYS[0].headX + 2, QUAYS[0].berthY, 0, true)).not.toBe(null); // and shut behind it
+        expect(river.lowBarrierAt(QUAYS[0].headX + 2, QUAYS[0].berthY, 40, true)).toBe(null); // airborne cars still clear it
     }, 60000);
 });
 
 describe('riding the deck', () => {
     it('drives onto the docked deck and is carried exactly with the hull', async () => {
         const { sim, bg } = await riverSim();
-        const car = sim.entities.createCar('hellcrab', 26.5 * T, 6 * T, 0, 'player');
+        const car = sim.entities.createCar('hellcrab', (RIVER.x0 - 0.5) * T, QUAYS[0].berthY, 0, 'player');
         sim.entities.addCar(car);
         const { player, keys } = sim.state;
         player.inCar = car;
@@ -116,15 +118,15 @@ describe('riding the deck', () => {
 
     it('stays glued to the deck while the barge sails under an open bridge', async () => {
         const { sim, bg } = await riverSim();
-        expect(bg.requestBridge(14)).toBe(true);
+        expect(bg.requestBridge(RIVER.bridges[0])).toBe(true);
         for (let i = 0; i < 11 * 60 && bg.BRIDGES[0].phase !== bg.BRIDGE_PHASE.OPEN; i++) sim.tick(1);
         expect(bg.BRIDGES[0].phase).toBe(bg.BRIDGE_PHASE.OPEN);
         // hull just north of the span, sailing south through it
         bg.barge.moored = null;
         bg.barge.state = 'SAIL';
         bg.barge.dir = 1;
-        bg.barge.x = 4104;
-        bg.barge.y = 14 * T - 260;
+        bg.barge.x = RIVER.center;
+        bg.barge.y = RIVER.bridges[0] * T - 260;
         bg.barge.speed = 130;
         const car = sim.entities.createCar('hellcrab', bg.barge.x, bg.barge.y, 0, 'player');
         sim.entities.addCar(car);
@@ -139,7 +141,7 @@ describe('riding the deck', () => {
             worstDy = Math.max(worstDy, Math.abs(car.y - bg.barge.y)); // relative to the moving hull
             if (car.z > 12) badZ++; // climbed onto a leaf or container roof (should stay at deck z = 10)
         }
-        expect(bg.barge.y).toBeGreaterThan(14 * T); // it did sail into the span
+        expect(bg.barge.y).toBeGreaterThan(RIVER.bridges[0] * T); // it did sail into the span
         expect(worstDy).toBeLessThan(8); // never slid relative to the hull (no rail clamp under the bridge)
         expect(badZ).toBe(0); // never shoved up onto a leaf or container roof
         expect(car.onBarge).toBe(true);
@@ -150,7 +152,7 @@ describe('riding the deck', () => {
 describe('bascule stunts', () => {
     async function openedBridge() {
         const ctx = await riverSim();
-        expect(ctx.bg.requestBridge(14)).toBe(true);
+        expect(ctx.bg.requestBridge(RIVER.bridges[0])).toBe(true);
         let open = false;
         for (let i = 0; i < 12 * 60 && !open; i++) {
             ctx.sim.tick(1);
@@ -162,8 +164,8 @@ describe('bascule stunts', () => {
 
     it('launches off a raised leaf to the far bank for BRIDGE JUMP!', async () => {
         const { sim, bg } = await openedBridge();
-        expect(bg.barge.y).toBe(6 * T); // still moored, so the span below is open water
-        const car = sim.entities.createCar('hellcrab', 3900, 14.5 * T, 0, 'player');
+        expect(bg.barge.y).toBe(QUAYS[0].berthY); // still moored, so the span below is open water
+        const car = sim.entities.createCar('hellcrab', RIVER.hingeW - 60, (RIVER.bridges[0] + 0.5) * T, 0, 'player');
         sim.entities.addCar(car);
         const { player, keys } = sim.state;
         player.inCar = car;
@@ -190,8 +192,8 @@ describe('bascule stunts', () => {
 
     it('a streetbike clears the raised leaf, keeps its rider and is paid BRIDGE JUMP!', async () => {
         const { sim, bg } = await openedBridge();
-        expect(bg.barge.y).toBe(6 * T);
-        const bike = sim.entities.createCar('streetbike', 3900, 14.5 * T, 0, 'player');
+        expect(bg.barge.y).toBe(QUAYS[0].berthY);
+        const bike = sim.entities.createCar('streetbike', RIVER.hingeW - 60, (RIVER.bridges[0] + 0.5) * T, 0, 'player');
         bike.driver = true;
         sim.entities.addCar(bike);
         const { player, keys } = sim.state;
@@ -223,7 +225,7 @@ describe('bascule stunts', () => {
     it('a streetbike that lands nose-first into a wall is spilled', async () => {
         const { sim } = await riverSim();
         const { spillRider, SPILL } = await import('../src/sim/bikes.js');
-        const bike = sim.entities.createCar('streetbike', 3900, 14.5 * T, 0, 'player');
+        const bike = sim.entities.createCar('streetbike', RIVER.hingeW - 60, (RIVER.bridges[0] + 0.5) * T, 0, 'player');
         bike.driver = true;
         sim.entities.addCar(bike);
         sim.state.player.inCar = bike;
@@ -234,8 +236,14 @@ describe('bascule stunts', () => {
 
     it('sticks a short hop onto the barge waiting below for BARGE LANDING!', async () => {
         const { sim, bg } = await openedBridge();
-        bg.barge.y = 14.5 * T; // the hull is under the open span
-        const car = sim.entities.createCar('hellcrab', 4000, 14.5 * T + 30, 0, 'player');
+        bg.barge.y = (RIVER.bridges[0] + 0.5) * T; // the hull is under the open span
+        const car = sim.entities.createCar(
+            'hellcrab',
+            RIVER.hingeW + 40,
+            (RIVER.bridges[0] + 0.5) * T + 30,
+            0,
+            'player'
+        );
         sim.entities.addCar(car);
         const { player } = sim.state;
         player.inCar = car;
@@ -260,7 +268,7 @@ describe('bascule stunts', () => {
 describe('barge containers & clear approaches', () => {
     // put the hull over open water (row 40, clear of every bridge) so the deck / container surfaces win
     function placeHull(bg) {
-        bg.barge.x = 28.5 * T;
+        bg.barge.x = RIVER.center;
         bg.barge.y = 40 * T; // 5760: container A centre at y = 5636, open bay at 5760
         bg.barge.moored = null;
     }
@@ -269,15 +277,23 @@ describe('barge containers & clear approaches', () => {
         const { sim, bg } = await riverSim();
         const { CONTAINER_Z, BARGE_Z } = sim.config;
         placeHull(bg);
-        expect({ ...sim.river.surfaceAt(4104, 5636) }).toMatchObject({ barge: true, container: true, z: CONTAINER_Z });
-        expect({ ...sim.river.surfaceAt(4104, 5760) }).toMatchObject({ barge: true, container: false, z: BARGE_Z });
+        expect({ ...sim.river.surfaceAt(RIVER.center, 5636) }).toMatchObject({
+            barge: true,
+            container: true,
+            z: CONTAINER_Z
+        });
+        expect({ ...sim.river.surfaceAt(RIVER.center, 5760) }).toMatchObject({
+            barge: true,
+            container: false,
+            z: BARGE_Z
+        });
     }, 30000);
 
     it('lands a falling car on a container roof, then drops it to the deck when it drives off', async () => {
         const { sim, bg } = await riverSim();
         const { CONTAINER_Z, BARGE_Z } = sim.config;
         placeHull(bg);
-        const car = sim.entities.createCar('hellcrab', 4104, 5636, 0, 'player'); // straight over container A
+        const car = sim.entities.createCar('hellcrab', RIVER.center, 5636, 0, 'player'); // straight over container A
         sim.entities.addCar(car);
         sim.state.player.inCar = car;
         car.airborne = true;
@@ -296,35 +312,41 @@ describe('barge containers & clear approaches', () => {
     it('is solid at deck level: a point inside a container footprint is pushed out', async () => {
         const { bg } = await riverSim();
         placeHull(bg);
-        const o = { x: 4104, y: 5636 };
+        const o = { x: RIVER.center, y: 5636 };
         expect(bg.overContainerLocal(o.x - bg.barge.x, o.y - bg.barge.y)).toBe(true); // starts inside
         expect(bg.bargeContainerResolve(o, 15)).toBe(true);
         expect(bg.overContainerLocal(o.x - bg.barge.x, o.y - bg.barge.y)).toBe(false); // pushed clear
     }, 30000);
 
-    it('never blocks the tx = 26 N-S avenue while an Eastbound car waits at the x = 3960 gate', async () => {
+    it('never blocks the tx = 26 N-S avenue while an Eastbound car waits at the x = RIVER.hingeW gate', async () => {
         const { sim, bg } = await riverSim();
-        expect(bg.requestBridge(14)).toBe(true);
-        const east = sim.entities.createCar('bumbler', 24.5 * T, 14 * T + 103, 0, 'traffic');
+        expect(bg.requestBridge(RIVER.bridges[0])).toBe(true);
+        const east = sim.entities.createCar('bumbler', (RIVER.x0 - 2.5) * T, RIVER.bridges[0] * T + 103, 0, 'traffic');
         sim.entities.addCar(east);
         east.roadDir = 0;
         east.nextRoadDir = 0;
         east.cruiseSpeed = 210;
-        // a Northbound car on the tx = 26 avenue (lane x = 3847), south of the junction, heading north
-        const north = sim.entities.createCar('bumbler', 3847, 15.5 * T, -Math.PI / 2, 'traffic');
+        // a Northbound car on the tx = 26 avenue (lane x = sim.city.getLaneCoord(RIVER.x0 - 1, 3)), south of the junction, heading north
+        const north = sim.entities.createCar(
+            'bumbler',
+            sim.city.getLaneCoord(RIVER.x0 - 1, 3),
+            (RIVER.bridges[0] + 1.5) * T,
+            -Math.PI / 2,
+            'traffic'
+        );
         sim.entities.addCar(north);
         north.roadDir = 3;
         north.nextRoadDir = 3;
         north.cruiseSpeed = 210;
-        sim.state.player.x = 25.5 * T;
-        sim.state.player.y = 13.5 * T;
+        sim.state.player.x = (RIVER.x0 - 1.5) * T;
+        sim.state.player.y = (RIVER.bridges[0] - 0.5) * T;
         let passed = false;
         for (let i = 0; i < 400 && !passed; i++) {
             sim.tick(1);
-            if (north.y < 13.5 * T) passed = true; // cleared the junction to the north
+            if (north.y < (RIVER.bridges[0] - 0.5) * T) passed = true; // cleared the junction to the north
         }
         expect(passed).toBe(true);
-        expect(east.x).toBeLessThan(3960); // still waiting behind the gate
+        expect(east.x).toBeLessThan(RIVER.hingeW); // still waiting behind the gate
     }, 90000);
 });
 
@@ -335,13 +357,13 @@ describe('render contract', () => {
         const { RIVER } = await import('../src/river.js');
         // RiverFx maps RIVER.bridges at initPixi time, when BRIDGES is still empty (buildCity runs later).
         // The overlay indexes its sprites by this order, so the live array must line up row for row.
-        expect(RIVER.bridges).toEqual([14, 30, 50]);
+        expect(RIVER.bridges).toEqual([22, 48, 70]); // bascule rows in the 96-tile city
         expect(bg.BRIDGES.map((b) => b.row)).toEqual(RIVER.bridges);
     });
 });
 
 describe('swimmers pass under bridges; cars stay on the deck', () => {
-    const P = { x: 4104, y: 14 * T + 4 }; // a point inside the row-14 north guardrail band
+    const P = { x: RIVER.center, y: RIVER.bridges[0] * T + 4 }; // a point inside the row-14 north guardrail band
 
     it('a dry walker and a car still hit the rail on a closed bridge', async () => {
         const { sim } = await riverSim();
@@ -358,7 +380,7 @@ describe('swimmers pass under bridges; cars stay on the deck', () => {
 
     it('a swimmer swims out under an open bridge', async () => {
         const { sim, bg } = await riverSim();
-        expect(bg.requestBridge(14)).toBe(true);
+        expect(bg.requestBridge(RIVER.bridges[0])).toBe(true);
         for (let i = 0; i < 11 * 60 && bg.BRIDGES[0].phase !== bg.BRIDGE_PHASE.OPEN; i++) sim.tick(1);
         expect(bg.BRIDGES[0].phase).toBe(bg.BRIDGE_PHASE.OPEN);
         sim.state.player.swimming = true;
@@ -367,13 +389,20 @@ describe('swimmers pass under bridges; cars stay on the deck', () => {
 });
 
 describe('bridge deck height is continuous across both hinges', () => {
-    it('no vertical cliff at x = 3960 or 4248 while a leaf is up', async () => {
+    it('no vertical cliff at x = RIVER.hingeW or RIVER.hingeE while a leaf is up', async () => {
         const { sim, bg } = await riverSim();
-        expect(bg.requestBridge(14)).toBe(true);
+        expect(bg.requestBridge(RIVER.bridges[0])).toBe(true);
         for (let i = 0; i < 11 * 60 && bg.BRIDGES[0].phase !== bg.BRIDGE_PHASE.OPEN; i++) sim.tick(1);
         expect(bg.BRIDGES[0].phase).toBe(bg.BRIDGE_PHASE.OPEN);
-        const y = 14.5 * T;
-        for (const x of [3959, 3960, 3961, 4247, 4248, 4249]) {
+        const y = (RIVER.bridges[0] + 0.5) * T;
+        for (const x of [
+            RIVER.hingeW - 1,
+            RIVER.hingeW,
+            RIVER.hingeW + 1,
+            RIVER.hingeE - 1,
+            RIVER.hingeE,
+            RIVER.hingeE + 1
+        ]) {
             const z = sim.river.surfaceAt(x, y).z;
             expect(Math.abs(z - 18)).toBeLessThan(1); // DECK_Z stays flat through the hinge at every lift
         }
@@ -383,7 +412,7 @@ describe('bridge deck height is continuous across both hinges', () => {
 describe('cars slide off bridge guardrails', () => {
     it('a car wedged 3px inside the north rail slides east instead of pinning', async () => {
         const { sim } = await riverSim();
-        const car = sim.entities.createCar('hellcrab', 4050, 14 * T + 5, 0, 'player'); // 3 px inside the north rail
+        const car = sim.entities.createCar('hellcrab', RIVER.hingeW + 90, RIVER.bridges[0] * T + 5, 0, 'player'); // 3 px inside the north rail
         sim.entities.addCar(car);
         const { player, keys } = sim.state;
         player.inCar = car;
@@ -393,7 +422,7 @@ describe('cars slide off bridge guardrails', () => {
         keys.KeyW = true;
         sim.tick(45);
         keys.KeyW = false;
-        expect(car.y).toBeGreaterThanOrEqual(14 * T + 8); // pushed cleanly out of the rail band
+        expect(car.y).toBeGreaterThanOrEqual(RIVER.bridges[0] * T + 8); // pushed cleanly out of the rail band
         expect(car.x).toBeGreaterThan(x0 + 40); // rolled east along the span, not pinned
         expect(car.speed).toBeGreaterThan(60);
     }, 30000);

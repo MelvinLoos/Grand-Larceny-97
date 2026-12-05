@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { boot } from './harness.js';
 
+// The origin every test offsets from. It has to be dry land: the player spawn is on pavement by construction, while a
+// fixed literal like (600, 600) can land inside a bay inlet now that the coastline is stepped.
+let HOME = { x: 600, y: 600 };
+
 async function open() {
     const sim = await boot(1997, { populate: false });
     const { player, camera } = sim.state;
-    player.x = camera.x = 600;
-    player.y = camera.y = 600;
+    HOME = { x: sim.city.LANDMARKS.playerSpawn.x, y: sim.city.LANDMARKS.playerSpawn.y };
+    player.x = camera.x = HOME.x;
+    player.y = camera.y = HOME.y;
     return { sim, ...sim.state };
 }
 const park = (sim, type, x, y) => {
@@ -33,7 +38,7 @@ describe('tier classification', () => {
 describe('vehicle dehydrate / rehydrate', () => {
     it('shelves a far parked car, and brings back the very same car without drawing random numbers', async () => {
         const { sim, cars, player, camera } = await open();
-        const c = park(sim, 'hellcrab', 600 + FAR, 600);
+        const c = park(sim, 'hellcrab', HOME.x + FAR, HOME.y);
         c.hp = 123.5;
         c.poppedTires = 5;
         c.medkitUsed = true;
@@ -59,7 +64,7 @@ describe('vehicle dehydrate / rehydrate', () => {
         expect(sim.tiers.tierStats().records).toBe(1);
         expect(sim.tiers.tierStats().dehydrated).toBe(1);
         // walk the player over there
-        player.x = camera.x = 600 + FAR - 900;
+        player.x = camera.x = HOME.x + FAR - 900;
         scan(sim);
         const back = cars.find((o) => o.id === want.id);
         expect(back).toBeTruthy();
@@ -70,11 +75,11 @@ describe('vehicle dehydrate / rehydrate', () => {
 
     it('never shelves a car something else points at', async () => {
         const { sim, cars, mission, bays } = await open();
-        const a = park(sim, 'hellcrab', 600 + FAR, 600);
-        const b = park(sim, 'hellcrab', 600 + FAR, 700);
-        const m = park(sim, 'hellcrab', 600 + FAR, 800);
-        const t = park(sim, 'hellcrab', 600 + FAR, 900);
-        const plain = park(sim, 'hellcrab', 600 + FAR, 1100);
+        const a = park(sim, 'hellcrab', HOME.x + FAR, HOME.y);
+        const b = park(sim, 'hellcrab', HOME.x + FAR, HOME.y + 100);
+        const m = park(sim, 'hellcrab', HOME.x + FAR, HOME.y + 200);
+        const t = park(sim, 'hellcrab', HOME.x + FAR, HOME.y + 300);
+        const plain = park(sim, 'hellcrab', HOME.x + FAR, HOME.y + 500);
         mission.targetEntity = a;
         bays.push({ car: b });
         m.missionCar = true;
@@ -87,7 +92,7 @@ describe('vehicle dehydrate / rehydrate', () => {
 
     it('moving traffic is never shelved (only parked cars are)', async () => {
         const { sim, cars } = await open();
-        const c = sim.entities.createCar('hellcrab', 600 + FAR, 600, 0, 'traffic');
+        const c = sim.entities.createCar('hellcrab', HOME.x + FAR, 600, 0, 'traffic');
         sim.entities.addCar(c);
         scan(sim);
         expect(cars).toContain(c);
@@ -97,10 +102,10 @@ describe('vehicle dehydrate / rehydrate', () => {
 describe('wreck decay', () => {
     it('removes a smouldering wreck once it is off screen and unwatched, not before', async () => {
         const { sim, cars } = await open();
-        const near = park(sim, 'hellcrab', 700, 600);
+        const near = park(sim, 'hellcrab', HOME.x + 100, HOME.y);
         near.hp = -1;
         near.burnT = 0;
-        const far = park(sim, 'hellcrab', 600 + 2500, 600);
+        const far = park(sim, 'hellcrab', HOME.x + 2500, HOME.y);
         far.hp = -1;
         sim.tick(60 * 60); // a minute: still smouldering
         expect(cars).toContain(far);
@@ -112,9 +117,9 @@ describe('wreck decay', () => {
 
     it('a wreck a fire truck is heading for is kept', async () => {
         const { sim, cars } = await open();
-        const far = park(sim, 'hellcrab', 600 + 2500, 600);
+        const far = park(sim, 'hellcrab', HOME.x + 2500, HOME.y);
         far.hp = -1;
-        const truck = park(sim, 'hellcrab', 600 + 2500, 900);
+        const truck = park(sim, 'hellcrab', HOME.x + 2500, HOME.y + 300);
         truck.rescue = { kind: 'fire', target: far };
         sim.tick(60 * 130);
         expect(cars).toContain(far);
@@ -124,7 +129,7 @@ describe('wreck decay', () => {
         const { sim, cars } = await open();
         let peak = 0;
         for (let s = 0; s < 300; s++) {
-            const w = park(sim, 'hellcrab', 600 + 2500 + (s % 7) * 90, 600 + (s % 5) * 90);
+            const w = park(sim, 'hellcrab', HOME.x + 2500 + (s % 7) * 90, HOME.y + (s % 5) * 90);
             w.hp = -1;
             sim.tick(60);
             peak = Math.max(peak, cars.length);

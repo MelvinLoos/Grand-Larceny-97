@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 const T = 144;
@@ -54,10 +55,10 @@ describe('PR 19 — Neon Galleria Mall & Neon Bay Reserve Bank', () => {
         // centre tile is NOT a walk node; a perimeter tile (touching the north avenue) IS
         const ctx0 = Math.floor(cx / T);
         const cty0 = Math.floor(cy / T);
-        expect(roadgraph.walkNodeAt[cty0 * 60 + ctx0]).toBe(-1);
+        expect(roadgraph.walkNodeAt[cty0 * MAP_SIZE + ctx0]).toBe(-1);
         const ptx = ctx0;
         const pty = Math.floor(m.block.y0 / T); // north row (touches the avenue tile above)
-        expect(roadgraph.walkNodeAt[pty * 60 + ptx]).toBeGreaterThanOrEqual(0);
+        expect(roadgraph.walkNodeAt[pty * MAP_SIZE + ptx]).toBeGreaterThanOrEqual(0);
         // sidewalk: the 48 px ring is walkable, the footprint centre is not
         expect(sim.city.isSidewalkAt(cx, cy)).toBe(false);
         expect(sim.city.isSidewalkAt(cx, m.block.y0 + 20)).toBe(true);
@@ -350,5 +351,56 @@ describe('PR 19 — Neon Galleria Mall & Neon Bay Reserve Bank', () => {
         sim.tick(3);
         expect(b.state).toBe('robbed');
         expect(b.lockdownUntil).toBeGreaterThan(sim.clock.simClock.now);
+    });
+});
+
+describe('district hubs (world/plan.js)', () => {
+    it('stamps one Action Hub per district, each with its own ringing phone, plus named flavour landmarks', async () => {
+        const { sim } = await open(false);
+        const { LANDMARKS } = sim.city;
+        const { districtAtTile } = await import('../src/districts.js');
+        expect(LANDMARKS.hubs).toHaveLength(4);
+        expect(LANDMARKS.hubs.map((h) => h.district).sort()).toEqual([0, 1, 2, 3]);
+        expect(LANDMARKS.flavor).toHaveLength(8); // every named spot resolves
+        for (const h of LANDMARKS.hubs) {
+            // the hub sits inside the borough it belongs to, and the campaign can dial it by label
+            expect(districtAtTile(Math.floor(h.x / T), Math.floor(h.y / T))).toBe(h.district);
+            expect(sim.state.payphones.some((p) => p.label === h.phone)).toBe(true);
+            expect(h.rect.x1).toBeGreaterThan(h.rect.x0);
+        }
+        for (const f of LANDMARKS.flavor) {
+            expect(sim.state.bldgMeta[f.ty][f.tx].signText).toBe(f.name);
+            expect(districtAtTile(f.tx, f.ty)).toBe(f.district);
+        }
+    });
+});
+
+describe('borough identity (re-homed content)', () => {
+    it('every named landmark sits in the borough its name promises', async () => {
+        const { sim } = await open(false);
+        const { LANDMARKS } = sim.city;
+        const { districtAtTile } = await import('../src/districts.js');
+        const sh = await import('../src/safehouses.js');
+        const at = (wx, wy) => districtAtTile(Math.floor(wx / T), Math.floor(wy / T));
+        // 0 Downtown, 1 Parkside, 2 Red Light Midtown, 3 Harbor Industrial
+        const park = LANDMARKS.parkRect;
+        expect(at((park.x0 + 1) * T, (park.y0 + 1) * T)).toBe(1); // CENTRAL PARK is Parkside's
+        expect(at(LANDMARKS.malls[0].x, LANDMARKS.malls[0].y)).toBe(2); // the Galleria is Midtown retail
+        expect(at(LANDMARKS.banks[0].x, LANDMARKS.banks[0].y)).toBe(0); // the Reserve is Downtown finance
+        expect(at((LANDMARKS.yardRect.x0 + 1) * T, (LANDMARKS.yardRect.y0 + 1) * T)).toBe(3); // container yard
+        const want = {
+            'CITY GENERAL': 0,
+            'NBPD MIDTOWN PRECINCT': 2,
+            'NEON BAY GENERAL - PARKSIDE': 1,
+            'NBPD HARBOR PRECINCT': 3,
+            'NBFD CENTRAL': 0,
+            'NBFD HARBOR': 3
+        };
+        for (const c of [...LANDMARKS.hospitals, ...LANDMARKS.precincts, ...LANDMARKS.firehouses])
+            expect([c.name, at(c.x, c.y)]).toEqual([c.name, want[c.name]]);
+        for (const h of sh.SAFEHOUSES) expect([h.id, at(h.rect.x0 + 8, h.rect.y0 + 8)]).toEqual([h.id, h.district]);
+        for (const lot of LANDMARKS.parkingLots)
+            expect([lot.id, at(lot.world.x0 + T, lot.world.y0 + T)]).toEqual([lot.id, lot.district]);
+        for (const h of LANDMARKS.hubs) expect([h.id, at(h.x, h.y)]).toEqual([h.id, h.district]);
     });
 });

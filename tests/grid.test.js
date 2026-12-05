@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 describe('flat tile storage', () => {
@@ -81,7 +82,7 @@ describe('flat tile storage', () => {
                 } else expect(g.zProfile[i]).toBe(g.Z.FLAT);
             }
         expect(buildings.count).toBe(rows);
-        expect(z).toEqual({ bridge: 9, ramp: 2, gap: 1 });
+        expect(z).toEqual({ bridge: 18, ramp: 2, gap: 1 }); // 3 channel columns x 6 deck rows
     });
 
     it('overwriting a tile frees its registry row for reuse', async () => {
@@ -92,7 +93,7 @@ describe('flat tile storage', () => {
         g.setMeta(10, 10, { kind: 'building', h: 0.3 });
         g.setMeta(10, 10, null);
         expect(buildings.count).toBe(before);
-        const i = 10 * 60 + 10;
+        const i = 10 * MAP_SIZE + 10;
         expect(g.buildingId[i]).toBe(0);
     });
 });
@@ -104,8 +105,8 @@ describe('BarrierTable', () => {
         const T = b.barrierTable;
         expect(T.count).toBeGreaterThan(100);
         let seen = 0;
-        for (let ty = 0; ty < 60; ty++)
-            for (let tx = 0; tx < 60; tx++) {
+        for (let ty = 0; ty < MAP_SIZE; ty++)
+            for (let tx = 0; tx < MAP_SIZE; tx++) {
                 const list = b.barriersAt(tx, ty);
                 if (!list) continue;
                 seen += list.length;
@@ -182,7 +183,7 @@ describe('BarrierTable', () => {
         const stats = s.signalStats();
         expect(stats.housings).toBeGreaterThan(600); // one merged housing per corner group (measured 657)
         expect(stats.beacons).toBeGreaterThan(1000); // two lenses side by side in most of them (measured 1212)
-        expect(b.barrierTable.count).toBeLessThan(1700); // measured 1314 of MAX 4096
+        expect(b.barrierTable.count).toBeLessThan(5000); // measured 1314 of MAX 4096
         const housings = b.allBarriers.filter((h) => h.kind === 'signal');
         expect(housings.length).toBe(stats.housings);
         for (const h of housings) {
@@ -252,7 +253,7 @@ describe('flow field', () => {
 
     it('a solid target leaves the whole field unreachable', async () => {
         const sim = await boot(1997, { populate: false });
-        const out = Array.from({ length: 60 }, () => new Float32Array(60));
+        const out = Array.from({ length: MAP_SIZE }, () => new Float32Array(MAP_SIZE));
         sim.city.buildFlowField(out, 144 * 0.5, 144 * 0.5); // open sea corner
         expect(out.every((row) => row.every((v) => v === 9999))).toBe(true);
     });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RIVER } from '../src/river.js';
 import { boot, fnv1a } from './harness.js';
 
 describe('seeded city', () => {
@@ -29,6 +30,11 @@ describe('seeded city', () => {
         const v = city.validateRoadNetwork();
         expect(v.deadEnds).toEqual([]);
         expect(v.ok).toBe(true);
+    });
+
+    it('passes validateCity: road arms, two walk banks and every landmark', async () => {
+        const { city } = await boot(1997, { populate: false });
+        expect(city.validateCity()).toEqual({ ok: true, errors: [] });
     });
 
     it('places the hospitals and precincts clear of every other landmark', async () => {
@@ -73,9 +79,9 @@ describe('seeded city', () => {
         // each compound sits on its own block, in the district its name promises
         expect(rects.map((r) => [Math.floor((r.x0 - 3) / 4), Math.floor((r.y0 - 3) / 4)])).toEqual([
             [0, 2],
-            [11, 2],
-            [2, 11],
-            [12, 10]
+            [12, 2],
+            [2, 12],
+            [12, 18]
         ]);
     });
 
@@ -105,7 +111,7 @@ describe('surfaceAt elevation profiles', () => {
         const row = (river.RIVER.bridges[1] + 0.5) * TILE;
         const edge = at(river.RIVER.x0 * TILE + 0.5, row);
         const quarter = at(river.RIVER.x0 * TILE + 36, row); // k = 0.5 -> smoothstep midpoint
-        const mid = at(28.5 * TILE, row);
+        const mid = at(RIVER.center, row);
         expect(edge.deck).toBe(true);
         expect(edge.z).toBeLessThan(0.1);
         expect(quarter.z).toBeCloseTo(DECK_Z * 0.5, 5);
@@ -117,7 +123,7 @@ describe('surfaceAt elevation profiles', () => {
         expect(lipW.ramp).toBe(true);
         expect(lipW.z).toBeGreaterThan(RAMP_Z * 0.95);
         expect(lipW.z).toBeLessThanOrEqual(RAMP_Z);
-        expect(at(28.5 * TILE, br)).toMatchObject({ water: true, gap: true });
+        expect(at(RIVER.center, br)).toMatchObject({ water: true, gap: true });
         expect(at(river.RIVER.x0 * TILE + 0.5, br)).toMatchObject({ ramp: true });
     });
 });

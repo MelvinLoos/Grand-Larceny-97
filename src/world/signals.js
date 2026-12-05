@@ -1,9 +1,9 @@
 // @ts-check
 
-import { MAP_SIZE, TILE, T_ROAD_X } from '../config.js';
+import { EXPRESSWAY_ROW, MAP_SIZE, TILE, T_ROAD_X } from '../config.js';
 import { addBarrier } from './barriers.js';
 import { bldgMeta, mapGrid } from './grid.js';
-import { DIR_VECS, isRoadCell } from './lanes.js';
+import { DIR_VECS, isRoadCell, junctionKey } from './lanes.js';
 import { simClock } from '../sim/clock.js';
 
 // --- PR 22: DETERMINISTIC AVENUE SIGNAL CLOCK ---
@@ -49,7 +49,7 @@ const HOUSING_PAD_MIN = 4; // fallback when the wider box would clip a wall
 const HOUSING_STEP = 1000; // corner-group key stride (sidewalk tile x * 1000 + y; MAP_SIZE is 60)
 
 const records = [];
-const byKey = new Map(); // tx * 100 + ty -> junction record (matches ai.js's historic intersectKey)
+const byKey = new Map(); // junctionKey(tx, ty) -> junction record (shared with ai.js's turn memory)
 let built = false;
 
 export function resetSignals() {
@@ -69,6 +69,9 @@ export function buildSignals(canPlace = () => false) {
     for (let ty = 2; ty < MAP_SIZE - 2; ty++)
         for (let tx = 2; tx < MAP_SIZE - 2; tx++) {
             if (mapGrid[ty][tx] !== T_ROAD_X) continue;
+            // The Crosstown Expressway is a limited-access speedway: its carriageway carries no signals at all. Its
+            // slip-ramp interchanges stay uncontrolled, which is the same branch ai.js already uses at the bridge heads.
+            if (EXPRESSWAY_ROW >= 0 && ty === EXPRESSWAY_ROW) continue;
             let degree = 0;
             for (const v of DIR_VECS) if (isRoadCell(tx + v.dx, ty + v.dy)) degree++;
             if (degree < 3) continue;
@@ -82,7 +85,7 @@ export function buildSignals(canPlace = () => false) {
             const rec = {
                 tx,
                 ty,
-                key: tx * 100 + ty,
+                key: junctionKey(tx, ty),
                 cx: (tx + 0.5) * TILE,
                 cy: (ty + 0.5) * TILE,
                 offset: (bx + by) * SIGNAL_TIMING.WAVE,
@@ -199,8 +202,11 @@ function housingFits(box, ntx, nty, canPlace) {
     );
 }
 
-export const signalAt = (tx, ty) => byKey.get(tx * 100 + ty) ?? null;
-export const signalKeyAt = (tx, ty) => (byKey.has(tx * 100 + ty) ? tx * 100 + ty : -1);
+export const signalAt = (tx, ty) => byKey.get(junctionKey(tx, ty)) ?? null;
+export const signalKeyAt = (tx, ty) => {
+    const k = junctionKey(tx, ty);
+    return byKey.has(k) ? k : -1;
+};
 export const getSignals = () => records;
 export const signalsBuilt = () => built;
 

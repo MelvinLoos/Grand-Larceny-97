@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 // Small deterministic generator so the property tests do not depend on the sim RNG
@@ -106,15 +107,15 @@ describe('chunk table', () => {
     it('maps world positions to 16x16-tile chunks, clamping off-map points', async () => {
         await boot(1997, { populate: false });
         const c = await import('../src/world/chunks.js');
-        expect([c.CHUNKS_X, c.CHUNKS_Y, c.CHUNK_PX]).toEqual([4, 4, 2304]);
+        expect([c.CHUNKS_X, c.CHUNKS_Y, c.CHUNK_PX]).toEqual([6, 6, 2304]);
         expect(c.chunkOf(0, 0)).toBe(0);
         expect(c.chunkOf(2303.9, 0)).toBe(0);
         expect(c.chunkOf(2304, 0)).toBe(1);
-        expect(c.chunkOf(0, 2304)).toBe(4);
-        expect(c.chunkOf(59 * 144, 59 * 144)).toBe(15);
+        expect(c.chunkOf(0, 2304)).toBe(6); // one row of chunks down (CHUNKS_X per row)
+        expect(c.chunkOf((MAP_SIZE - 1) * 144, (MAP_SIZE - 1) * 144)).toBe(35);
         expect(c.chunkOf(-100, -100)).toBe(0);
-        expect(c.chunkOf(1e6, 1e6)).toBe(15);
-        expect(c.chunkOfTile(17, 33)).toBe(2 * 4 + 1);
+        expect(c.chunkOf(1e6, 1e6)).toBe(35);
+        expect(c.chunkOfTile(17, 33)).toBe(2 * 6 + 1);
     });
 
     it('counts living cars per chunk', async () => {
@@ -177,7 +178,7 @@ describe('road graph', () => {
         for (let n = 0; n < N.count; n++) {
             const out = N.start[n + 1] - N.start[n];
             expect(out).toBeGreaterThanOrEqual(2);
-            expect(g.roadNodeAt[N.ty[n] * 60 + N.tx[n]]).toBe(n);
+            expect(g.roadNodeAt[N.ty[n] * MAP_SIZE + N.tx[n]]).toBe(n);
         }
     });
 
@@ -215,9 +216,9 @@ describe('road graph', () => {
             if (E.flags[e] & RE.BRIDGE) bridge.push(e);
             if (E.flags[e] & RE.STUNT_RAMP) stunt.push(e);
         }
-        expect(bridge.length).toBe(6); // 3 bridges x 2 directions
+        expect(bridge.length).toBe(12); // 6 deck rows x 2 directions
         expect(
-            bridge.every((e) => N.ty[E.from[e]] === N.ty[E.to[e]] && sim.river.RIVER.bridges.includes(N.ty[E.from[e]]))
+            bridge.every((e) => N.ty[E.from[e]] === N.ty[E.to[e]] && sim.river.RIVER.decks.includes(N.ty[E.from[e]])) // bascule + fixed decks
         ).toBe(true);
         expect(stunt.length).toBe(2);
         for (const e of stunt) {
@@ -232,6 +233,187 @@ describe('road graph', () => {
         expect(g.roadNodes.count).toBeGreaterThan(100);
         expect(g.roadNodes.count).toBeLessThan(g.roadNodes.tx.length);
         expect(g.roadEdges.count).toBeLessThan(g.roadEdges.from.length);
+    });
+});
+
+describe('map layout shape (pass 2: aggressive grid-breaking, connected water)', () => {
+    // Everything here reads the finished grid, so it fails loudly if a later layout pass flattens the city back into a
+    // waffle or splits a lake back into puddles.
+    const DIR4 = [
+        [0, -1],
+        [1, 0],
+        [0, 1],
+        [-1, 0]
+    ];
+
+    async function shape() {
+        const sim = await boot(1997, { populate: false });
+        const plan = await import('../src/world/plan.js');
+        const districts = await import('../src/districts.js');
+        const { mapGrid } = sim.state;
+        const road = (t) => t === sim.config.T_ROAD_H || t === sim.config.T_ROAD_V || t === sim.config.T_ROAD_X;
+        const deg = (x, y) => {
+            let n = 0;
+            for (const [dx, dy] of DIR4) if (road(mapGrid[y + dy]?.[x + dx])) n++;
+            return n;
+        };
+        return { sim, plan, districts, mapGrid, road, deg };
+    }
+
+    it('merges at least 30 superblock footprints and leaves no borough as a waffle', async () => {
+        const { sim, plan, districts } = await shape();
+        const BL = (sim.config.MAP_SIZE - 4) / 4;
+        expect(plan.SUPERBLOCKS.length).toBeGreaterThanOrEqual(30);
+        expect(plan.superBlockKeys.size).toBeGreaterThanOrEqual(90); // merged block count
+        const claimed = new Set([...plan.superBlockKeys, ...plan.hubBlockKeys]);
+        let untouched = 0;
+        const perDistrict = [0, 0, 0, 0];
+        for (let by = 0; by + 2 < BL; by++)
+            for (let bx = 0; bx + 2 < BL; bx++) {
+                let all = true;
+                for (let j = 0; j < 3 && all; j++)
+                    for (let i = 0; i < 3 && all; i++) if (claimed.has(`${bx + i},${by + j}`)) all = false;
+                if (!all) continue;
+                untouched++;
+                perDistrict[districts.districtAtTile(sim.config.blockOrigin(bx) + 1, sim.config.blockOrigin(by) + 1)]++;
+            }
+        // Realistic ceiling, not zero: the arty districts keep regular terraces, the rest is broken up.
+        expect(untouched).toBeLessThan(120);
+        for (const n of perDistrict) expect(n).toBeLessThanOrEqual(40);
+        // every borough carries its share of authored footprints
+        const per = [0, 0, 0, 0];
+        for (const s of plan.SUPERBLOCKS) per[s.district]++;
+        for (const n of per) expect(n).toBeGreaterThanOrEqual(5);
+    });
+
+    it('a third of all junctions are 3-arm T turns, not four-way crosses', async () => {
+        const { sim, mapGrid, road, deg } = await shape();
+        const N = sim.config.MAP_SIZE;
+        let three = 0;
+        let four = 0;
+        for (let y = 1; y < N - 1; y++)
+            for (let x = 1; x < N - 1; x++) {
+                if (!road(mapGrid[y][x])) continue;
+                const d = deg(x, y);
+                if (d === 3) three++;
+                else if (d === 4) four++;
+                if (d >= 3) expect(mapGrid[y][x]).toBe(sim.config.T_ROAD_X); // every 3-arm tile is a typed junction
+            }
+        expect(three + four).toBeGreaterThan(300);
+        expect(three / (three + four)).toBeGreaterThan(0.35);
+    });
+    it('keeps every lake a real body, and opens the harbour to the river', async () => {
+        const { sim, mapGrid } = await shape();
+        const N = sim.config.MAP_SIZE;
+        const { x0, x1 } = sim.river.RIVER;
+        const water = (x, y) => mapGrid[y][x] === sim.config.T_WATER;
+        const seen = new Uint8Array(N * N);
+        const bodies = [];
+        for (let y = 0; y < N; y++)
+            for (let x = 0; x < N; x++) {
+                const i = y * N + x;
+                if (seen[i] || !water(x, y)) continue;
+                let size = 0;
+                let border = false;
+                let bx0 = x;
+                let bx1 = x;
+                const stack = [[x, y]];
+                seen[i] = 1;
+                while (stack.length) {
+                    const [cx, cy] = stack.pop();
+                    size++;
+                    if (cx <= 0 || cy <= 0 || cx >= N - 1 || cy >= N - 1) border = true;
+                    bx0 = Math.min(bx0, cx);
+                    bx1 = Math.max(bx1, cx);
+                    for (const [dx, dy] of DIR4) {
+                        const nx = cx + dx;
+                        const ny = cy + dy;
+                        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+                        const j = ny * N + nx;
+                        if (!seen[j] && water(nx, ny)) {
+                            seen[j] = 1;
+                            stack.push([nx, ny]);
+                        }
+                    }
+                }
+                bodies.push({ size, border, bx0, bx1 });
+            }
+        expect(bodies.filter((b) => b.border)).toHaveLength(1); // exactly one sea
+        const inland = bodies.filter((b) => !b.border);
+        expect(inland.length).toBeLessThanOrEqual(16);
+        for (const b of inland) {
+            if (b.bx1 >= x0 && b.bx0 <= x1) continue; // the channel itself, sliced by its fixed decks
+            expect(b.size).toBeGreaterThanOrEqual(9); // one basin minimum, never a sliver
+        }
+        // the pass-1 puddles are now real bays
+        const cove = inland.find((b) => b.bx0 >= 83 && b.bx1 <= 93);
+        expect(cove.size).toBeGreaterThanOrEqual(30); // Parkside: three blocks fused into one bay
+        const canal = inland.find((b) => b.bx0 <= 3 && b.bx1 >= 5);
+        expect(canal.size).toBeGreaterThanOrEqual(21); // Midtown canal fused across its avenue
+        // a shipping slip cut straight off the east bank, through the riverfront avenue
+        for (let y = 63; y <= 65; y++) expect(water(x1 + 1, y)).toBe(true);
+        expect(water(x1 + 2, 64)).toBe(true);
+        expect(water(x1 + 4, 64)).toBe(true);
+        // the west bank steps out into a cove on two non-bridge rows
+        expect(water(x0 - 1, 72)).toBe(true);
+        expect(water(x0 - 3, 72)).toBe(true);
+        expect(water(x0 - 1, 84)).toBe(true);
+    });
+
+    it('joins Central Park to its pond block into one L with an integrated lake', async () => {
+        const { sim, mapGrid } = await shape();
+        const L = sim.city.LANDMARKS;
+        const band = L.parkRect;
+        const limb = L.parkLimb;
+        const grass = (x, y) => mapGrid[y][x] === sim.config.T_GRASS;
+        const water = (x, y) => mapGrid[y][x] === sim.config.T_WATER;
+        expect(limb.y0).toBeGreaterThan(band.y1 + 1); // a road row sits between them
+        expect(grass(band.x0 + 1, band.y0 + 2)).toBe(true);
+        expect(grass(limb.x0 + 1, limb.y1 - 1)).toBe(true);
+        expect(grass(limb.x0, band.y1 + 1)).toBe(true); // melted district row: lawn, not asphalt
+        expect(grass(limb.x0, limb.y0 - 1)).toBe(true); // melted avenue below the band
+        let lake = 0;
+        for (let y = band.y1 - 2; y <= limb.y0 + 1; y++)
+            for (let x = limb.x0; x <= limb.x1; x++) if (water(x, y)) lake++;
+        expect(lake).toBeGreaterThanOrEqual(20); // one multi-tile lake straddling the seam
+    });
+
+    it('keeps the crosstown expressway limited-access: 2-4 slip interchanges, no crossing streets', async () => {
+        const { sim, plan, mapGrid, road, deg } = await shape();
+        const { MAP_SIZE, EXPRESSWAY_ROW, PARKWAY_ROW, blockOrigin, T_ROAD_H, T_ROAD_X, T_GRASS } = sim.config;
+        const yN = blockOrigin(PARKWAY_ROW); // promenade / north median
+        const yS = yN + 2; // park / south median
+        expect(EXPRESSWAY_ROW).toBe(yN + 1);
+        expect(plan.PARKWAY_INTERCHANGES.length).toBeGreaterThanOrEqual(2);
+        expect(plan.PARKWAY_INTERCHANGES.length).toBeLessThanOrEqual(4);
+        const rampX = new Set(plan.PARKWAY_INTERCHANGES.flatMap((i) => i.ramps.map((r) => r.x)));
+        let sealed = 0;
+        for (let x = 2; x <= MAP_SIZE - 2; x += 4) {
+            if (rampX.has(x)) {
+                // a slip interchange: a 3-arm T on the carriageway, never a raw 4-way cross
+                expect(mapGrid[EXPRESSWAY_ROW][x]).toBe(T_ROAD_X);
+                expect(deg(x, EXPRESSWAY_ROW)).toBe(3);
+            } else {
+                // sealed: the carriageway runs straight and both medians are greenway
+                expect(mapGrid[EXPRESSWAY_ROW][x]).toBe(T_ROAD_H);
+                expect(mapGrid[yN][x]).toBe(T_GRASS);
+                expect(mapGrid[yS][x]).toBe(T_GRASS);
+                // and the street terminates into the surface avenues, never a 1-arm stub
+                expect(mapGrid[yN - 1][x]).toBe(T_ROAD_X);
+                expect(mapGrid[yS + 1][x]).toBe(T_ROAD_X);
+                // 3 arms where the avenue really reaches the surface row; a superblock that already swallowed that
+                // interior avenue (or the channel bank) leaves a valid 2-arm corner instead.
+                expect(deg(x, yN - 1)).toBeGreaterThanOrEqual(2);
+                expect(deg(x, yS + 1)).toBeGreaterThanOrEqual(2);
+                sealed++;
+            }
+        }
+        expect(sealed).toBeGreaterThanOrEqual(16);
+        // the carriageway itself is continuous coast to coast and never 4-way
+        for (let x = 2; x <= MAP_SIZE - 2; x++) {
+            expect(road(mapGrid[EXPRESSWAY_ROW][x])).toBe(true);
+            expect(deg(x, EXPRESSWAY_ROW)).toBeLessThanOrEqual(3);
+        }
     });
 });
 
@@ -291,7 +473,7 @@ describe('walk graph', () => {
         const spawn = sim.city.LANDMARKS.playerSpawn;
         const spots = [spawn, ...sim.state.payphones, ...sim.city.LANDMARKS.pickups];
         for (const p of spots) {
-            const id = g.walkNodeAt[Math.floor(p.y / 144) * 60 + Math.floor(p.x / 144)];
+            const id = g.walkNodeAt[Math.floor(p.y / 144) * MAP_SIZE + Math.floor(p.x / 144)];
             expect(id).toBeGreaterThanOrEqual(0);
         }
     });

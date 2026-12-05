@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WORLD_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 // PR 16: wet-road tyre spray and curbside puddles. Everything is driven by weather.wet01 and a private LCG, so a dry
@@ -15,8 +16,8 @@ async function spraySim() {
 function fastCar() {
     return {
         eid: 11,
-        x: 4320,
-        y: 4320,
+        x: WORLD_SIZE / 2,
+        y: WORLD_SIZE / 2,
         angle: 0,
         vx: 320,
         vy: 0,

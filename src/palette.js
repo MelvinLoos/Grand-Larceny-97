@@ -25,7 +25,16 @@ export const STREETS_H = [
     'RAILYARD RD',
     'CRANE AVE',
     'BREAKWATER RD',
-    'LIGHTHOUSE ST'
+    'LIGHTHOUSE ST',
+    'QUARRY RD',
+    'TIDEWATER WAY',
+    'GARNET ST',
+    'FOUNDRY LN',
+    'MERIDIAN AVE',
+    'PILOT ST',
+    'CINDER RD',
+    'KEEPER ST',
+    'LANTERN WAY'
 ];
 export const STREETS_V = [
     '',
@@ -43,7 +52,16 @@ export const STREETS_V = [
     'GANTRY AVE',
     'TIDE ST',
     'ANCHOR AVE',
-    'BEACON AVE'
+    'BEACON AVE',
+    'CORMORANT AVE',
+    'WHARF AVE',
+    'GRANITE AVE',
+    'PELICAN AVE',
+    'SOVEREIGN AVE',
+    'LEDGER AVE',
+    'COURT AVE',
+    'SUMMIT AVE',
+    'HALCYON AVE'
 ];
 export function shade(hex, f) {
     const n = parseInt(hex.slice(1), 16);

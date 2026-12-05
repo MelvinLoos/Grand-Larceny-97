@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RIVER } from '../src/river.js';
 import { boot } from './harness.js';
 
 const DT = 1 / 60;
@@ -398,7 +399,7 @@ describe('barge containers block projectiles', () => {
     async function hullSim() {
         const sim = await boot(1997);
         const bg = await import('../src/sim/barge.js');
-        bg.barge.x = 4104;
+        bg.barge.x = RIVER.center;
         bg.barge.y = 40 * 144; // 5760: container A centre at 5636, spans 5594..5678
         bg.barge.moored = null;
         return { sim, bg };
@@ -421,38 +422,38 @@ describe('barge containers block projectiles', () => {
 
     it('steel stops a bullet on every approach (N->S, W->E, E->W)', async () => {
         const ctx = await hullSim();
-        // container A centre (4104, 5636), spans x 4082..4126, y 5594..5678
-        expect((await fireOne(ctx, 4104, 5500, 0, 840)).alive).toBe(0); // north -> south
-        expect((await fireOne(ctx, 3960, 5636, 840, 0)).alive).toBe(0); // west -> east
-        expect((await fireOne(ctx, 4248, 5636, -840, 0)).alive).toBe(0); // east -> west
+        // container A centre (RIVER.center, 5636), spans x 4082..4126, y 5594..5678
+        expect((await fireOne(ctx, RIVER.center, 5500, 0, 840)).alive).toBe(0); // north -> south
+        expect((await fireOne(ctx, RIVER.hingeW, 5636, 840, 0)).alive).toBe(0); // west -> east
+        expect((await fireOne(ctx, RIVER.hingeE, 5636, -840, 0)).alive).toBe(0); // east -> west
     });
 
     it('a close-range muzzle already inside the box does not tunnel through', async () => {
         const ctx = await hullSim();
-        expect((await fireOne(ctx, 4090, 5636, 840, 0)).alive).toBe(0); // muzzle inside, heading east
-        expect((await fireOne(ctx, 4118, 5636, -840, 0)).alive).toBe(0); // muzzle inside, heading west
+        expect((await fireOne(ctx, RIVER.center - 14, 5636, 840, 0)).alive).toBe(0); // muzzle inside, heading east
+        expect((await fireOne(ctx, RIVER.center + 14, 5636, -840, 0)).alive).toBe(0); // muzzle inside, heading west
     });
 
     it('a round fired from a container roof rides above the steel', async () => {
         const ctx = await hullSim();
-        expect((await fireOne(ctx, 4104, 5636, 840, 0, true, 8)).alive).toBeGreaterThan(0); // ELEVATED clears the box
+        expect((await fireOne(ctx, RIVER.center, 5636, 840, 0, true, 8)).alive).toBeGreaterThan(0); // ELEVATED clears the box
     });
 
     it('never reaches a ped behind the container, and registers a metal impact', async () => {
         const ctx = await hullSim();
         const ped = ctx.sim.state.peds[0];
-        ped.x = 4104;
+        ped.x = RIVER.center;
         ped.y = 5720; // 42 px behind the container's south face
         ped.hp = 100;
         ctx.sim.events.resetCounts();
-        expect((await fireOne(ctx, 4104, 5480, 0, 700)).alive).toBe(0);
+        expect((await fireOne(ctx, RIVER.center, 5480, 0, 700)).alive).toBe(0);
         expect(ped.hp).toBe(100);
         expect(ctx.sim.events.count('impact')).toBeGreaterThan(0);
     });
 
     it('steel containers block line of sight but open water does not', async () => {
         const { sim } = await hullSim();
-        expect(sim.city.hasLineOfSight(4104, 5500, 4104, 5780)).toBe(false); // straight across container A
-        expect(sim.city.hasLineOfSight(4104, 5400, 4104, 5550)).toBe(true); // short ray clear of every container
+        expect(sim.city.hasLineOfSight(RIVER.center, 5500, RIVER.center, 5780)).toBe(false); // straight across container A
+        expect(sim.city.hasLineOfSight(RIVER.center, 5400, RIVER.center, 5550)).toBe(true); // short ray clear of every container
     });
 });

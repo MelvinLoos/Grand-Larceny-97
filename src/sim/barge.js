@@ -1,4 +1,5 @@
 import {
+    APPROACH_LEN,
     BARGE_L,
     BARGE_W,
     BARGE_Z,
@@ -6,6 +7,8 @@ import {
     BASCULE_LOWER_SEC,
     BASCULE_OPEN_SEC,
     BASCULE_WARN_SEC,
+    CHANNEL_X0,
+    CHANNEL_X1,
     CONTAINER_DY,
     CONTAINER_L,
     CONTAINER_W,
@@ -30,8 +33,13 @@ export const PHASE_NAME = ['CLOSED', 'WARNING', 'LIFTING', 'OPEN', 'LOWERING'];
 // Timetable (seconds of sim time from boot). The first departure is past the 10 s golden run and the 25 s
 // weather-free window, so nothing moves, sounds or spawns while the golden snapshot is taken.
 export const FIRST_DEPART = 22;
-export const LEG_SLOT = 92; // seconds per leg: ~78 s of sailing + a 14 s moored loading window
 export const BARGE_SPEED = 130; // px/s
+// One leg is one full channel crossing. The slot has to cover the sailing time (which scales with the map) plus the
+// moored loading window plus the bascule holds on the way, so derive it from the berth rows instead of a literal.
+export const QUAY_ROW_N = 5;
+export const QUAY_ROW_S = MAP_SIZE >= 80 ? 91 : 54; // the south berth sits near the far coast
+const LEG_SPAN = (QUAY_ROW_S - QUAY_ROW_N) * TILE; // px between the two berths
+export const LEG_SLOT = Math.round(LEG_SPAN / BARGE_SPEED) + 34; // sail + load + up to three bridge holds
 const ACCEL = 40;
 const DECEL = 60;
 const HL = BARGE_L / 2; // 190
@@ -47,46 +55,49 @@ export const smooth01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
 // --- QUAYS: two PERMANENT concrete Ro-Ro piers, their heads staggered to leave a clear barge channel ---
-// North pier fills the west seawall cut at tiles (27,5)-(27,6) and reaches east to x = 4034; the south pier fills
-// the east cut at (29,54)-(29,55) and reaches west to x = 4174. The two heads leave a 140 px channel (4034..4174)
-// through which the 132 px barge (4038..4170) sails with 4 px to spare. When she is made fast the pier deck extends
-// the last 4 px over the lip to her hull. Cars may drive out onto a pier at any time; a head gate stops them at the
-// water when the barge is away. All coordinates are world px.
-export const QUAYS = [
-    {
-        id: 'north',
-        berthX: 28.5 * TILE, // 4104
-        berthY: 6 * TILE, // 864
+// Each pier fills a seawall cut in one channel column, straddles the block-row/avenue boundary above its berth row, and
+// reaches PIER_REACH px into the channel; the two heads therefore leave a 140 px slot through which the 132 px barge
+// sails with 4 px to spare. When she is made fast the pier deck extends the last 4 px over the lip to her hull. Cars may
+// drive out onto a pier at any time; a head gate stops them at the water when the barge is away.
+const PIER_REACH = 146; // px from the bank seawall to the pier head
+const PIER_ADVANCE = 100; // px from the berth row's top edge to the pier band's north edge
+const PIER_H = 88; // pier band height
+const BERTH_CHANNEL_X = ((CHANNEL_X0 + CHANNEL_X1 + 1) / 2) * TILE; // channel centreline
+
+function makeQuay(id, row, bank) {
+    const y0 = row * TILE + PIER_ADVANCE;
+    const y1 = y0 + PIER_H;
+    const berthY = (row + 1) * TILE; // the avenue row the berth opens onto
+    const west = bank === 'west';
+    const bankPx = west ? CHANNEL_X0 * TILE : (CHANNEL_X1 + 1) * TILE;
+    const headX = west ? bankPx + PIER_REACH : bankPx - PIER_REACH;
+    return {
+        id,
+        berthX: BERTH_CHANNEL_X,
+        berthY,
         tiles: [
-            [27, 5],
-            [27, 6]
+            [west ? CHANNEL_X0 : CHANNEL_X1, row],
+            [west ? CHANNEL_X0 : CHANNEL_X1, row + 1]
         ],
-        pier: { x0: 3888, x1: 4034, y0: 820, y1: 908 }, // west bank -> head
-        bank: 'west', // the bank end (z = 0) is the low x edge
-        headX: 4034,
-        gapX: 4038 // the barge's port edge when made fast
-    },
-    {
-        id: 'south',
-        berthX: 28.5 * TILE,
-        berthY: 55 * TILE, // 7920
-        tiles: [
-            [29, 54],
-            [29, 55]
-        ],
-        pier: { x0: 4174, x1: 4320, y0: 7876, y1: 7964 }, // head -> east bank
-        bank: 'east', // the bank end (z = 0) is the high x edge
-        headX: 4174,
-        gapX: 4170 // the barge's starboard edge when made fast
-    }
-];
+        pier: { x0: west ? bankPx : headX, x1: west ? headX : bankPx, y0, y1 },
+        bank,
+        headX,
+        gapX: west ? headX + 4 : headX - 4 // the barge's near hull edge when made fast
+    };
+}
+
+export const QUAYS = [makeQuay('north', QUAY_ROW_N, 'west'), makeQuay('south', QUAY_ROW_S, 'east')];
 const NORTH = QUAYS[0];
 const SOUTH = QUAYS[1];
 
 // The seawall segments a berth opens. river.carveRiver() skips exactly these walls / bollards, nothing else changes.
 export function isQuayMouth(tx, ty, d) {
-    if (d === 2 && tx === 27) return ty === 5 || ty === 6;
-    if (d === 0 && tx === 29) return ty === 54 || ty === 55;
+    for (const q of QUAYS) {
+        // the bank-side edge of the berth tiles is the Ro-Ro mouth (west bank -> d 2, east bank -> d 0)
+        const want = q.bank === 'west' ? 2 : 0;
+        if (d !== want || tx !== q.tiles[0][0]) continue;
+        if (ty === q.tiles[0][1] || ty === q.tiles[1][1]) return true;
+    }
     return false;
 }
 
@@ -144,9 +155,9 @@ export function initBarge(riverConfig) {
 export function carveQuays() {
     const place = (q) => {
         const p = q.pier;
-        const midY = q.id === 'north' ? 6 * TILE : 55 * TILE; // tile-row boundary between the two berth tiles
-        const rowN = Math.floor(p.y0 / TILE); // north row (5 / 54)
-        const rowS = Math.floor((p.y1 - 1) / TILE); // south row (6 / 55)
+        const midY = q.tiles[1][1] * TILE; // tile-row boundary between the two berth tiles
+        const rowN = q.tiles[0][1]; // north row
+        const rowS = q.tiles[1][1]; // south row
         const colPier = Math.floor((p.x0 + p.x1) / 2 / TILE); // pier's own column (27 / 29)
         const colHead = Math.floor(q.headX / TILE); // head sits in the centre channel column (28)
         const railT = 8;
@@ -164,14 +175,16 @@ export function carveQuays() {
 }
 
 export function carveBridgeGates() {
+    const hingeW = CHANNEL_X0 * TILE + APPROACH_LEN;
+    const hingeE = (CHANNEL_X1 + 1) * TILE - APPROACH_LEN;
     for (const b of BRIDGES) {
         const y0 = b.row * TILE + 10;
         const y1 = (b.row + 1) * TILE - 10;
-        // The arms sit on the fixed approach deck (x = 3954..3966 / 4242..4254), a full tile clear of the N-S avenue
-        // lanes (3785/3847 and 4353/4415), so a stopped East/Westbound car never blocks the cross avenue.
+        // The arms sit on the fixed approach deck, a full tile clear of the N-S avenue lanes, so a stopped East/Westbound
+        // car never blocks the cross avenue.
         b.gates = [
-            addBarrier(27, b.row, 3954, y0, 3966, y1, 'gate', 14, { breakable: true }),
-            addBarrier(29, b.row, 4242, y0, 4254, y1, 'gate', 14, { breakable: true })
+            addBarrier(CHANNEL_X0, b.row, hingeW - 6, y0, hingeW + 6, y1, 'gate', 14, { breakable: true }),
+            addBarrier(CHANNEL_X1, b.row, hingeE - 6, y0, hingeE + 6, y1, 'gate', 14, { breakable: true })
         ];
     }
 }
@@ -478,8 +491,8 @@ export function bridgeStopAhead(c) {
     const row = Math.floor(c.y / TILE);
     if (routeCost[row] === 0) return -1;
     const east = c.roadDir === 0;
-    // stop behind the crossing arm on the fixed approach deck (x = 3960 West / 4248 East), clear of the N-S avenue
-    const gateX = east ? 3960 : 4248;
+    // stop behind the crossing arm on the fixed approach deck, clear of the N-S avenue
+    const gateX = east ? CHANNEL_X0 * TILE + APPROACH_LEN : (CHANNEL_X1 + 1) * TILE - APPROACH_LEN;
     const d = (gateX - c.x) * (east ? 1 : -1);
     return d > 0 && d < STOP_CAP ? d : -1;
 }

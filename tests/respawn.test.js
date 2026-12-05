@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 // Hospitals and police precincts (PR 13a): anchors, nearest-anchor respawn, fees, weapons, impound.
@@ -163,7 +164,7 @@ describe('impound yard, fences and the pedestrian wicket', () => {
                 for (let tx = precinct.tx + 1; tx <= precinct.tx + 2; tx++) {
                     expect(sim.state.mapGrid[ty][tx]).toBe(sim.config.T_BAY);
                     expect(sim.city.isSidewalkAt((tx + 0.5) * T, (ty + 0.5) * T)).toBe(false);
-                    expect(walkNodeAt[ty * 60 + tx]).toBe(-1);
+                    expect(walkNodeAt[ty * MAP_SIZE + tx]).toBe(-1);
                 }
     });
 

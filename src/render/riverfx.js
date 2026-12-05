@@ -208,10 +208,10 @@ function wakeTexture() {
     });
 }
 
-const SPAN_W = 3 * TILE; // tiles 27..29 (fixed deck rails only; hidden while a leaf is up)
+const SPAN_W = (RIVER.x1 - RIVER.x0 + 1) * TILE; // the channel's fixed deck rails only; hidden while a leaf is up
 const RAIL_H = 8;
-const HINGE_W = 27 * TILE + 72; // 3960: west leaf hinge (outer APPROACH_LEN px is fixed approach deck)
-const HINGE_E = 30 * TILE - 72; // 4248: east leaf hinge
+const HINGE_W = RIVER.hingeW; // west leaf hinge (the outer APPROACH_LEN px is fixed approach deck)
+const HINGE_E = RIVER.hingeE; // east leaf hinge
 
 export class RiverFx {
     // `layers.street` must be empty of walkers / cars when this runs: the barge draws under them

@@ -1,5 +1,6 @@
 import {
     DISTRICT_SPLIT,
+    EXPRESSWAY_ROW,
     MAP_SIZE,
     TILE,
     WORLD_SIZE,
@@ -9,16 +10,17 @@ import {
     T_GRASS,
     T_PAVEMENT,
     T_RAMP,
-    T_WATER,
-    isSolidTile
+    T_WATER
 } from './config.js';
 import { LANDMARKS } from './city.js';
-import { DISTRICTS, districtAtTile } from './districts.js';
+import { DISTRICTS, groundAt } from './districts.js';
 import { HAZARD, INK, PAPER, ROUTE, WATER } from './palette.js';
-import { RIVER } from './river.js';
+import { RIVER, isChannel } from './river.js';
 import { QUAYS, barge } from './sim/barge.js';
 import { bays, bldgMeta, game, mapGrid, mission, payphones, player } from './state.js';
 import { APRON, apron } from './world/grid.js';
+import { isRoadTileType } from './world/lanes.js';
+import { isArterialRoad } from './world/roadclass.js';
 import { BAY_INFO } from './shops.js';
 import { INTERIORS, LANDMARK_INTERIORS } from './interiors.js';
 import { SAFEHOUSES } from './safehouses.js';
@@ -28,8 +30,70 @@ import { trophyPos } from './sim/trophy.js';
 import { refreshSurfaces } from './records.js';
 
 // --- RADAR + FOLD-OUT CITY MAP ---
-const PX = 20; // baked pixels per tile: a 1200x1200 city base stays crisp when zoomed to street level
+const PX = MAP_SIZE * 20 <= 2048 ? 20 : 16; // baked pixels per tile: the city base must stay a crisp, sane texture
 let bake = null;
+
+// --- FOLD-OUT MAP STYLE (pass 1 / E) ---
+// A cartographic read of the same grid: muted building plates with an ink outline (so icons stand out), fp-sized plates so
+// the sidewalk ring shows, a road hierarchy (grey locals, pale cased arterials, amber expressway) and lighter shallows
+// along every coast. Paint only: nothing here feeds back into the world.
+const PLATE_TINT = '#d9cdb4'; // paper tan the roof colours are blended toward
+const ROAD_FILL = ['#8a8f98', '#575b64', '#f0b93a']; // local, arterial, expressway
+const SHORE_DIRS = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1]
+];
+const HEX6 = /^#([0-9a-f]{6})$/i;
+function mixHex(a, b, t) {
+    const ma = HEX6.exec(a);
+    const mb = HEX6.exec(b);
+    if (!ma || !mb) return a;
+    const na = parseInt(ma[1], 16);
+    const nb = parseInt(mb[1], 16);
+    const ch = (sh) => Math.round(((na >> sh) & 255) * (1 - t) + ((nb >> sh) & 255) * t);
+    return `rgb(${ch(16)}, ${ch(8)}, ${ch(0)})`;
+}
+const shoreLand = (x, y) => {
+    const t = mapGrid[y]?.[x];
+    return t !== undefined && t !== T_WATER && t !== T_RAMP && bldgMeta[y]?.[x]?.kind !== 'bridge';
+};
+// 0 local street, 1 primary arterial, 2 the crosstown expressway carriageway
+const roadClass = (tx, ty, t) => (EXPRESSWAY_ROW >= 0 && ty === EXPRESSWAY_ROW ? 2 : isArterialRoad(tx, ty, t) ? 1 : 0);
+// Ink casing along the kerb sides of an arterial or the expressway (the sides with no road beyond them)
+function paintCasing(g, tx, ty, X, Y, cls) {
+    if (!cls) return;
+    g.fillStyle = cls === 2 ? '#9a5a14' : INK;
+    const open = (x, y) => {
+        const t = mapGrid[y]?.[x];
+        return t === undefined || !isRoadTileType(t);
+    };
+    if (open(tx, ty - 1)) g.fillRect(X, Y, PX, 2);
+    if (open(tx, ty + 1)) g.fillRect(X, Y + PX - 2, PX, 2);
+    if (open(tx - 1, ty)) g.fillRect(X, Y, 2, PX);
+    if (open(tx + 1, ty)) g.fillRect(X + PX - 2, Y, 2, PX);
+}
+// A building plate over its sidewalk ring. Plain buildings and containers are blended toward the paper tan; shops, malls
+// and banks keep their own colour so their icons keep their contrast. The ink outline runs only along edges that face
+// something other than another building, so a block reads as one silhouette and not as a grid of tiles.
+function paintPlate(g, tx, ty, m, X, Y) {
+    const muted = m && !m.interior && (m.kind === 'building' || m.kind === 'container');
+    const base = m?.roof || '#888888';
+    g.fillStyle = muted ? mixHex(base, PLATE_TINT, m.kind === 'container' ? 0.3 : 0.5) : base;
+    const fp = m?.fp;
+    const x0 = fp ? ((fp.x0 - tx * TILE) / TILE) * PX : 0;
+    const y0 = fp ? ((fp.y0 - ty * TILE) / TILE) * PX : 0;
+    const x1 = fp ? ((fp.x1 - tx * TILE) / TILE) * PX : PX;
+    const y1 = fp ? ((fp.y1 - ty * TILE) / TILE) * PX : PX;
+    g.fillRect(X + x0, Y + y0, x1 - x0, y1 - y0);
+    g.fillStyle = 'rgba(20, 19, 15, 0.55)';
+    const bldg = (x, y) => mapGrid[y]?.[x] === T_BLDG;
+    if (!bldg(tx, ty - 1)) g.fillRect(X + x0, Y + y0, x1 - x0, 1);
+    if (!bldg(tx, ty + 1)) g.fillRect(X + x0, Y + y1 - 1, x1 - x0, 1);
+    if (!bldg(tx - 1, ty)) g.fillRect(X + x0, Y + y0, 1, y1 - y0);
+    if (!bldg(tx + 1, ty)) g.fillRect(X + x1 - 1, Y + y0, 1, y1 - y0);
+}
 
 function bakeCity() {
     const c = document.createElement('canvas');
@@ -38,15 +102,20 @@ function bakeCity() {
     for (let ty = 0; ty < MAP_SIZE; ty++) {
         for (let tx = 0; tx < MAP_SIZE; tx++) {
             const t = mapGrid[ty][tx];
-            const d = DISTRICTS[districtAtTile(tx, ty)];
+            const gd = groundAt(tx, ty);
+            const meta = bldgMeta[ty][tx];
+            const bridge = meta?.kind === 'bridge';
+            const X = tx * PX;
+            const Y = ty * PX;
             let col;
-            const river = tx >= RIVER.x0 && tx <= RIVER.x1 && ty > 0 && ty < MAP_SIZE - 1;
-            if (t === T_WATER)
-                col = river ? '#2a86b4' : WATER; // the harbor channel reads a shade brighter
-            else if (t === T_RAMP) col = HAZARD;
-            else if (bldgMeta[ty][tx]?.kind === 'bridge') col = '#eee8d4';
+            if (t === T_WATER) {
+                const base = isChannel(tx, ty) ? '#2a86b4' : WATER; // the harbor channel reads a shade brighter
+                col = SHORE_DIRS.some(([dx, dy]) => shoreLand(tx + dx, ty + dy)) ? mixHex(base, '#a9dde4', 0.28) : base;
+            } else if (t === T_RAMP) col = HAZARD;
+            else if (bridge) col = '#eee8d4';
             else if (t === T_GRASS) col = '#79a957';
-            else if (t === T_BLDG) col = bldgMeta[ty][tx]?.roof || '#888';
+            else if (t === T_BLDG)
+                col = gd.walk; // the sidewalk ring; the building plate is painted over it below
             else if (t === T_ALLEY) col = '#8b5a45';
             else if (t === T_BAY) {
                 // compound forecourt / impound yard reads as a paved lot, not as a mechanic-garage floor
@@ -56,24 +125,21 @@ function bakeCity() {
                 const lot = apron[ty * MAP_SIZE + tx];
                 if (lot >= APRON.LOT_DOWNTOWN) {
                     col = '#34373d'; // PR 22 surface lot: dark asphalt on the fold-out map
-                } else col = d.ground.walk;
-            } else col = d.ground.road;
+                } else col = gd.walk;
+            } else col = ROAD_FILL[roadClass(tx, ty, t)];
             g.fillStyle = col;
-            g.fillRect(tx * PX, ty * PX, PX, PX);
+            g.fillRect(X, Y, PX, PX);
             if (t === T_PAVEMENT && apron[ty * MAP_SIZE + tx] >= APRON.LOT_DOWNTOWN) {
                 // subtle stall rhythm, no icon that could be mistaken for the NBPD precinct 'P'
                 g.fillStyle = 'rgba(240, 240, 232, 0.55)';
-                for (let k = 5; k < PX; k += 10) g.fillRect(tx * PX + k, ty * PX + 2, 1, PX - 4);
+                for (let k = 5; k < PX; k += 10) g.fillRect(X + k, Y + 2, 1, PX - 4);
             }
-            if (bldgMeta[ty][tx]?.kind === 'bridge') {
+            if (bridge) {
                 g.fillStyle = INK; // bridge casings
-                g.fillRect(tx * PX, ty * PX, PX, 1);
-                g.fillRect(tx * PX, ty * PX + PX - 1, PX, 1);
-            }
-            if (isSolidTile(t) && t === T_BLDG) {
-                g.fillStyle = 'rgba(20,19,15,0.25)';
-                g.fillRect(tx * PX, ty * PX + PX - 1, PX, 1);
-            }
+                g.fillRect(X, Y, PX, 1);
+                g.fillRect(X, Y + PX - 1, PX, 1);
+            } else if (isRoadTileType(t)) paintCasing(g, tx, ty, X, Y, roadClass(tx, ty, t));
+            else if (t === T_BLDG) paintPlate(g, tx, ty, meta, X, Y);
         }
     }
     // Permanent Ro-Ro piers are ground art, not mapGrid tiles: paint their concrete slabs so they show on the radar
@@ -606,14 +672,25 @@ function drawCityMap(now) {
     g.font = `italic 900 ${dfont}px "Archivo", sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
+    // Labels dodge the icons: if a name would sit on top of one, slide it up or down in screen space until it is clear.
+    const icons = ICONS();
+    const clearY = (cx, cy, text, fontPx) => {
+        const hw = g.measureText(text).width / 2 + 10;
+        const hh = fontPx / 2 + 10;
+        const hit = (yy) => icons.some((ic) => Math.abs(ox + ic.x * z - cx) < hw && Math.abs(oy + ic.y * z - yy) < hh);
+        if (!hit(cy)) return cy;
+        for (let k = 1; k <= 6; k++)
+            for (const dir of [-1, 1]) if (!hit(cy + dir * k * fontPx)) return cy + dir * k * fontPx;
+        return cy;
+    };
     DISTRICTS.forEach((d, i) => {
-        const wx = (i % 2 ? 0.75 : 0.25) * WORLD_SIZE;
-        const wy = (i > 1 ? 0.75 : 0.25) * WORLD_SIZE;
+        const wx = ox + (i % 2 ? 0.75 : 0.25) * WORLD_SIZE * z;
+        const wy = clearY(wx, oy + (i > 1 ? 0.75 : 0.25) * WORLD_SIZE * z, d.name, dfont);
         g.lineWidth = 4;
         g.strokeStyle = INK;
-        g.strokeText(d.name, ox + wx * z, oy + wy * z);
+        g.strokeText(d.name, wx, wy);
         g.fillStyle = PAPER;
-        g.fillText(d.name, ox + wx * z, oy + wy * z);
+        g.fillText(d.name, wx, wy);
     });
 
     const split = (DISTRICT_SPLIT + 0.5) * TILE;
@@ -630,7 +707,9 @@ function drawCityMap(now) {
 
     g.fillStyle = INK;
     g.font = `700 ${Math.round(clamp(10 * Math.sqrt(labelScale), 10, 16))}px "Barlow Condensed", sans-serif`;
-    g.fillText('CENTRAL PARK', ox + LANDMARKS.parkCenter.x * z, oy + LANDMARKS.parkCenter.y * z);
+    const parkX = ox + LANDMARKS.parkCenter.x * z;
+    const parkFont = Math.round(clamp(10 * Math.sqrt(labelScale), 10, 16));
+    g.fillText('CENTRAL PARK', parkX, clearY(parkX, oy + LANDMARKS.parkCenter.y * z, 'CENTRAL PARK', parkFont));
 
     // Active mission line, drawn under the icons in screen space.
     if (mission.active) {
@@ -646,7 +725,7 @@ function drawCityMap(now) {
 
     // Screen-space icon pass: a subtle 1.0 -> 1.25x radius bump with zoom, never pixelated blobs.
     const r = 6 * (1 + 0.25 * clamp((labelScale - 1) / 4, 0, 1));
-    for (const ic of ICONS()) {
+    for (const ic of icons) {
         const sx = ox + ic.x * z;
         const sy = oy + ic.y * z;
         if (sx < -32 || sy < -32 || sx > vw + 32 || sy > vh + 32) continue;

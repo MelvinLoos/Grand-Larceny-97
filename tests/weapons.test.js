@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 const T = 144;
@@ -225,7 +226,10 @@ describe('PR 21 drive-by', () => {
     it('fires the pistol out of the window without ever damaging your own car', async () => {
         const { sim, config } = await open();
         const { player, keys, bullets } = sim.state;
-        const car = sim.entities.createCar('hellcrab', 6200, 2200, 0, 'player');
+        // A clear avenue lane: the park block here is tree-lined seed by seed, and a trunk at the muzzle would eat the
+        // round before the assertion could see it.
+        const spot = { x: (MAP_SIZE / 2 + 1.5) * T, y: (MAP_SIZE / 2 - 1.5) * T };
+        const car = sim.entities.createCar('hellcrab', spot.x, spot.y, 0, 'player');
         sim.entities.addCar(car);
         player.inCar = car;
         player.lastDrivenCar = car;
@@ -333,7 +337,7 @@ describe('PR 21 enemy weapon drops & hidden stashes', () => {
             expect(st.ttl).toBeUndefined(); // permanent: never expires
             const tx = Math.floor(st.x / T);
             const ty = Math.floor(st.y / T);
-            expect(roadgraph.walkNodeAt[ty * 60 + tx]).toBeGreaterThanOrEqual(0); // reachable on foot
+            expect(roadgraph.walkNodeAt[ty * MAP_SIZE + tx]).toBeGreaterThanOrEqual(0); // reachable on foot
         }
         const uzi = stashes.find((p) => p.slot === config.WIDX.uzi);
         const ux = Math.floor(uzi.x / T);

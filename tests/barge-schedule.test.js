@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RIVER } from '../src/river.js';
 import { boot } from './harness.js';
 
 // PR 16: the barge timetable, split out of barge.test.js so the heaviest suite runs on its own worker / shard.
@@ -19,7 +20,7 @@ describe('scheduled river barge', () => {
         const { sim, bg } = await riverSim();
         expect(bg.barge.state).toBe('DOCKED');
         expect(bg.barge.moored).toBe('north');
-        expect(bg.barge.y).toBe(6 * T);
+        expect(bg.barge.y).toBe((bg.QUAY_ROW_N + 1) * T);
         sim.tick(1200); // 20 s: past the 600-tick golden run
         expect(bg.barge.state === 'DOCKED' || bg.barge.state === 'SAIL').toBe(true);
         expect(sim.events.count('foghorn')).toBe(0);
@@ -42,7 +43,7 @@ describe('scheduled river barge', () => {
         sim.tick(60 * 2); // past FIRST_DEPART = 22 s
         expect(bg.barge.state).toBe('SAIL');
         expect(bg.barge.moored).toBe(null);
-        expect(bg.barge.y).toBeGreaterThan(6 * T);
+        expect(bg.barge.y).toBeGreaterThan((bg.QUAY_ROW_N + 1) * T);
         let arrived = -1;
         for (let s = 0; s < 120 && arrived < 0; s++) {
             sim.tick(60);
@@ -53,8 +54,8 @@ describe('scheduled river barge', () => {
         expect(dwell).toBeGreaterThan(10);
         expect(dwell).toBeLessThan(20);
         expect(bg.barge.moored).toBe('south');
-        expect(bg.barge.y).toBe(55 * T);
-        expect(Math.abs(bg.barge.x - 28.5 * T)).toBeLessThan(0.001);
+        expect(bg.barge.y).toBe((bg.QUAY_ROW_S + 1) * T);
+        expect(Math.abs(bg.barge.x - RIVER.center)).toBeLessThan(0.001);
     }, 200000);
 
     it('never opens more than one bridge at a time', async () => {

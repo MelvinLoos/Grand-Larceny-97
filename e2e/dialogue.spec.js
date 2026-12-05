@@ -11,6 +11,7 @@ test('opens a modal briefing, picks a reply and resumes the sim', async ({ page 
     });
 
     await page.goto('/');
+    await expect(page.locator('#btn-start-game')).toBeFocused({ timeout: 60_000 }); // focused only once init wired the handler
     await page.locator('#btn-start-game').click();
     await expect(page.locator('#hud')).toHaveClass(/(^|\s)on(\s|$)/);
 

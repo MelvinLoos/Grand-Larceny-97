@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 // PR 17: two firehouses (one per bank) with a distinct multi-mass silhouette, clean placement, and a six-station
@@ -111,7 +112,7 @@ describe('firehouses', () => {
                 const t = sim.state.mapGrid[ty][tx];
                 expect(t === sim.config.T_BLDG || t === sim.config.T_BAY).toBe(true);
                 expect(sim.city.isSidewalkAt((tx + 0.5) * T, (ty + 0.5) * T)).toBe(false);
-                expect(walkNodeAt[ty * 60 + tx]).toBe(-1);
+                expect(walkNodeAt[ty * MAP_SIZE + tx]).toBe(-1);
             }
         }
     });

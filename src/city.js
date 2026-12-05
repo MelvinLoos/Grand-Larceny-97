@@ -1,4 +1,6 @@
 import {
+    BLOCKS,
+    CHANNEL_COL,
     MAP_SIZE,
     PHONE_RING_PERIOD,
     TILE,
@@ -14,6 +16,7 @@ import {
     T_WATER,
     WIDX,
     WORLD_SIZE,
+    blockOrigin,
     isSidewalkTile,
     isSolidTile
 } from './config.js';
@@ -25,11 +28,19 @@ import { MinHeap, policeFlowDist } from './world/flow.js';
 import { resetLamps } from './world/lamps.js';
 import { BF, buildings } from './world/buildings.js';
 import { AK, addAnchor, anchors, resetAnchors } from './world/anchors.js';
-import { addBarrier, linkBarriers } from './world/barriers.js';
+import { addBarrier, barrierTable, linkBarriers } from './world/barriers.js';
 import { STEP_UP, deckZAt, hasDecks } from './world/levels.js';
 import { stampGarages } from './world/garages.js';
 import { APRON, CURB, apron, apronSide, buildingId, curb, curbSide, resetGrid, setMeta } from './world/grid.js';
-import { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType } from './world/lanes.js';
+import {
+    DIR_VECS,
+    LANE_OFFSET,
+    getLaneCoord,
+    isRoadCell,
+    isRoadTileType,
+    junctionKey,
+    speedMulAt
+} from './world/lanes.js';
 import {
     BANK_DEF,
     INTERIORS,
@@ -48,18 +59,35 @@ import {
     stampLandmarkInteriors
 } from './interiors.js';
 import { stampSafehouses } from './safehouses.js';
-import { buildRoadGraph, buildWalkGraph } from './world/roadgraph.js';
+import { BARRIER_MAX } from './world/barriers.js';
+import { buildRoadGraph, buildWalkGraph, walkEdges, walkNodeAt, walkNodes } from './world/roadgraph.js';
 import { buildSignals } from './world/signals.js';
+import {
+    CENTRAL_PARK,
+    FLAVOR,
+    HUBS,
+    PARKWAY,
+    PONDS,
+    SUPERBLOCKS,
+    WATER_RECTS,
+    crossesPrimaryArterial,
+    crossedArterials,
+    hubBlockKeys,
+    inCentralPark,
+    inSuperblock,
+    inletCoversBlock,
+    inParkwayBlock,
+    parkwayRampSidesAt
+} from './world/plan.js';
 import { simRand } from './sim/rng.js';
 
 // --- CITY GENERATION ---
 // 60x60 tiles. Avenues every 4 tiles (x or y % 4 === 2) incl. a full perimeter loop (2 and 58),
 // so every road tile has at least two road neighbours: zero dead-end stubs for the traffic AI.
 // Blocks are 3x3 tiles at 3 + 4n. Three superblocks swallow their interior avenues (T-junctions).
-const BLOCKS = 14;
+// BLOCKS is derived from MAP_SIZE in config.js (14 at 60 tiles, 23 at 96).
 const SIDEWALK = 32; // building setback from an avenue (+10px curb painted on the road tile): fits player (r11) and peds (r8)
 const SIDEWALK_WIDE = 48; // wider promenade faces
-const blockOrigin = (n) => 3 + 4 * n;
 
 // 3x3 block templates. B building  . pavement  A alley/courtyard apron  Y drive-in bay  (rotated cw k*90deg)
 const TEMPLATES = {
@@ -76,15 +104,15 @@ const TEMPLATES = {
 };
 
 // Superblocks (block coords, inclusive) and fixed landmark blocks
-const PARK = { bx0: 9, by0: 3, bx1: 10, by1: 4 }; // 2x2 Central Park, Parkside
+const PARK = CENTRAL_PARK.band; // 3x2 Central Park band, Parkside (the limb below is stamped with it)
 const PLAZA = { bx0: 2, by0: 3, bx1: 3, by1: 3 }; // 2x1 Financial Plaza, Downtown
-const YARD = { bx0: 11, by0: 12, bx1: 12, by1: 12 }; // 2x1 container yard, Harbor
+const YARD = { bx0: 13, by0: 14, bx1: 14, by1: 14 }; // 2x1 container yard, Harbor
 const FIXED = {
     '12,1': { tpl: 'bayStub', rot: 0, bay: 'spray' }, // Parkside Spray-B-Gone
-    '3,9': { tpl: 'bayAlley', rot: 0, bay: 'spray' }, // Midtown alley Spray-B-Gone
-    '9,9': { tpl: 'bayAlley', rot: 0, bay: 'bomb' }, // Harbor warehouse alley bomb shop
-    '1,8': { tpl: 'U', rot: 0, turf: '#7c2d92' }, // Midtown gang courtyards (purple)
-    '5,11': { tpl: 'U', rot: 2, turf: '#be123c' } // (crimson)
+    '7,17': { tpl: 'bayAlley', rot: 0, bay: 'spray' }, // Midtown alley Spray-B-Gone
+    '20,15': { tpl: 'bayAlley', rot: 0, bay: 'bomb' }, // Harbor warehouse alley bomb shop
+    '1,19': { tpl: 'U', rot: 0, turf: '#7c2d92' }, // Midtown gang courtyards (purple)
+    '5,12': { tpl: 'U', rot: 2, turf: '#be123c' } // (crimson)
 };
 
 // Container yard (7x3 tiles): C container  B export shed  Y export bay  T battle tank  . concrete
@@ -104,14 +132,14 @@ const COMPOUND_TILES = 2;
 // the golden run. Keep this property when moving a compound (tests/respawn.test.js pins it via the golden snapshot).
 const COMPOUNDS = [
     { id: 'hospital-west', kind: 'hospital', name: 'CITY GENERAL', bx: 0, by: 2 },
-    { id: 'precinct-west', kind: 'precinct', name: 'NBPD MIDTOWN PRECINCT', bx: 2, by: 11 },
-    { id: 'hospital-east', kind: 'hospital', name: 'NEON BAY GENERAL - PARKSIDE', bx: 11, by: 2 },
-    { id: 'precinct-east', kind: 'precinct', name: 'NBPD HARBOR PRECINCT', bx: 12, by: 10 },
+    { id: 'precinct-west', kind: 'precinct', name: 'NBPD MIDTOWN PRECINCT', bx: 2, by: 12 },
+    { id: 'hospital-east', kind: 'hospital', name: 'NEON BAY GENERAL - PARKSIDE', bx: 12, by: 2 },
+    { id: 'precinct-east', kind: 'precinct', name: 'NBPD HARBOR PRECINCT', bx: 12, by: 18 },
     // Firehouses (PR 17): one on each bank, on plain plaza blocks the seeded pedestrian spawner never samples (so the
     // golden RNG stream is untouched; verified by tests/firehouse.test.js). CENTRAL sits central-west; HARBOR sits on
     // the dockyard block beside NBPD Harbor, > 4,600 px from Central Park so it never wakes during the golden run.
     { id: 'firehouse-west', kind: 'firehouse', name: 'NBFD CENTRAL', bx: 5, by: 5 },
-    { id: 'firehouse-east', kind: 'firehouse', name: 'NBFD HARBOR', bx: 13, by: 10 }
+    { id: 'firehouse-east', kind: 'firehouse', name: 'NBFD HARBOR', bx: 12, by: 20 }
 ];
 const COMPOUND_BLOCKS = new Set(COMPOUNDS.map((c) => `${c.bx},${c.by}`));
 // US CROSS HOSPITAL: a 0.42 clinical tower on the west, a 0.16 ER intake wing with a warm red canopy band, and the L
@@ -210,7 +238,9 @@ const WICKET_W = 30; // pedestrian gate width (the walker radius is 11 -> 22 px 
 // Exported world anchors: everything that used to be a hardcoded coordinate
 export const LANDMARKS = {
     playerSpawn: { x: 0, y: 0 },
-    parkRect: { x0: 0, y0: 0, x1: 0, y1: 0 }, // tile bounds, inclusive
+    parkRect: { x0: 0, y0: 0, x1: 0, y1: 0 }, // park band tile bounds, inclusive
+    parkLimb: { x0: 0, y0: 0, x1: 0, y1: 0 }, // the southern park lobe (the merged pond block)
+    parkwayRect: { x0: 0, y0: 0, x1: 0, y1: 0 }, // Crosstown Parkway band (tile bounds), all zeros without a band
     plazaRect: { x0: 0, y0: 0, x1: 0, y1: 0 },
     yardRect: { x0: 0, y0: 0, x1: 0, y1: 0 },
     parkCenter: { x: 0, y: 0 },
@@ -237,6 +267,8 @@ export const LANDMARKS = {
     hospitals: [],
     precincts: [],
     firehouses: [],
+    hubs: [], // district Action Hubs: { id, name, district, kind, tx, ty, rect, x, y }
+    flavor: [], // named flavour landmarks: { id, name, district, tx, ty, x, y }
     shops: [],
     malls: [],
     banks: [],
@@ -278,6 +310,12 @@ function stampChar(x, y, ch, rand) {
     else if (ch === 'C') setTile(x, y, T_BLDG, containerMeta(x, y));
     else if (ch === 'A') setTile(x, y, T_ALLEY);
     else if (ch === 'Y') setTile(x, y, T_BAY);
+    else if (ch === 'g') setTile(x, y, T_GRASS);
+    else if (ch === '~') setTile(x, y, T_WATER, null);
+    else if (ch === 'p')
+        setTile(x, y, T_PAVEMENT, null); // plaza paint is added by the caller (apron table)
+    else if (ch === 'K')
+        return; // keep whatever the base grid / previous pass put here
     else setTile(x, y, T_PAVEMENT);
 }
 
@@ -724,36 +762,36 @@ const PARKING_LOTS = [
         id: 'parkside-park',
         district: 1,
         apron: APRON.LOT_PARKSIDE,
-        bx: 8,
-        by: 5,
-        tiles: [35, 23, 37, 25], // one block south-west of Central Park
+        bx: 17,
+        by: 6,
+        tiles: [71, 27, 73, 29], // one block east of Central Park
         drive: [],
-        mouth: [36.5, 26],
+        mouth: [72.5, 30],
         cars: ['blitz', 'hellcrab', 'bumbler', 'blitz', 'hellcrab', 'cabbie']
     },
     {
         id: 'midtown-galleria',
         district: 2,
         apron: APRON.LOT_MIDTOWN,
-        bx: 4,
-        by: 7,
-        tiles: [19, 31, 21, 32], // directly north of the Galleria Mall
+        bx: 7,
+        by: 16,
+        tiles: [31, 67, 33, 68], // directly east of the Galleria Mall
         drive: [
-            [20, 33],
-            [21, 33]
-        ], // driveway across the sidewalk row; (19,33) is the Midtown payphone and stays untouched
-        mouth: [20.5, 34],
+            [32, 69],
+            [33, 69]
+        ],
+        mouth: [32.5, 70],
         cars: ['bumbler', 'cabbie', 'bumbler', 'cabbie', 'bumbler', 'cabbie']
     },
     {
         id: 'harbor-yard',
         district: 3,
         apron: APRON.LOT_HARBOR,
-        bx: 11,
-        by: 11,
-        tiles: [47, 47, 49, 49], // directly north of the container yard
+        bx: 13,
+        by: 13,
+        tiles: [55, 55, 57, 57], // directly north of the container yard
         drive: [],
-        mouth: [48.5, 50],
+        mouth: [56.5, 58],
         cars: ['van', 'hauler', 'van', 'hauler', 'van', 'hauler']
     }
 ];
@@ -833,6 +871,338 @@ function stampParkingLots() {
     }
 }
 
+// --- DISTRICT SUPERBLOCKS (world/plan.js) ---
+// A superblock owns several blocks plus the interior avenue tiles between them. It is stamped from an explicit local rect
+// list, so the author decides exactly which avenue runs it swallows: a swallowed run is always bounded by junctions at
+// both ends, which turns those ends into ordinary 3-arm T_ROAD_X junctions (normaliseJunctions types them, ai.js turns at
+// them). An optional `mass` paints one shared building over a local rect: render/scene.js draws a single roof plate for
+// any meta carrying `rect` + `compound`, so a campus reads as ONE building while collision stays per-tile solid.
+function stampSuperblocks() {
+    for (const s of SUPERBLOCKS) {
+        if (crossesPrimaryArterial(s)) throw new Error(`superblock "${s.id}" would cut a primary arterial`); // hard guard, see plan.js
+        const x0 = blockOrigin(s.bx0);
+        const y0 = blockOrigin(s.by0);
+        const r = rngFor(s.bx0 * 7919 + s.by0 * 104729 + s.bx1 * 31 + s.by1 * 17 + 5);
+        for (const rect of s.blocks) {
+            const [lx0, ly0, lx1, ly1, ch, side] = rect;
+            for (let j = ly0; j <= ly1; j++)
+                for (let i = lx0; i <= lx1; i++) {
+                    const tx = x0 + i;
+                    const ty = y0 + j;
+                    stampChar(tx, ty, ch, r);
+                    if (ch === 'p') {
+                        // plaza apron paint: the same purpose-built lot art the compounds use
+                        const k = ty * MAP_SIZE + tx;
+                        apron[k] = APRON.PLAZA;
+                        apronSide[k] = side ?? 1;
+                    }
+                }
+        }
+        if (s.mass) {
+            // One shared meta per mass: render/scene.js draws a single roof plate for any meta carrying `rect` +
+            // `compound`, so a campus reads as ONE building while collision stays per-tile solid (no `fp`).
+            for (const m of Array.isArray(s.mass) ? s.mass : [s.mass]) {
+                const [lx0, ly0, lx1, ly1] = m.rect;
+                const base = buildingMeta(x0 + lx0, y0 + ly0, r);
+                const meta = {
+                    ...base,
+                    h: m.h ?? Math.max(base.h, 0.42),
+                    roof: m.roof ?? base.roof,
+                    wall: m.wall ?? base.wall,
+                    dark: m.dark ?? base.dark,
+                    neon: m.neon ?? base.neon,
+                    emblem: m.emblem ?? null,
+                    roofDetail: m.roofDetail ?? null,
+                    signText: m.sign ?? null,
+                    rect: {
+                        x0: (x0 + lx0) * TILE,
+                        y0: (y0 + ly0) * TILE,
+                        x1: (x0 + lx1 + 1) * TILE,
+                        y1: (y0 + ly1 + 1) * TILE
+                    },
+                    compound: { tx: x0 + lx0, ty: y0 + ly0 }
+                };
+                for (let j = ly0; j <= ly1; j++) for (let i = lx0; i <= lx1; i++) setTile(x0 + i, y0 + j, T_BLDG, meta);
+            }
+        }
+        // created on first use, so a table with no entries leaves the hashed LANDMARKS payload untouched
+        (LANDMARKS.superblocks ??= []).push({
+            id: s.id,
+            district: s.district,
+            kind: s.kind ?? 'campus',
+            rect: { x0, y0, x1: blockOrigin(s.bx1) + 2, y1: blockOrigin(s.by1) + 2 },
+            // the centre of the middle TILE, not the corner between two tiles: a spawn point must not straddle a wall
+            x: ((x0 + blockOrigin(s.bx1) + 3 + 1) / 2) * TILE,
+            y: ((y0 + blockOrigin(s.by1) + 3) / 2) * TILE
+        });
+    }
+}
+
+const HUB_ACCENT = ['#22e5ff', '#f0c040', '#ff2bd6', '#ffb02e']; // one turf/neon accent per district
+// Flavour landmarks look for their host building in their own block first, then the 8 neighbours
+const flavorScanOrder = [
+    [0, 0],
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+    [1, 1],
+    [-1, 1],
+    [1, -1],
+    [-1, -1]
+];
+
+// --- DISTRICT HUBS (world/plan.js) ---
+// One Action Hub per borough, hand-authored from the primitives the random blocks already use: 3x3 templates, container
+// metas, turf courtyards, bays and low barriers. No new tile type, no new renderer path, and the layout is data.
+function stampHubs() {
+    const r = rngFor(0xbeef + 1997);
+    for (const hub of HUBS) {
+        const blocks = hub.blocks.map(([bx, by]) => ({ bx, by, tx: blockOrigin(bx), ty: blockOrigin(by) }));
+        const rect = {
+            x0: Math.min(...blocks.map((b) => b.tx)),
+            y0: Math.min(...blocks.map((b) => b.ty)),
+            x1: Math.max(...blocks.map((b) => b.tx)) + 2,
+            y1: Math.max(...blocks.map((b) => b.ty)) + 2
+        };
+        if (hub.kind === 'tower') stampTowerHub(blocks, r);
+        else if (hub.kind === 'courts') stampCourtHub(blocks, hub, r);
+        else if (hub.kind === 'lounge') stampLoungeHub(blocks, hub, r);
+        else if (hub.kind === 'pier') stampPierHub(blocks);
+        LANDMARKS.hubs.push({
+            id: hub.id,
+            name: hub.name,
+            district: hub.district,
+            kind: hub.kind,
+            phone: hub.phone,
+            tx: blocks[0].tx,
+            ty: blocks[0].ty,
+            rect,
+            // the centre of the middle TILE (rect.x1 is inclusive, so + 1 keeps the half-tile offset)
+            x: ((rect.x0 + rect.x1 + 1) / 2) * TILE,
+            y: ((rect.y0 + rect.y1 + 1) / 2) * TILE
+        });
+        LANDMARKS.foliageClear.push({
+            x: ((rect.x0 + rect.x1 + 1) / 2) * TILE,
+            y: ((rect.y0 + rect.y1 + 1) / 2) * TILE
+        });
+    }
+}
+
+// Downtown: a 0.55 slab tower with a helipad and comm mast, facing a plaza block with a recessed armoured vault bay.
+function stampTowerHub([west, east], r) {
+    const meta = {
+        ...buildingMeta(west.tx, west.ty, r),
+        h: 0.55,
+        roof: '#8b96a4',
+        wall: '#6f7a88',
+        dark: '#55606d',
+        emblem: 'helipad',
+        roofDetail: 'mast',
+        neon: '#22e5ff',
+        signText: 'VANGUARD'
+    };
+    for (let j = 0; j < 3; j++)
+        for (let i = 0; i < 3; i++) {
+            const apron = i === 0 && j === 2;
+            setTile(west.tx + i, west.ty + j, apron ? T_PAVEMENT : T_BLDG, apron ? null : meta);
+        }
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) setTile(east.tx + i, east.ty + j, T_PAVEMENT);
+    setTile(east.tx + 1, east.ty + 1, T_BAY);
+    const vx = (east.tx + 1) * TILE;
+    const vy = (east.ty + 1) * TILE;
+    for (const dy of [40, 72, 104])
+        addBarrier(east.tx + 1, east.ty + 1, vx + 8, vy + dy, vx + TILE - 8, vy + dy + 12, 'bollard', GATE_TOP, {
+            breakable: true
+        });
+    LANDMARKS.pickups.push({ kind: 'armor', color: '#5a8fd6', x: (east.tx + 0.5) * TILE, y: (east.ty + 2.5) * TILE });
+}
+
+// Parkside: four U-shaped housing courts whose yards face the cross street between them.
+function stampCourtHub(blocks, hub, r) {
+    const minBx = Math.min(...blocks.map((b) => b.bx));
+    const minBy = Math.min(...blocks.map((b) => b.by));
+    for (const b of blocks) {
+        const left = b.bx === minBx;
+        const top = b.by === minBy;
+        const rows = rotateTemplate(TEMPLATES.U, left ? 2 : 0);
+        for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) stampChar(b.tx + i, b.ty + j, rows[j][i], r);
+        LANDMARKS.gangTurfs.push({
+            x0: (b.tx + (left ? 0 : 1)) * TILE,
+            y0: (b.ty + (top ? 1 : 2)) * TILE,
+            x1: (b.tx + (left ? 2 : 3)) * TILE,
+            y1: (b.ty + (top ? 3 : 4)) * TILE,
+            jacket: HUB_ACCENT[hub.district]
+        });
+    }
+}
+
+// Midtown: a neon lounge open to the north, with a discreet VIP alley cut through the frontage.
+function stampLoungeHub(blocks, hub, r) {
+    const b = blocks[0];
+    const rows = rotateTemplate(TEMPLATES.U, 2);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) stampChar(b.tx + i, b.ty + j, rows[j][i], r);
+    setTile(b.tx, b.ty, T_ALLEY);
+    setTile(b.tx + 2, b.ty, T_ALLEY);
+    setTile(b.tx + 2, b.ty + 1, T_BLDG, {
+        ...buildingMeta(b.tx + 2, b.ty + 1, r),
+        neon: '#ff2bd6',
+        signText: 'VELVET'
+    });
+    LANDMARKS.gangTurfs.push({
+        x0: (b.tx + 1) * TILE,
+        y0: (b.ty + 1) * TILE,
+        x1: (b.tx + 3) * TILE,
+        y1: (b.ty + 3) * TILE,
+        jacket: HUB_ACCENT[hub.district]
+    });
+}
+
+// Harbor: a container maze with an open drive lane down the middle and a truck bay at the far end.
+function stampPierHub(blocks) {
+    for (const b of blocks) {
+        // Container stacks against the block's north wall with an open yard in front: the yard stays one connected
+        // sheet of pavement (a maze of single-tile gaps would strand walkable islands between the steel).
+        const mask = ['CCC', '...', '.Y.'];
+        for (let j = 0; j < 3; j++)
+            for (let i = 0; i < 3; i++) {
+                const ch = mask[j][i];
+                if (ch === 'C') setTile(b.tx + i, b.ty + j, T_BLDG, containerMeta(b.tx + i, b.ty + j));
+                else if (ch === 'Y') setTile(b.tx + i, b.ty + j, T_BAY);
+                else setTile(b.tx + i, b.ty + j, T_PAVEMENT);
+            }
+    }
+    const last = blocks[blocks.length - 1];
+    registerBay('export', last.tx + 1, last.ty + 1);
+}
+
+// Named flavour landmarks: the block keeps its random layout, but its most prominent building is re-signed with its own
+// neon name, so each borough has recognisable frontage without a single extra tile of geometry.
+function stampFlavor() {
+    for (const f of FLAVOR) {
+        const [bx, by] = f.block;
+        // The named building can be in a neighbouring block when this one seeded no buildings at all (a wharf or a
+        // vacant lot); the sign simply moves to the nearest frontage that exists.
+        let best = null;
+        for (const [dbx, dby] of flavorScanOrder) {
+            const x0 = blockOrigin(bx + dbx);
+            const y0 = blockOrigin(by + dby);
+            if (x0 < 2 || y0 < 2 || x0 > MAP_SIZE - 5 || y0 > MAP_SIZE - 5) continue;
+            for (let j = 0; j < 3; j++)
+                for (let i = 0; i < 3; i++) {
+                    const m = bldgMeta[y0 + j]?.[x0 + i];
+                    if (!m || m.kind !== 'building') continue;
+                    if (!best || m.h > best.m.h) best = { m, tx: x0 + i, ty: y0 + j };
+                }
+            if (best) break;
+        }
+        if (!best) continue;
+        setTile(best.tx, best.ty, T_BLDG, { ...best.m, neon: f.neon, signText: f.name });
+        LANDMARKS.flavor.push({
+            id: f.id,
+            name: f.name,
+            district: f.district,
+            tx: best.tx,
+            ty: best.ty,
+            x: (best.tx + 0.5) * TILE,
+            y: (best.ty + 0.5) * TILE
+        });
+    }
+}
+
+// 1b. Authored water. Stamped BEFORE any block template so a flooded block is simply never stamped, and before
+// carveRiver() so the seawall / ladder pass walls every new water edge for free.
+//
+// Three rules keep this engine-safe with no new physics or AI:
+//   * a rect without `roads` only floods block tiles (avenue tiles stay asphalt, so they read as causeways);
+//   * a rect WITH `roads` also floods the avenue tiles inside it, which is what fuses two water blocks into one body.
+//     That is only legal when the melted run is exactly one block face long, so `validateCity()` will catch a mistake
+//     as a 1-arm road tile or as a stranded walk island;
+//   * a rect that cuts a channel-bank or district arterial must declare that coordinate in `cutArterials`.
+const PRIMARY_AXES = new Set([2, 22, 46, 50, 74, 94]); // perimeter avenues, channel banks, district arterials
+// Which axes of this water rect sit on a primary arterial it has not declared
+const waterArterialCuts = (r) => {
+    const declared = r.cutArterials ?? [];
+    return [r.x0, r.x1, r.y0, r.y1].filter((axis) => PRIMARY_AXES.has(axis) && !declared.includes(axis));
+};
+function stampWater() {
+    for (const r of WATER_RECTS) {
+        const bad = waterArterialCuts(r);
+        if (bad.length) throw new Error(`water rect "${r.id}" cuts primary arterial ${bad.join(',')} undeclared`);
+    }
+    for (const r of WATER_RECTS) {
+        const keep = r.keep ?? [];
+        for (let ty = Math.max(1, r.y0); ty <= Math.min(MAP_SIZE - 2, r.y1); ty++)
+            for (let tx = Math.max(1, r.x0); tx <= Math.min(MAP_SIZE - 2, r.x1); tx++) {
+                if (!r.roads && (tx % 4 === 2 || ty % 4 === 2)) continue; // never an avenue (those become causeways)
+                if (keep.some((k) => tx >= k[0] && tx <= k[2] && ty >= k[1] && ty <= k[3])) {
+                    // a pier pad: solid steel on the base pavement, so it is scenery, never a walkable island
+                    setTile(tx, ty, T_BLDG, containerMeta(tx, ty));
+                    continue;
+                }
+                setTile(tx, ty, T_WATER, null);
+            }
+    }
+    // A flood can strand a one-tile pavement sliver in open water. Flood any ground tile that is next to water and has no
+    // walk neighbour left (a building counts as one: its setback strip is walkable once applySetbacks runs). Repeat to
+    // settle, so the walk graph never grows an island component. This walks the whole map, not just the rects: water
+    // merged across a road now touches ground the author never named.
+    const walkish = (t) => t === T_PAVEMENT || t === T_GRASS || t === T_ALLEY || t === T_ROAD_X || t === T_BLDG;
+    for (let pass = 0; pass < 6; pass++) {
+        const strip = [];
+        for (let ty = 1; ty < MAP_SIZE - 1; ty++)
+            for (let tx = 1; tx < MAP_SIZE - 1; tx++) {
+                const t = mapGrid[ty][tx];
+                if (t === T_WATER || !(t === T_PAVEMENT || t === T_GRASS || t === T_ALLEY)) continue;
+                let water = false;
+                let walk = false;
+                for (const dv of DIR_VECS) {
+                    const n = mapGrid[ty + dv.dy]?.[tx + dv.dx];
+                    if (n === T_WATER) water = true;
+                    else if (walkish(n)) walk = true;
+                }
+                if (water && !walk) strip.push([tx, ty]);
+            }
+        if (!strip.length) break;
+        for (const [tx, ty] of strip) setTile(tx, ty, T_WATER, null);
+    }
+}
+
+// 3f2. The Crosstown Parkway band: park strip / expressway / park + service aprons, stamped over the whole block row.
+// The carriageway row is stamped continuously; the seal pass below then removes every local avenue from the two median
+// rows, so a local street T's into the surface avenue instead of cutting across the speedway. The expressway itself
+// stays unbroken from coast to coast. Must run before carveRiver(), which turns row 48 into a bridge where it crosses
+// the channel.
+function stampParkway() {
+    if (!PARKWAY) return;
+    const { promenade, expressway, park } = PARKWAY;
+    for (let bx = 0; bx < BLOCKS; bx++) {
+        if (bx === CHANNEL_COL) continue; // the channel carves its own column afterwards
+        const x0 = blockOrigin(bx);
+        for (let i = 0; i < 3; i++) {
+            const tx = x0 + i;
+            setTile(tx, promenade, T_GRASS);
+            setTile(tx, expressway, T_ROAD_H);
+            setTile(tx, park, T_GRASS);
+        }
+    }
+    // Limited access: sever every N-S avenue at the band except the authored slip ramps. The two median rows become
+    // lawn, so the street T's into the y=46 / y=50 surface avenues (normaliseJunctions types the 3-arm ends) and the
+    // carriageway row stays a continuous straight T_ROAD_H between interchanges. No RNG, so the seeded stream is
+    // untouched; the ramp columns are the only places a median tile stays road.
+    for (let x = 2; x <= MAP_SIZE - 2; x += 4) {
+        const sides = parkwayRampSidesAt(x);
+        if (!sides.has('N')) setTile(x, promenade, T_GRASS);
+        if (!sides.has('S')) setTile(x, park, T_GRASS);
+    }
+    Object.assign(LANDMARKS.parkwayRect, {
+        x0: 2,
+        y0: PARKWAY.y0,
+        x1: MAP_SIZE - 3,
+        y1: PARKWAY.y1
+    });
+}
+
 export function buildCity() {
     resetLamps();
     bays.length = 0;
@@ -840,6 +1210,9 @@ export function buildCity() {
     payphones.length = 0;
     resetAnchors();
     LANDMARKS.gangTurfs.length = 0;
+    if (LANDMARKS.superblocks) LANDMARKS.superblocks.length = 0;
+    LANDMARKS.hubs.length = 0;
+    LANDMARKS.flavor.length = 0;
     LANDMARKS.parkedCars.length = 0;
     LANDMARKS.pickups.length = 0;
     LANDMARKS.foliageClear.length = 0;
@@ -874,6 +1247,9 @@ export function buildCity() {
         }
     }
 
+    // 1b. Stepped coastline: bay inlets bite into whole blocks (never an avenue), before any template can stamp there.
+    stampWater();
+
     const inSuper = (bx, by, S) => bx >= S.bx0 && bx <= S.bx1 && by >= S.by0 && by <= S.by1;
 
     // 2. Regular blocks
@@ -883,6 +1259,11 @@ export function buildCity() {
             if (inSuper(bx, by, MALL_DEF)) continue; // PR 19 Galleria: a 2x2 superblock swallowed below
             if (COMPOUND_BLOCKS.has(`${bx},${by}`)) continue; // hospitals / police precincts (stamped below)
             if (bx === BANK_DEF.bx && by === BANK_DEF.by) continue; // PR 19 Bank (stamped explicitly)
+            if (inParkwayBlock(by)) continue; // the Crosstown Parkway owns this whole block row
+            if (inletCoversBlock(bx, by)) continue; // flooded by authored water
+            if (inCentralPark(bx, by)) continue; // the park band / limb (stamped below)
+            if (hubBlockKeys.has(`${bx},${by}`)) continue; // an Action Hub (stamped below)
+            if (inSuperblock(bx, by)) continue; // a merged superblock (stamped below)
             const x0 = blockOrigin(bx);
             const y0 = blockOrigin(by);
             const d = districtAtTile(x0 + 1, y0 + 1);
@@ -924,25 +1305,42 @@ export function buildCity() {
         }
     }
 
-    // 3a. Central Park superblock: pavement ring, grass heart, interior avenues removed
+    // 3a. Central Park: one continuous L (band + pond-block limb) with the lake across the seam. The park swallows
+    // the interior avenues of both parts and the district row between them, so it declares that one arterial cut.
     const px0 = blockOrigin(PARK.bx0);
     const py0 = blockOrigin(PARK.by0);
     const px1 = blockOrigin(PARK.bx1) + 2;
     const py1 = blockOrigin(PARK.by1) + 2;
+    const lx0 = blockOrigin(CENTRAL_PARK.limb.bx0);
+    const ly0 = blockOrigin(CENTRAL_PARK.limb.by0);
+    const lx1 = blockOrigin(CENTRAL_PARK.limb.bx1) + 2;
+    const ly1 = blockOrigin(CENTRAL_PARK.limb.by1) + 2;
+    // band: pavement ring, grass heart
     for (let y = py0; y <= py1; y++)
         for (let x = px0; x <= px1; x++) {
             const ring = x === px0 || x === px1 || y === py0 || y === py1;
             setTile(x, y, ring ? T_PAVEMENT : T_GRASS);
         }
+    // limb: grass with a pavement edge on the avenue side only, so the L reads as one park
+    for (let y = ly0; y <= ly1; y++)
+        for (let x = lx0; x <= lx1; x++) {
+            const ring = x === lx1 || y === ly0 || y === ly1;
+            setTile(x, y, ring ? T_PAVEMENT : T_GRASS);
+        }
+    // the seam: the melted rows become lawn, always across the whole inter-avenue run so no road stub is left behind
+    for (const y of [py1 + 1, ly0 - 1]) for (let x = lx0; x <= lx1; x++) setTile(x, y, T_GRASS);
+    for (const pond of PONDS)
+        for (let y = pond.y0; y <= pond.y1; y++) for (let x = pond.x0; x <= pond.x1; x++) setTile(x, y, T_WATER);
     Object.assign(LANDMARKS.parkRect, { x0: px0, y0: py0, x1: px1, y1: py1 });
+    LANDMARKS.parkLimb = { x0: lx0, y0: ly0, x1: lx1, y1: ly1 };
     const pcx = (px0 + px1 + 1) / 2;
     const pcy = (py0 + py1 + 1) / 2;
     LANDMARKS.parkCenter = { x: pcx * TILE, y: pcy * TILE };
     LANDMARKS.parkLoop = [
         { x: (px1 - 0.5) * TILE, y: (py0 + 1.4) * TILE },
         { x: (px1 - 0.5) * TILE, y: (py1 - 0.5) * TILE },
-        { x: (px0 + 1.4) * TILE, y: (py1 - 0.5) * TILE },
-        { x: (px0 + 1.4) * TILE, y: (py0 + 1.4) * TILE }
+        { x: (lx0 + 1.4) * TILE, y: (ly1 - 0.5) * TILE },
+        { x: (lx0 + 1.4) * TILE, y: (ly0 + 1.4) * TILE }
     ];
 
     // 3b. Downtown Financial Plaza: tiled pavement, avenue between the blocks removed
@@ -973,7 +1371,11 @@ export function buildCity() {
     Object.assign(LANDMARKS.yardRect, { x0: yx0, y0: yy0, x1: yx0 + 6, y1: yy0 + 2 });
     registerBay('export', yx0 + 3, yy0 + 1);
 
-    // 3d. The river, its bridges and the broken drawbridge
+    // 3d. Merged superblocks, district hubs, flavour landmarks, then the parkway band, then the river and its bridges.
+    stampSuperblocks();
+    stampHubs();
+    stampFlavor();
+    stampParkway();
     carveRiver();
 
     // 3e. Hospitals and police precincts: one of each on every river bank (L-shaped building + apron / impound yard)
@@ -998,6 +1400,11 @@ export function buildCity() {
     // Multi-story garages over the downtown and harbor lots + the Plaza Skydeck: stacked decks and level barriers
     // (world/garages.js). Nothing here touches mapGrid / LANDMARKS / simRand; it must precede sealBarriers().
     stampGarages(LANDMARKS.parkingLots);
+    // 3g. Re-type every junction tile. Organic layouts (a superblock that swallows one arm, a cross-town arterial
+    // crossing an avenue) produce a 3-arm or corner crossing from ordinary H/V stamps, but every consumer keys off the
+    // TILE TYPE: the traffic AI only rolls turns on T_ROAD_X, render.js paints zebra crossings / kerbs per arriving arm,
+    // and buildSignals only signals T_ROAD_X. Doing it once here means every stamp site stays type-agnostic.
+    normaliseJunctions();
     // PR 22: signal poles stand on the 32-48 px sidewalk setback of an avenue-adjacent corner tile, never in the road.
     // The predicate is evaluated AFTER setbacks/interiors, so a building footprint or shop shell is known exactly.
     buildSignals((x, y, ntx, nty) => {
@@ -1030,6 +1437,9 @@ export function buildCity() {
         { at: [yx0 + 1, yy0 + 2], label: 'HARBOR YARD PAYPHONE' },
         { at: [22, 36], label: 'MIDTOWN PAYPHONE' }
     ];
+    // One ringing phone per Action Hub: the four gang contacts each hold court at their district's hub.
+    for (const hub of LANDMARKS.hubs)
+        phones.push({ at: [Math.floor(hub.x / TILE), Math.floor(hub.y / TILE)], label: hub.phone });
     for (const ph of phones) {
         const pt = pavementNear(ph.at[0], ph.at[1], taken);
         payphones.push({
@@ -1147,9 +1557,98 @@ export function buildCity() {
     }
 
     if (import.meta.env?.DEV) {
-        const v = validateRoadNetwork();
-        if (!v.ok) console.error('Road network invalid', v);
+        const v = validateCity();
+        if (!v.ok) console.error('City invalid', v.errors);
     }
+}
+
+// Re-types a road tile from its arms, so every stamp site can stay type-agnostic: a straight E-W run is T_ROAD_H, a
+// straight N-S run is T_ROAD_V, and everything else (a T, a cross, a 90-degree corner) is T_ROAD_X. Bridge decks and
+// stunt ramps are skipped: they keep their own surface semantics and the bascule queue.
+function normaliseJunctions() {
+    for (let ty = 1; ty < MAP_SIZE - 1; ty++)
+        for (let tx = 1; tx < MAP_SIZE - 1; tx++) {
+            if (!isRoadTileType(mapGrid[ty][tx]) || mapGrid[ty][tx] === T_ROAD_X || bldgMeta[ty][tx]) continue;
+            const n = isRoadCell(tx, ty - 1);
+            const s = isRoadCell(tx, ty + 1);
+            const e = isRoadCell(tx + 1, ty);
+            const w = isRoadCell(tx - 1, ty);
+            const arms = (n ? 1 : 0) + (s ? 1 : 0) + (e ? 1 : 0) + (w ? 1 : 0);
+            if (arms >= 3) mapGrid[ty][tx] = T_ROAD_X;
+            else if (n && s) mapGrid[ty][tx] = T_ROAD_V;
+            else if (e && w) mapGrid[ty][tx] = T_ROAD_H;
+            else mapGrid[ty][tx] = T_ROAD_X; // corner or stub end
+        }
+}
+
+// Flood-fills the walk graph and returns the component sizes. Used by validateCity to hold the "two banks" property at
+// build time instead of relying on a test being run.
+function walkComponentSizes() {
+    const N = walkNodes;
+    const E = walkEdges;
+    const comp = new Int32Array(N.count).fill(-1);
+    const sizes = [];
+    for (let s = 0; s < N.count; s++) {
+        if (comp[s] >= 0) continue;
+        const id = sizes.length;
+        let size = 0;
+        const stack = [s];
+        comp[s] = id;
+        while (stack.length) {
+            const n = stack.pop();
+            size++;
+            for (let e = N.start[n]; e < N.start[n + 1]; e++)
+                if (comp[E.to[e]] < 0) {
+                    comp[E.to[e]] = id;
+                    stack.push(E.to[e]);
+                }
+        }
+        sizes.push(size);
+    }
+    return sizes;
+}
+
+// Structural invariants the simulation and the AI rely on. Dev-only: a broken layout should fail loudly at build time
+// rather than surface later as a mystery traffic jam or an unreachable payphone.
+export function validateCity() {
+    const errors = [];
+    const net = validateRoadNetwork();
+    if (!net.ok)
+        errors.push(
+            `road network: ${net.deadEnds.length} dead end(s), ${net.connected}/${net.total} tiles connected` +
+                (net.deadEnds.length ? ` (first at ${net.deadEnds[0].join(',')})` : '')
+        );
+    for (let ty = 0; ty < MAP_SIZE; ty++)
+        for (let tx = 0; tx < MAP_SIZE; tx++) {
+            if (!isRoadTileType(mapGrid[ty][tx])) continue;
+            let n = 0;
+            for (const dv of DIR_VECS) if (isRoadCell(tx + dv.dx, ty + dv.dy)) n++;
+            if (n < 2) errors.push(`road tile ${tx},${ty} has ${n} road neighbour(s)`);
+            if (n >= 3 && mapGrid[ty][tx] !== T_ROAD_X) errors.push(`junction ${tx},${ty} is not T_ROAD_X`);
+        }
+    // The city is two banks either side of the channel, and merging may never strand a walkable island.
+    const sizes = walkComponentSizes();
+    if (sizes.length !== 2) errors.push(`walk graph has ${sizes.length} components (expected 2): ${sizes.join(',')}`);
+    else if (Math.min(...sizes) < 500) errors.push(`a walk bank is too small: ${sizes.join(',')}`);
+    // A superblock may never pave over the primary arterials, and its single roof plate must be fully solid.
+    for (const s of SUPERBLOCKS) {
+        if (!crossesPrimaryArterial(s)) continue;
+        const declared = s.cutArterials ?? [];
+        const bad = crossedArterials(s).filter((v) => !declared.includes(v));
+        errors.push(`superblock "${s.id}" cuts primary arterial ${bad.join(',')}`);
+    }
+    for (const r of WATER_RECTS) {
+        const bad = waterArterialCuts(r);
+        if (bad.length) errors.push(`water rect "${r.id}" cuts primary arterial ${bad.join(',')}`);
+    }
+    const spot = LANDMARKS.playerSpawn;
+    if (walkNodeAt[Math.floor(spot.y / TILE) * MAP_SIZE + Math.floor(spot.x / TILE)] < 0)
+        errors.push('playerSpawn is not on a walk node');
+    for (const ph of payphones)
+        if (walkNodeAt[Math.floor(ph.y / TILE) * MAP_SIZE + Math.floor(ph.x / TILE)] < 0)
+            errors.push(`payphone "${ph.label}" is not on a walk node`);
+    if (barrierTable.count >= BARRIER_MAX) errors.push('barrier table is full');
+    return { ok: errors.length === 0, errors };
 }
 
 // Pull each building's footprint back from any avenue it touches, so the pavement under the tile becomes a walkable
@@ -1165,6 +1664,7 @@ function applySetbacks() {
         for (let tx = 0; tx < MAP_SIZE; tx++) {
             const m = bldgMeta[ty][tx];
             if (mapGrid[ty][tx] !== T_BLDG || !m || m.kind !== 'building') continue; // compounds set their own fp
+            if (m.compound) continue; // a shared mass: one fp object cannot describe its hundreds of tiles
             const wide = DISTRICTS[districtAtTile(tx, ty)].bldg.wideWalk ?? 0.3;
             const bx = Math.floor((tx - 3) / 4);
             const by = Math.floor((ty - 3) / 4);
@@ -1359,7 +1859,7 @@ export function walkBlockedAt(wx, wy, radius, level = 0, z = 0) {
 const walkPoint = (px, py) => offWorld(px, py) || isWallPoint(px, py) || !!lowBarrierAt(px, py, 0, true);
 
 // --- ROAD LANE & AI NAVIGATION HELPERS ---
-export { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType };
+export { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType, junctionKey, speedMulAt };
 
 export function normalizeAngle(a) {
     return Math.atan2(Math.sin(a), Math.cos(a));
@@ -1493,7 +1993,7 @@ export function pickRoadSpawnNear(cx, cy, minDist, maxDist) {
 
 // Any lane on the map (initial population)
 export function pickRoadSpawnAnywhere() {
-    for (let tries = 0; tries < 40; tries++) {
+    for (let tries = 0; tries < 60; tries++) {
         const spot = laneSpawnAt(
             2 + Math.floor(simRand() * (MAP_SIZE - 4)),
             2 + Math.floor(simRand() * (MAP_SIZE - 4))

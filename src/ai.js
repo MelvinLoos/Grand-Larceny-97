@@ -7,6 +7,8 @@ import {
     isOnScreen,
     isRoadCell,
     isRoadTileType,
+    junctionKey,
+    speedMulAt,
     normalizeAngle,
     policeFlowDist,
     tileAtWorld
@@ -217,7 +219,7 @@ export function updateTrafficCarAI(c, dt) {
     const trac = tractionAt(c.x, c.y);
 
     let targetX, targetY;
-    let desiredSpeed = c.cruiseSpeed * tem.cruise;
+    let desiredSpeed = c.cruiseSpeed * tem.cruise * speedMulAt(tx, ty);
     let hard = false; // a genuine emergency stop this frame: brake hard, maybe honk
     let legalHold = false; // legally waiting (red / amber / box / left-turn / preemption)
     let inBox = false;
@@ -271,7 +273,7 @@ export function updateTrafficCarAI(c, dt) {
             inBox = true;
             jtx = tx;
             jty = ty;
-            const iKey = tx * 100 + ty;
+            const iKey = junctionKey(tx, ty);
             if (c.intersectKey !== iKey) {
                 c.intersectKey = iKey;
                 // PR 22: commit the turn that was pre-rolled at the stop line, so box-clearance and left-turn yield
@@ -333,7 +335,7 @@ export function updateTrafficCarAI(c, dt) {
                 const interX = (nextTX + 0.5) * TILE;
                 const interY = (nextTY + 0.5) * TILE;
                 const dist = stopLineDist(c, nextTX, nextTY, c.roadDir);
-                const jKey = nextTX * 100 + nextTY;
+                const jKey = junctionKey(nextTX, nextTY);
                 const sig = signalAt(nextTX, nextTY);
                 const state = sig ? signalState(nextTX, nextTY) : null;
                 // Pre-roll the turn within 95 px of the line at SIGNALIZED junctions (same RNG pattern as the old

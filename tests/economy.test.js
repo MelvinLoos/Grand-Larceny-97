@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WORLD_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 // PR 20A: spendable $ CASH (player.cash) is split from arcade SCORE (player.score, PTS). This suite locks the split,
@@ -55,11 +56,13 @@ describe('cash vs score split', () => {
 describe('physical NPC cash drops (deterministic, zero simRand)', () => {
     it('rolls the exact per-district citizen range', async () => {
         const { loot, newPed } = await open();
+        const W = WORLD_SIZE;
+        // One sample point well inside each quadrant, derived from the world size so a bigger map keeps the same probe.
         const ranges = {
-            downtown: [[18, 110], 2000, 2000], // tx13 ty13 -> D_DOWNTOWN
-            parkside: [[10, 60], 5000, 2000], // tx34 ty13 -> D_PARKSIDE
-            midtown: [[6, 38], 2000, 5000], // tx13 ty34 -> D_MIDTOWN
-            harbor: [[4, 28], 5000, 5000] // tx34 ty34 -> D_HARBOR
+            downtown: [[18, 110], W * 0.25, W * 0.25],
+            parkside: [[10, 60], W * 0.75, W * 0.25],
+            midtown: [[6, 38], W * 0.25, W * 0.75],
+            harbor: [[4, 28], W * 0.75, W * 0.75]
         };
         for (const [[lo, hi], x, y] of Object.values(ranges)) {
             const ped = makePed(newPed, 'civilian', x, y);

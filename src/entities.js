@@ -198,7 +198,7 @@ export function populateWorld() {
     emergency.scanT = 0;
     firePools.length = 0; // no street blaze survives a restart
     impact.nudges = impact.knockdowns = impact.plows = impact.nearMisses = 0;
-    initCitizens();
+    initCitizens(1500);
     resetSafehouseRuntime(); // PR 23: nothing owned, garages empty (no simRand draws)
     resetTrophy(); // the Unicorn is unfound and unstashed again
     resetInteriorRuntime(); // shops back to 'open', glass unbroken, roster staffed (no simRand draws)
@@ -241,14 +241,14 @@ export function populateWorld() {
     addCar(createCar('tank', LANDMARKS.tank.x, LANDMARKS.tank.y, LANDMARKS.tank.angle, 'parked'));
 
     // Populate Traffic Cars cleanly aligned inside right-hand lanes, mix by district
-    for (let i = 0; i < 55; i++) {
+    for (let i = 0; i < 70; i++) {
         const spot = pickRoadSpawnAnywhere();
         if (!spot || Math.hypot(spot.x - player.x, spot.y - player.y) < 240) continue;
         addCar(createCar(pickCarType(getDistrictAt(spot.x, spot.y)), spot.x, spot.y, spot.angle, 'traffic'));
     }
 
     // Spawn Regular Pedestrians
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 90; i++) {
         spawnRandomPed();
     }
 

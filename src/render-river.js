@@ -2,9 +2,10 @@ import { MAP_SIZE, TILE, T_RAMP } from './config.js';
 import { cv } from './foliage.js';
 import { GRIME } from './grime.js';
 import { HAZARD, INK, WATER } from './palette.js';
-import { RIVER } from './river.js';
+import { RIVER, isChannel } from './river.js';
 import { QUAYS } from './sim/barge.js';
 import { barriersAt } from './world/barriers.js';
+import { INLETS, RIVER_SLIPS } from './world/plan.js';
 import { bldgMeta, mapGrid } from './state.js';
 
 // --- RIVER, BRIDGES, SEAWALLS & THE BROKEN DRAWBRIDGE (ground + overlay passes) ---
@@ -23,7 +24,7 @@ export const overlayTiles = [];
 // Water tiles: river tint, glints, wave scanlines, seawall shadow, piers under the bridges, slipways
 export function drawWaterDecor(g, tx, ty, x, y, nowMs) {
     const t = nowMs * 0.001;
-    const river = tx >= RIVER.x0 && tx <= RIVER.x1 && ty > 0 && ty < MAP_SIZE - 1;
+    const river = isChannel(tx, ty);
     if (river) {
         g.fillStyle = 'rgba(16, 96, 112, 0.22)';
         g.fillRect(x, y, T + 1, T + 1);
@@ -56,6 +57,99 @@ export function drawWaterDecor(g, tx, ty, x, y, nowMs) {
 
     if (ty === MAP_SIZE - 1 && RIVER.slips.includes(tx)) drawSlipway(g, x, y);
     drawPermanentPiers(g, tx, y);
+    drawMarina(g, tx, ty, x, y);
+    drawNavAids(g, tx, ty, x, y);
+}
+
+// --- MARINA, CHANNEL BUOYS AND SLIP BEACONS (pass 1 / A6) ---
+// Static ground art baked with the page: nothing here is a barrier, a collider or part of the barge's path. Hulls sit
+// only in the interior row of the Parkside cove, buoys hug the channel banks outside the shallows, and a red / green
+// beacon pair marks the mouth of each river slip. Placement is hash-driven from the plan data, so it needs no RNG.
+const COVE = INLETS.find((r) => r.id === 'parkside-cove');
+const HULLS = ['#f2efe4', '#d23a2a', '#2f6db5', '#e8c46a', '#f2efe4'];
+const PORT = '#d23a2a';
+const STARBOARD = '#2fa84f';
+// slip mouths: the tiles on the cut bank avenue at each end of the slip, red to the north and green to the south
+const BEACONS = RIVER_SLIPS.filter((r) => r.cutArterials?.length).flatMap((r) => [
+    { tx: r.cutArterials[0], ty: r.y0, north: true },
+    { tx: r.cutArterials[0], ty: r.y1, north: false }
+]);
+
+function drawMarina(g, tx, ty, x, y) {
+    if (!COVE || tx < COVE.x0 || tx > COVE.x1 || ty <= COVE.y0 || ty >= COVE.y1) return;
+    const h = ((tx * 73856093) ^ (ty * 19349663)) >>> 0;
+    if (h % 3 !== 0) return;
+    const bx = x + 22 + ((h >> 3) % 36);
+    const by = y + 40 + ((h >> 9) % 48);
+    g.fillStyle = 'rgba(8, 28, 48, 0.3)';
+    g.fillRect(bx + 3, by + 4, 60, 26);
+    g.fillStyle = 'rgba(236, 244, 240, 0.5)'; // wake
+    g.fillRect(bx - 14, by + 11, 12, 3);
+    g.beginPath();
+    g.moveTo(bx, by);
+    g.lineTo(bx + 46, by);
+    g.lineTo(bx + 66, by + 13);
+    g.lineTo(bx + 46, by + 26);
+    g.lineTo(bx, by + 26);
+    g.closePath();
+    g.fillStyle = HULLS[(h >> 14) % HULLS.length];
+    g.fill();
+    g.strokeStyle = INK;
+    g.lineWidth = 2;
+    g.stroke();
+    g.fillStyle = '#f7f4ea'; // cabin
+    g.fillRect(bx + 12, by + 6, 22, 14);
+    g.lineWidth = 1.5;
+    g.strokeRect(bx + 12, by + 6, 22, 14);
+}
+
+function drawBeacon(g, cx, cy, color) {
+    g.fillStyle = 'rgba(8, 28, 48, 0.3)';
+    g.beginPath();
+    g.arc(cx + 4, cy + 4, 11, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#e8e4d8';
+    g.strokeStyle = INK;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(cx, cy, 10, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.fillStyle = color;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(cx, cy, 6, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+}
+
+function drawBuoy(g, cx, cy, color) {
+    g.fillStyle = 'rgba(8, 28, 48, 0.3)';
+    g.beginPath();
+    g.arc(cx + 3, cy + 3, 9, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = color;
+    g.strokeStyle = INK;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(cx, cy, 8, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#f2f8f6';
+    g.fillRect(cx - 8, cy - 1.5, 16, 3);
+}
+
+const nearDeck = (ty) => [...RIVER.decks, RIVER.broken].some((d) => Math.abs(ty - d) <= 1);
+const onPier = (wx, wy) =>
+    QUAYS.some((q) => wx > q.pier.x0 - 16 && wx < q.pier.x1 + 16 && wy > q.pier.y0 - 16 && wy < q.pier.y1 + 16);
+
+function drawNavAids(g, tx, ty, x, y) {
+    for (const b of BEACONS)
+        if (b.tx === tx && b.ty === ty)
+            drawBeacon(g, x + T / 2, b.north ? y + 58 : y + T - 58, b.north ? PORT : STARBOARD);
+    if (!isChannel(tx, ty) || ty % 6 !== 3 || nearDeck(ty)) return;
+    if (tx === RIVER.x0 && !onPier(x + 58, y + T / 2)) drawBuoy(g, x + 58, y + T / 2, PORT);
+    else if (tx === RIVER.x1 && !onPier(x + T - 58, y + T / 2)) drawBuoy(g, x + T - 58, y + T / 2, STARBOARD);
 }
 
 // A permanent concrete/timber Ro-Ro pier: deck slab, plank joints, hazard kerbs, a head capstone and a berth plate.

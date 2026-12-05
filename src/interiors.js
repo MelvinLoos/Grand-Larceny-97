@@ -80,10 +80,10 @@ export const SHOP_DEFS = [
         kind: 'gun_shop',
         name: "AMMO-RAMA '97",
         tiles: [
-            [20, 44],
-            [21, 44],
-            [20, 45],
-            [21, 45]
+            [7, 4],
+            [8, 4],
+            [7, 5],
+            [8, 5]
         ],
         face: 1,
         take: 1500
@@ -93,10 +93,10 @@ export const SHOP_DEFS = [
         kind: 'gun_shop',
         name: "AMMO-RAMA '97",
         tiles: [
-            [12, 4],
-            [13, 4],
-            [12, 5],
-            [13, 5]
+            [43, 56],
+            [44, 56],
+            [43, 57],
+            [44, 57]
         ],
         face: 1,
         take: 1500
@@ -107,8 +107,8 @@ export const SHOP_DEFS = [
         jar: 'liquor',
         name: 'NEON SPIRITS',
         tiles: [
-            [23, 33],
-            [24, 33]
+            [15, 53],
+            [16, 53]
         ],
         face: 1,
         take: 1100
@@ -119,8 +119,8 @@ export const SHOP_DEFS = [
         jar: 'liquor',
         name: 'BAY LIQUOR',
         tiles: [
-            [7, 33],
-            [8, 33]
+            [15, 5],
+            [16, 5]
         ],
         face: 1,
         take: 900
@@ -131,8 +131,8 @@ export const SHOP_DEFS = [
         jar: 'liquor',
         name: 'HARBOR BOOZE',
         tiles: [
-            [43, 33],
-            [44, 33]
+            [59, 5],
+            [60, 5]
         ],
         face: 1,
         take: 1300
@@ -143,8 +143,8 @@ export const SHOP_DEFS = [
         jar: 'liquor',
         name: 'DOCK & DRAM',
         tiles: [
-            [31, 37],
-            [32, 37]
+            [51, 57],
+            [52, 57]
         ],
         face: 1,
         take: 1000
@@ -155,10 +155,10 @@ export const SHOP_DEFS = [
         jar: 'jeweler',
         name: 'GILT & CO.',
         tiles: [
-            [4, 16],
-            [5, 16],
-            [4, 17],
-            [5, 17]
+            [19, 8],
+            [20, 8],
+            [19, 9],
+            [20, 9]
         ],
         face: 1,
         take: 4200
@@ -169,10 +169,10 @@ export const SHOP_DEFS = [
         jar: 'jeweler',
         name: 'CROWN JEWELS',
         tiles: [
-            [7, 4],
-            [8, 4],
-            [7, 5],
-            [8, 5]
+            [35, 4],
+            [36, 4],
+            [35, 5],
+            [36, 5]
         ],
         face: 1,
         take: 3600
@@ -454,10 +454,10 @@ export const MALL_DEF = {
     id: 'mall',
     kind: 'mall',
     name: 'NEON GALLERIA',
-    bx0: 4,
-    by0: 8,
-    bx1: 5,
-    by1: 9,
+    bx0: 5,
+    by0: 15,
+    bx1: 6,
+    by1: 16,
     size: 2,
     face: 3
 };
