@@ -192,7 +192,7 @@ export const FLAVOR = [
     { id: 'rickys-chop', name: "RICKY'S CHOP & BODEGA", district: 1, block: [18, 2], neon: '#ff8a2a' },
     { id: 'drainage-ramp', name: 'DRAINAGE STUNT RAMP', district: 1, block: [19, 7], neon: '#f0c040' },
     { id: 'starlight-motel', name: 'STARLIGHT HOURLY MOTEL', district: 2, block: [3, 16], neon: '#ff2bd6' },
-    { id: 'arcade-row', name: '24HR ARCADE ROW', district: 2, block: [8, 13], neon: '#22e5ff' },
+    { id: 'arcade-row', name: '24HR ARCADE ROW', district: 2, block: [9, 13], neon: '#22e5ff' },
     { id: 'union-hall', name: 'LOCAL 404 UNION HALL', district: 3, block: [17, 13], neon: '#ffb02e' },
     { id: 'scrap-yard', name: 'KOWALSKI SCRAP & CRUSHER', district: 3, block: [19, 18], neon: '#ff6a1f' }
 ];
@@ -303,9 +303,9 @@ export const SUPERBLOCKS = [
         id: 'pier-shed',
         district: 3,
         kind: 'warehouse',
-        bx0: 15,
+        bx0: 18,
         by0: 13,
-        bx1: 16,
+        bx1: 19,
         by1: 13,
         // a long shed swallowing the interior avenue, truck bay on the apron
         blocks: [
@@ -355,10 +355,10 @@ export const SUPERBLOCKS = [
         id: 'club-l',
         district: 2,
         kind: 'club',
-        bx0: 8,
-        by0: 15,
-        bx1: 9,
-        by1: 16,
+        bx0: 1,
+        by0: 14,
+        bx1: 2,
+        by1: 15,
         // an L of club mass over the top row and the left column, plaza + service alley in the notch
         blocks: [
             [0, 0, 6, 6, 'p'],
@@ -456,9 +456,9 @@ export const SUPERBLOCKS = [
         id: 'orchard-court',
         district: 1,
         kind: 'housing',
-        bx0: 15,
+        bx0: 21,
         by0: 9,
-        bx1: 16,
+        bx1: 22,
         by1: 10,
         // a U of rowhouse walls around an orchard court
         blocks: [
@@ -539,10 +539,10 @@ export const SUPERBLOCKS = [
         id: 'union-terrace',
         district: 0,
         kind: 'office',
-        bx0: 8,
-        by0: 9,
-        bx1: 10,
-        by1: 9,
+        bx0: 5,
+        by0: 6,
+        bx1: 7,
+        by1: 6,
         // a 3x1 terrace: frontage row, plaza setback, rear service bar
         blocks: [
             [0, 0, 10, 2, '.'],
@@ -557,14 +557,14 @@ export const SUPERBLOCKS = [
         kind: 'office',
         bx0: 5,
         by0: 10,
-        bx1: 7,
+        bx1: 6,
         by1: 10,
-        // a record hall with a courtyard drive and a low annex at the east end
+        // a record hall with a courtyard drive and a low annex
         blocks: [
-            [0, 0, 10, 2, '.'],
-            [0, 0, 10, 0, 'B'],
-            [1, 1, 9, 1, 'A'],
-            [3, 2, 7, 2, 'B']
+            [0, 0, 6, 2, '.'],
+            [0, 0, 6, 0, 'B'],
+            [1, 1, 5, 1, 'A'],
+            [2, 2, 4, 2, 'B']
         ]
     },
     {
@@ -624,10 +624,10 @@ export const SUPERBLOCKS = [
         id: 'arcade-row-t',
         district: 2,
         kind: 'club',
-        bx0: 8,
-        by0: 12,
-        bx1: 10,
-        by1: 12,
+        bx0: 2,
+        by0: 13,
+        bx1: 4,
+        by1: 13,
         // T: an arcade frontage bar with a central machine-hall wing
         blocks: [
             [0, 0, 10, 2, '.'],
@@ -783,6 +783,16 @@ export const SUPERBLOCKS = [
         ]
     }
 ];
+
+// Blocks the Beltway ring owns (block columns 7, 8, 15, 16 and block rows 7, 8, 15, 16 across blocks 7..16), as "bx,by"
+// keys. The random block loop skips them once the ring is stamped; every authored footprint is kept out of them.
+export const BELTWAY_BLOCKS = new Set();
+for (let a = 7; a <= 16; a++)
+    for (const b of [7, 8, 15, 16]) {
+        BELTWAY_BLOCKS.add(`${a},${b}`);
+        BELTWAY_BLOCKS.add(`${b},${a}`);
+    }
+export const inBeltwayBlock = (bx, by) => BELTWAY_BLOCKS.has(`${bx},${by}`);
 
 // Blocks a superblock claims, as "bx,by" keys (the random block loop skips these)
 export const superBlockKeys = new Set(

@@ -265,7 +265,7 @@ describe('map layout shape (pass 2: aggressive grid-breaking, connected water)',
         const BL = (sim.config.MAP_SIZE - 4) / 4;
         expect(plan.SUPERBLOCKS.length).toBeGreaterThanOrEqual(30);
         expect(plan.superBlockKeys.size).toBeGreaterThanOrEqual(90); // merged block count
-        const claimed = new Set([...plan.superBlockKeys, ...plan.hubBlockKeys]);
+        const claimed = new Set([...plan.superBlockKeys, ...plan.hubBlockKeys, ...plan.BELTWAY_BLOCKS]);
         let untouched = 0;
         const perDistrict = [0, 0, 0, 0];
         for (let by = 0; by + 2 < BL; by++)

@@ -772,14 +772,11 @@ const PARKING_LOTS = [
         id: 'midtown-galleria',
         district: 2,
         apron: APRON.LOT_MIDTOWN,
-        bx: 7,
-        by: 16,
-        tiles: [31, 67, 33, 68], // directly east of the Galleria Mall
-        drive: [
-            [32, 69],
-            [33, 69]
-        ],
-        mouth: [32.5, 70],
+        bx: 6,
+        by: 17,
+        tiles: [27, 71, 29, 73], // directly south of the Galleria Mall, clear of the beltway ring
+        drive: [],
+        mouth: [28.5, 74],
         cars: ['bumbler', 'cabbie', 'bumbler', 'cabbie', 'bumbler', 'cabbie']
     },
     {
@@ -1488,11 +1485,11 @@ export function buildCity() {
     stash('molotov', 3, 26, 33, 90); // behind the liquor row
     stash('grenade', 2, yardT.x + 1, yardT.y + 1, 120); // harbor container yard
     stash('uzi', 40, 16, 42, 90); // Midtown back street, clear of the Galleria superblock (x 19..25, y 35..41)
-    stash('rocket', 2, tankT.x + 2, tankT.y + 1, 180); // high-risk: beside the hidden tank
+    stash('rocket', 2, tankT.x - 1, tankT.y + 1, 180); // high-risk: beside the hidden tank
     pk('armor', '#5a8fd6', qx0 + 3, qy0 + 1);
     pk('health', '#3fbf5f', 10, 44);
     pk('bribe', '#ffd400', 20, 10);
-    pk('health', '#3fbf5f', 40, 36);
+    pk('health', '#3fbf5f', 40, 40);
 
     const turf0 = LANDMARKS.gangTurfs[0];
     LANDMARKS.missions.hotCar = turf0
