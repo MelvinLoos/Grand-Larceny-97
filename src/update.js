@@ -101,6 +101,7 @@ import {
     keys,
     mission,
     mouse,
+    pad,
     particles,
     peds,
     pickups,
@@ -762,6 +763,8 @@ export function update(dt) {
                 } else {
                     if (it.left) car.angle -= steerFactor * dt;
                     if (it.right) car.angle += steerFactor * dt;
+                    // Analog pad steering: the same signed steerFactor, so it reverses exactly like A / D
+                    if (it.padDrive && it.steer) car.angle += steerFactor * it.steer * dt;
                 }
 
                 if (flats) {
@@ -867,6 +870,8 @@ export function update(dt) {
             // Aim toward mouse when firing with mouse
             if (mouse.down) {
                 player.angle = Math.atan2(mouse.worldY - player.y, mouse.worldX - player.x);
+            } else if (it.aimOn) {
+                player.angle = it.aimAngle; // right stick
             }
 
             // Shooting on foot
@@ -915,9 +920,11 @@ export function update(dt) {
                 ? Math.atan2(aim.y - c.y, aim.x - c.x)
                 : c === player.inCar && simClock.now - mouse.movedAt < 3
                   ? Math.atan2(mouse.worldY - c.y, mouse.worldX - c.x)
-                  : c === player.inCar && game.touchMode && (c.spec.isTank || keys['Fire'])
-                    ? touchTurretAngle(c)
-                    : c.angle;
+                  : c === player.inCar && pad.active && pad.aimOn
+                    ? pad.aimAngle
+                    : c === player.inCar && game.touchMode && (c.spec.isTank || keys['Fire'])
+                      ? touchTurretAngle(c)
+                      : c.angle;
             const dA = normalizeAngle(c.targetAngle - c.turretAngle);
             const step = 2.5 * dt;
             c.turretAngle = normalizeAngle(c.turretAngle + (Math.abs(dA) <= step ? dA : Math.sign(dA) * step));

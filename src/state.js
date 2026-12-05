@@ -7,6 +7,23 @@ export const mouse = { x: 0, y: 0, down: false, worldX: 0, worldY: 0, movedAt: -
 // Analog touch stick: x/y = unit direction, mag = 0..1 after deadzone
 export const stick = { active: false, x: 0, y: 0, mag: 0 };
 
+// Gamepad-style input (gamepad, Cast pedals, paired phone): written once per frame by input/sources.js, read by sim/input.js.
+// `active` is false whenever no such source has live input, which leaves the keyboard / touch paths bit-for-bit untouched.
+export const pad = {
+    active: false,
+    relative: true, // car steering model: stick X steers (true) or point-to-go like the touch stick (false)
+    steer: 0, // -1..1
+    gas: 0, // 0..1
+    brake: 0, // 0..1
+    mx: 0, // movement direction (unit) + magnitude
+    my: 0,
+    mmag: 0,
+    aimOn: false,
+    aimAngle: 0,
+    fire: false,
+    handbrake: false
+};
+
 // World Map & Building metadata
 // Flat tile storage lives in world/grid.js; mapGrid[ty][tx] / bldgMeta[ty][tx] keep working as typed row views / a facade
 export { bldgMeta, mapGrid } from './world/grid.js';
