@@ -69,5 +69,23 @@ export async function startCastSession() {
     wakeLock.acquire();
     if (await enterFullscreen()) lockLandscape();
 }
+/**
+ * What the player must do next: a web page cannot start screen mirroring itself, only the OS / browser can.
+ * @returns {{platform: 'ios' | 'android' | 'other', steps: string}}
+ */
+export function castInstructions(ua = '') {
+    if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && /Mobile/i.test(ua)))
+        return { platform: 'ios', steps: 'Open Control Center, tap Screen Mirroring and pick your TV or Apple TV.' };
+    if (/Android/i.test(ua))
+        return {
+            platform: 'android',
+            steps: 'Pull down Quick Settings and tap Smart View / Screen cast, or open the browser menu and choose Cast. Pick your TV.'
+        };
+    return {
+        platform: 'other',
+        steps: 'Open your browser menu, choose Cast, and pick your TV. Or use your phone’s screen mirroring.'
+    };
+}
+
 export const pauseCastSession = () => wakeLock.release();
 export const castSteerTau = () => (getSmooth() ? CAST_STEER_TAU : 0);

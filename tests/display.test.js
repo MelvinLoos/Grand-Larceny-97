@@ -76,3 +76,15 @@ describe('tvTierStep', () => {
         expect(run(g({ renderMax: { ...TV_TIERS[1] } }), 33, 30)).toBe(null);
     });
 });
+
+describe('castInstructions', () => {
+    it('gives AirPlay steps on iOS (incl. iPadOS posing as a Mac), cast steps on Android, generic elsewhere', async () => {
+        const { castInstructions } = await import('../src/platform/display.js');
+        expect(castInstructions('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)').platform).toBe('ios');
+        expect(castInstructions('Mozilla/5.0 (Macintosh; Intel Mac OS X) Mobile/15E148').platform).toBe('ios');
+        expect(castInstructions('Mozilla/5.0 (Linux; Android 14; Pixel 8)').platform).toBe('android');
+        expect(castInstructions('Mozilla/5.0 (X11; Linux x86_64)').platform).toBe('other');
+        expect(castInstructions('').steps).toMatch(/Cast/);
+        expect(castInstructions('Mozilla/5.0 (iPhone)').steps).toMatch(/Screen Mirroring/);
+    });
+});
