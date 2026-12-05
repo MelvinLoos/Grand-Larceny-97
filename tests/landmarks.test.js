@@ -398,8 +398,7 @@ describe('borough identity (re-homed content)', () => {
         };
         for (const c of [...LANDMARKS.hospitals, ...LANDMARKS.precincts, ...LANDMARKS.firehouses])
             expect([c.name, at(c.x, c.y)]).toEqual([c.name, want[c.name]]);
-        for (const h of sh.SAFEHOUSES)
-            expect([h.id, at(h.rect.x0 + 8, h.rect.y0 + 8)]).toEqual([h.id, h.district]);
+        for (const h of sh.SAFEHOUSES) expect([h.id, at(h.rect.x0 + 8, h.rect.y0 + 8)]).toEqual([h.id, h.district]);
         for (const lot of LANDMARKS.parkingLots)
             expect([lot.id, at(lot.world.x0 + T, lot.world.y0 + T)]).toEqual([lot.id, lot.district]);
         for (const h of LANDMARKS.hubs) expect([h.id, at(h.x, h.y)]).toEqual([h.id, h.district]);
