@@ -449,7 +449,11 @@ describe('fixed high-clearance spans (Beltway crossings, rows 78 / 90)', () => {
 
     for (const [name, first, last] of SPANS) {
         it(`keeps a car glued to the hull while it sails under ${name}`, async () => {
-            const { sim, bg, rider: car } = await sailUnder(first, last, (sim, bg, player) => {
+            const {
+                sim,
+                bg,
+                rider: car
+            } = await sailUnder(first, last, (sim, bg, player) => {
                 const c = sim.entities.createCar('hellcrab', bg.barge.x, bg.barge.y, 0, 'player');
                 sim.entities.addCar(c);
                 player.inCar = c;
