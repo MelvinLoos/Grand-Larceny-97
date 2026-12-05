@@ -1,6 +1,7 @@
 import { audio } from '../audio.js';
 import { hasWebRTC } from '../platform/caps.js';
 import { normalizeRoomCode } from '../platform/mode.js';
+import { castInstructions, startCastSession } from '../platform/display.js';
 import { game } from '../state.js';
 
 // The "TV & Controllers" dialog (#tv-menu): pick TV host / phone controller / Cast, show the pairing QR + room code, and
@@ -8,7 +9,7 @@ import { game } from '../state.js';
 // drives it through input/spatial-nav.js with no pointer.
 
 const $ = (id) => document.getElementById(id);
-const VIEWS = ['menu', 'host', 'pad'];
+const VIEWS = ['menu', 'host', 'pad', 'cast'];
 let opener = null;
 let hosting = null;
 
@@ -29,7 +30,7 @@ export function openTvMenu(from = null) {
     opener = from ?? document.activeElement;
     $('tv-menu').hidden = false;
     $('tv-cast').querySelector('span').textContent = game.cast
-        ? 'Cast mode is ON. Select to turn it off.'
+        ? 'Cast mode is ON. Select for the mirroring steps or to turn it off.'
         : 'Mirror this phone to a TV. Touch zones fade out.';
     show('menu');
 }
@@ -85,17 +86,33 @@ async function showHost() {
     }
 }
 
-export function setupPairingUI({ startOrResume, toggleCast }) {
+// Cast Mode: switch the layout, start fullscreen + landscape + wake lock while the tap is still a user gesture, then say
+// what only the OS can do (start the mirroring)
+function showCast(setCast, turnOn) {
+    if (turnOn) {
+        setCast(true);
+        startCastSession();
+    }
+    const { steps } = castInstructions(navigator.userAgent);
+    $('tv-cast-steps').textContent = steps;
+    $('tv-cast-state').textContent = 'Cast mode is on: 16:9 frame, big HUD, ghost touch zones.';
+    show('cast');
+}
+
+export function setupPairingUI({ startOrResume, setCast }) {
     $('btn-tv')?.addEventListener('click', (e) => openTvMenu(e.currentTarget));
     $('btn-pair')?.addEventListener('click', (e) => openTvMenu(e.currentTarget));
     $('tv-close').addEventListener('click', closeTvMenu);
     $('tv-host').addEventListener('click', showHost);
-    $('tv-cast').addEventListener('click', () => {
-        toggleCast();
+    $('tv-cast').addEventListener('click', () => showCast(setCast, !game.cast));
+    $('tv-cast-done').addEventListener('click', closeTvMenu);
+    $('tv-cast-off').addEventListener('click', () => {
+        setCast(false);
         closeTvMenu();
     });
     $('tv-pad').addEventListener('click', () => show('pad'));
-    for (const id of ['tv-back-host', 'tv-back-pad']) $(id).addEventListener('click', () => show('menu'));
+    for (const id of ['tv-back-host', 'tv-back-pad', 'tv-back-cast'])
+        $(id).addEventListener('click', () => show('menu'));
     $('tv-start').addEventListener('click', () => {
         closeTvMenu();
         startOrResume();

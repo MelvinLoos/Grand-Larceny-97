@@ -157,8 +157,9 @@
 .box-actions {
     margin-top: auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 22px;
+    gap: 4px 22px;
 }
 .link-btn {
     font-weight: 700;

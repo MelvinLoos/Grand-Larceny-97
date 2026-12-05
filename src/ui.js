@@ -167,6 +167,7 @@ export function setCastMode(on, persist = false) {
         setGhostOpacity(getGhost());
     }
     setSteerSmoothing(on ? castSteerTau() : 0);
+    if (!on) pauseCastSession();
     handleResize();
     refreshTvButtons();
 }
@@ -445,7 +446,11 @@ export function setupEvents() {
     document.getElementById('radio').addEventListener('click', cycleRadio); // tap the readout on touch
     document.getElementById('btn-weapon').addEventListener('click', () => cycleWeapon());
     document.getElementById('btn-sound-manual').addEventListener('click', toggleSound);
-    document.getElementById('btn-cast')?.addEventListener('click', () => setCastMode(!game.cast, true));
+    document.getElementById('btn-cast')?.addEventListener('click', () => {
+        const on = !game.cast;
+        setCastMode(on, true);
+        if (on) startCastSession(); // this tap is the user gesture fullscreen / landscape / wake lock need
+    });
     document.getElementById('btn-steer')?.addEventListener('click', () => {
         setSteerRelative(!pad.relative);
         refreshTvButtons();
@@ -489,7 +494,7 @@ export function setupEvents() {
     document.getElementById('btn-start-game').addEventListener('click', startGame);
     setupPairingUI({
         startOrResume: () => (game.state === 'title' ? startGame() : !manualEl.hidden && closeManual()),
-        toggleCast: () => setCastMode(!game.cast, true)
+        setCast: (on) => setCastMode(on, true)
     });
     document.getElementById('btn-restart').addEventListener('click', () => {
         audio.init();

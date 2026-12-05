@@ -231,7 +231,8 @@ kbd {
     border-bottom-width: 3px;
     border-radius: 5px;
 }
-.link-btn {
+/* Scoped: an unscoped .link-btn here also repainted the title screen's links (box.css) dark on dark */
+.manual-card .link-btn {
     font: 700 13px var(--text);
     color: var(--ink);
     text-decoration: underline;
