@@ -93,3 +93,23 @@ test('a TV browser without WebRTC is sent to Cast Mode by QR', async ({ page }) 
     await expect(page.locator('#tv-fallback-text')).toContainText('Cast Mode');
     await expect(page.locator('#tv-code')).toHaveText('N/A');
 });
+
+test('the pairing dialog opens on top of the pause menu', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#btn-start-game')).toBeFocused({ timeout: 60_000 });
+    await page.locator('#btn-start-game').click();
+    await expect(page.locator('#hud')).toHaveClass(/(^|\s)on(\s|$)/);
+    await page.keyboard.press('Escape'); // pause menu
+    await expect(page.locator('#manual')).toBeVisible();
+    await page.locator('#btn-pair').click();
+    await expect(page.locator('#tv-menu')).toBeVisible();
+    // the point under the dialog's centre belongs to the dialog, not the pause menu
+    const onTop = await page.evaluate(() => {
+        const r = document.querySelector('.tv-card').getBoundingClientRect();
+        return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#tv-menu');
+    });
+    expect(onTop).toBe(true);
+    await page.keyboard.press('Escape'); // Back closes only the dialog
+    await expect(page.locator('#tv-menu')).toBeHidden();
+    await expect(page.locator('#manual')).toBeVisible();
+});

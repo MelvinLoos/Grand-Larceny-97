@@ -182,7 +182,7 @@ body.cast #cast-pad {
 #tv-menu {
     position: fixed;
     inset: 0;
-    z-index: 60; /* above the pause menu and the title */
+    z-index: 70; /* above the pause menu (#manual is 60, later in the DOM) and the title (50) */
     display: grid;
     place-items: center;
     background: rgba(13, 13, 12, 0.88);
