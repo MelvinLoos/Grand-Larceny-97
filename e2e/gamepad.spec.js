@@ -19,11 +19,21 @@ test.beforeEach(async ({ page }) => {
     });
 });
 
+// The game polls the pad once per animation frame, and software-rendered CI frames can each take longer than any fixed
+// hold time, so a timed press could start and end between two polls. Count real frames instead: hold the button
+// across several so the rising edge is seen, then release it across a few more so the next tap is a fresh edge.
 async function tap(page, index) {
-    await page.evaluate((i) => window.__press(i, true), index);
-    await page.waitForTimeout(400); // software-rendered CI frames can be slow: hold across several
-    await page.evaluate((i) => window.__press(i, false), index);
-    await page.waitForTimeout(200);
+    await page.evaluate(async (i) => {
+        const frames = (n) =>
+            new Promise((done) => {
+                const step = () => (--n > 0 ? requestAnimationFrame(step) : done());
+                requestAnimationFrame(step);
+            });
+        window.__press(i, true);
+        await frames(3);
+        window.__press(i, false);
+        await frames(3);
+    }, index);
 }
 
 test('a gamepad starts the game, pauses, navigates the menu and resumes', async ({ page }) => {
