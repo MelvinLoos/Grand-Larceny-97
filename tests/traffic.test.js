@@ -50,6 +50,25 @@ describe('PR 22 deterministic signal clock', () => {
     });
 });
 
+describe('limited-access expressway', () => {
+    it('puts zero signals on the carriageway and keeps them on the surface junctions that feed the ramps', async () => {
+        const sim = await boot(1997, { populate: false });
+        const signals = await import('../src/world/signals.js');
+        const plan = await import('../src/world/plan.js');
+        const { EXPRESSWAY_ROW, MAP_SIZE, PARKWAY_ROW, blockOrigin } = sim.config;
+        expect(signals.getSignals().some((r) => r.ty === EXPRESSWAY_ROW)).toBe(false);
+        for (let x = 2; x <= MAP_SIZE - 2; x++) expect(signals.signalAt(x, EXPRESSWAY_ROW)).toBeNull();
+        // each inboard ramp mouth stays an ordinary signalled surface junction (N ramp -> y=46, S ramp -> y=50).
+        // The ring ends are map-edge junctions, where a housing has no sidewalk to stand on (same as any perimeter
+        // corner), so only the four inboard mouths are asserted.
+        const yN = blockOrigin(PARKWAY_ROW) - 1;
+        const yS = blockOrigin(PARKWAY_ROW) + 3;
+        const mouths = plan.PARKWAY_INTERCHANGES.flatMap((ic) => ic.ramps).filter((r) => r.x > 2 && r.x < MAP_SIZE - 2);
+        expect(mouths).toHaveLength(4);
+        for (const ramp of mouths) expect(signals.signalAt(ramp.x, ramp.side === 'N' ? yN : yS)).toBeTruthy();
+    });
+});
+
 describe('PR 22 3-layer anti-gridlock', () => {
     it('clears a deliberate 4-car nose-to-nose crossroads jam in under 8 s', async () => {
         const sim = await boot(1997, { populate: false });
@@ -98,7 +117,8 @@ describe('PR 22 3-layer anti-gridlock', () => {
                 maxStuck = Math.max(maxStuck, c.stuckT || 0);
                 const tx = Math.floor(c.x / T);
                 const ty = Math.floor(c.y / T);
-                const x = tx >= 0 && ty >= 0 && tx < 60 && ty < 60 && mapGrid[ty][tx] === sim.config.T_ROAD_X;
+                const x =
+                    tx >= 0 && ty >= 0 && tx < MAP_SIZE && ty < MAP_SIZE && mapGrid[ty][tx] === sim.config.T_ROAD_X;
                 if (x && !onX.has(c.id)) {
                     onX.add(c.id);
                     crossings++;

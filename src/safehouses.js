@@ -28,7 +28,7 @@ export const SAFEHOUSE_DEFS = [
         name: 'PIER 9 BUNKHOUSE',
         district: 3,
         style: 'bunk',
-        tiles: [[55, 65]],
+        tiles: [[72, 65]], // the old [55,65] site fronts the new shipping basin, which is water now
         slots: 1,
         price: 2500,
         h: 0.14,

@@ -63,16 +63,21 @@ import { BARRIER_MAX } from './world/barriers.js';
 import { buildRoadGraph, buildWalkGraph, walkEdges, walkNodeAt, walkNodes } from './world/roadgraph.js';
 import { buildSignals } from './world/signals.js';
 import {
+    CENTRAL_PARK,
     FLAVOR,
     HUBS,
-    INLETS,
     PARKWAY,
+    PONDS,
     SUPERBLOCKS,
+    WATER_RECTS,
     crossesPrimaryArterial,
+    crossedArterials,
     hubBlockKeys,
+    inCentralPark,
     inSuperblock,
     inletCoversBlock,
-    inParkwayBlock
+    inParkwayBlock,
+    parkwayRampSidesAt
 } from './world/plan.js';
 import { simRand } from './sim/rng.js';
 
@@ -99,7 +104,7 @@ const TEMPLATES = {
 };
 
 // Superblocks (block coords, inclusive) and fixed landmark blocks
-const PARK = { bx0: 13, by0: 3, bx1: 15, by1: 4 }; // 3x2 Central Park, Parkside (a band, not a square)
+const PARK = CENTRAL_PARK.band; // 3x2 Central Park band, Parkside (the limb below is stamped with it)
 const PLAZA = { bx0: 2, by0: 3, bx1: 3, by1: 3 }; // 2x1 Financial Plaza, Downtown
 const YARD = { bx0: 13, by0: 14, bx1: 14, by1: 14 }; // 2x1 container yard, Harbor
 const FIXED = {
@@ -233,7 +238,8 @@ const WICKET_W = 30; // pedestrian gate width (the walker radius is 11 -> 22 px 
 // Exported world anchors: everything that used to be a hardcoded coordinate
 export const LANDMARKS = {
     playerSpawn: { x: 0, y: 0 },
-    parkRect: { x0: 0, y0: 0, x1: 0, y1: 0 }, // tile bounds, inclusive
+    parkRect: { x0: 0, y0: 0, x1: 0, y1: 0 }, // park band tile bounds, inclusive
+    parkLimb: { x0: 0, y0: 0, x1: 0, y1: 0 }, // the southern park lobe (the merged pond block)
     parkwayRect: { x0: 0, y0: 0, x1: 0, y1: 0 }, // Crosstown Parkway band (tile bounds), all zeros without a band
     plazaRect: { x0: 0, y0: 0, x1: 0, y1: 0 },
     yardRect: { x0: 0, y0: 0, x1: 0, y1: 0 },
@@ -1104,45 +1110,69 @@ function stampFlavor() {
     }
 }
 
-// 1b. Bay inlets. Stamped BEFORE any block template so a flooded block is simply never stamped, and before carveRiver()
-// so the seawall / ladder pass walls every new water edge for free. Avenue tiles are skipped: a block never contains
-// one, but the ring tile 1 does not either, and neither may become water.
-function stampInlets() {
-    for (const r of INLETS)
+// 1b. Authored water. Stamped BEFORE any block template so a flooded block is simply never stamped, and before
+// carveRiver() so the seawall / ladder pass walls every new water edge for free.
+//
+// Three rules keep this engine-safe with no new physics or AI:
+//   * a rect without `roads` only floods block tiles (avenue tiles stay asphalt, so they read as causeways);
+//   * a rect WITH `roads` also floods the avenue tiles inside it, which is what fuses two water blocks into one body.
+//     That is only legal when the melted run is exactly one block face long, so `validateCity()` will catch a mistake
+//     as a 1-arm road tile or as a stranded walk island;
+//   * a rect that cuts a channel-bank or district arterial must declare that coordinate in `cutArterials`.
+const PRIMARY_AXES = new Set([2, 22, 46, 50, 74, 94]); // perimeter avenues, channel banks, district arterials
+// Which axes of this water rect sit on a primary arterial it has not declared
+const waterArterialCuts = (r) => {
+    const declared = r.cutArterials ?? [];
+    return [r.x0, r.x1, r.y0, r.y1].filter((axis) => PRIMARY_AXES.has(axis) && !declared.includes(axis));
+};
+function stampWater() {
+    for (const r of WATER_RECTS) {
+        const bad = waterArterialCuts(r);
+        if (bad.length) throw new Error(`water rect "${r.id}" cuts primary arterial ${bad.join(',')} undeclared`);
+    }
+    for (const r of WATER_RECTS) {
+        const keep = r.keep ?? [];
         for (let ty = Math.max(1, r.y0); ty <= Math.min(MAP_SIZE - 2, r.y1); ty++)
             for (let tx = Math.max(1, r.x0); tx <= Math.min(MAP_SIZE - 2, r.x1); tx++) {
-                if (tx % 4 === 2 || ty % 4 === 2) continue; // never an avenue (those become causeways)
+                if (!r.roads && (tx % 4 === 2 || ty % 4 === 2)) continue; // never an avenue (those become causeways)
+                if (keep.some((k) => tx >= k[0] && tx <= k[2] && ty >= k[1] && ty <= k[3])) {
+                    // a pier pad: solid steel on the base pavement, so it is scenery, never a walkable island
+                    setTile(tx, ty, T_BLDG, containerMeta(tx, ty));
+                    continue;
+                }
                 setTile(tx, ty, T_WATER, null);
             }
+    }
     // A flood can strand a one-tile pavement sliver in open water. Flood any ground tile that is next to water and has no
     // walk neighbour left (a building counts as one: its setback strip is walkable once applySetbacks runs). Repeat to
-    // settle, so the walk graph never grows an island component.
+    // settle, so the walk graph never grows an island component. This walks the whole map, not just the rects: water
+    // merged across a road now touches ground the author never named.
     const walkish = (t) => t === T_PAVEMENT || t === T_GRASS || t === T_ALLEY || t === T_ROAD_X || t === T_BLDG;
-    for (let pass = 0; pass < 4; pass++) {
+    for (let pass = 0; pass < 6; pass++) {
         const strip = [];
-        for (const r of INLETS)
-            for (let ty = Math.max(1, r.y0); ty <= Math.min(MAP_SIZE - 2, r.y1); ty++)
-                for (let tx = Math.max(1, r.x0); tx <= Math.min(MAP_SIZE - 2, r.x1); tx++) {
-                    const t = mapGrid[ty][tx];
-                    if (t === T_WATER || !(t === T_PAVEMENT || t === T_GRASS || t === T_ALLEY)) continue;
-                    let water = false;
-                    let walk = false;
-                    for (const dv of DIR_VECS) {
-                        const n = mapGrid[ty + dv.dy]?.[tx + dv.dx];
-                        if (n === T_WATER) water = true;
-                        else if (walkish(n)) walk = true;
-                    }
-                    if (water && !walk) strip.push([tx, ty]);
+        for (let ty = 1; ty < MAP_SIZE - 1; ty++)
+            for (let tx = 1; tx < MAP_SIZE - 1; tx++) {
+                const t = mapGrid[ty][tx];
+                if (t === T_WATER || !(t === T_PAVEMENT || t === T_GRASS || t === T_ALLEY)) continue;
+                let water = false;
+                let walk = false;
+                for (const dv of DIR_VECS) {
+                    const n = mapGrid[ty + dv.dy]?.[tx + dv.dx];
+                    if (n === T_WATER) water = true;
+                    else if (walkish(n)) walk = true;
                 }
+                if (water && !walk) strip.push([tx, ty]);
+            }
         if (!strip.length) break;
         for (const [tx, ty] of strip) setTile(tx, ty, T_WATER, null);
     }
 }
 
 // 3f2. The Crosstown Parkway band: park strip / expressway / park + service aprons, stamped over the whole block row.
-// The avenue tiles between the blocks are left alone, so the avenue crossing the band stays continuous and the
-// expressway itself runs unbroken from coast to coast. Must run before carveRiver(), which turns row 48 into a bridge
-// where it crosses the channel.
+// The carriageway row is stamped continuously; the seal pass below then removes every local avenue from the two median
+// rows, so a local street T's into the surface avenue instead of cutting across the speedway. The expressway itself
+// stays unbroken from coast to coast. Must run before carveRiver(), which turns row 48 into a bridge where it crosses
+// the channel.
 function stampParkway() {
     if (!PARKWAY) return;
     const { promenade, expressway, park } = PARKWAY;
@@ -1155,6 +1185,15 @@ function stampParkway() {
             setTile(tx, expressway, T_ROAD_H);
             setTile(tx, park, T_GRASS);
         }
+    }
+    // Limited access: sever every N-S avenue at the band except the authored slip ramps. The two median rows become
+    // lawn, so the street T's into the y=46 / y=50 surface avenues (normaliseJunctions types the 3-arm ends) and the
+    // carriageway row stays a continuous straight T_ROAD_H between interchanges. No RNG, so the seeded stream is
+    // untouched; the ramp columns are the only places a median tile stays road.
+    for (let x = 2; x <= MAP_SIZE - 2; x += 4) {
+        const sides = parkwayRampSidesAt(x);
+        if (!sides.has('N')) setTile(x, promenade, T_GRASS);
+        if (!sides.has('S')) setTile(x, park, T_GRASS);
     }
     Object.assign(LANDMARKS.parkwayRect, {
         x0: 2,
@@ -1209,7 +1248,7 @@ export function buildCity() {
     }
 
     // 1b. Stepped coastline: bay inlets bite into whole blocks (never an avenue), before any template can stamp there.
-    stampInlets();
+    stampWater();
 
     const inSuper = (bx, by, S) => bx >= S.bx0 && bx <= S.bx1 && by >= S.by0 && by <= S.by1;
 
@@ -1221,7 +1260,8 @@ export function buildCity() {
             if (COMPOUND_BLOCKS.has(`${bx},${by}`)) continue; // hospitals / police precincts (stamped below)
             if (bx === BANK_DEF.bx && by === BANK_DEF.by) continue; // PR 19 Bank (stamped explicitly)
             if (inParkwayBlock(by)) continue; // the Crosstown Parkway owns this whole block row
-            if (inletCoversBlock(bx, by)) continue; // flooded by a bay inlet
+            if (inletCoversBlock(bx, by)) continue; // flooded by authored water
+            if (inCentralPark(bx, by)) continue; // the park band / limb (stamped below)
             if (hubBlockKeys.has(`${bx},${by}`)) continue; // an Action Hub (stamped below)
             if (inSuperblock(bx, by)) continue; // a merged superblock (stamped below)
             const x0 = blockOrigin(bx);
@@ -1265,25 +1305,42 @@ export function buildCity() {
         }
     }
 
-    // 3a. Central Park superblock: pavement ring, grass heart, interior avenues removed
+    // 3a. Central Park: one continuous L (band + pond-block limb) with the lake across the seam. The park swallows
+    // the interior avenues of both parts and the district row between them, so it declares that one arterial cut.
     const px0 = blockOrigin(PARK.bx0);
     const py0 = blockOrigin(PARK.by0);
     const px1 = blockOrigin(PARK.bx1) + 2;
     const py1 = blockOrigin(PARK.by1) + 2;
+    const lx0 = blockOrigin(CENTRAL_PARK.limb.bx0);
+    const ly0 = blockOrigin(CENTRAL_PARK.limb.by0);
+    const lx1 = blockOrigin(CENTRAL_PARK.limb.bx1) + 2;
+    const ly1 = blockOrigin(CENTRAL_PARK.limb.by1) + 2;
+    // band: pavement ring, grass heart
     for (let y = py0; y <= py1; y++)
         for (let x = px0; x <= px1; x++) {
             const ring = x === px0 || x === px1 || y === py0 || y === py1;
             setTile(x, y, ring ? T_PAVEMENT : T_GRASS);
         }
+    // limb: grass with a pavement edge on the avenue side only, so the L reads as one park
+    for (let y = ly0; y <= ly1; y++)
+        for (let x = lx0; x <= lx1; x++) {
+            const ring = x === lx1 || y === ly0 || y === ly1;
+            setTile(x, y, ring ? T_PAVEMENT : T_GRASS);
+        }
+    // the seam: the melted rows become lawn, always across the whole inter-avenue run so no road stub is left behind
+    for (const y of [py1 + 1, ly0 - 1]) for (let x = lx0; x <= lx1; x++) setTile(x, y, T_GRASS);
+    for (const pond of PONDS)
+        for (let y = pond.y0; y <= pond.y1; y++) for (let x = pond.x0; x <= pond.x1; x++) setTile(x, y, T_WATER);
     Object.assign(LANDMARKS.parkRect, { x0: px0, y0: py0, x1: px1, y1: py1 });
+    LANDMARKS.parkLimb = { x0: lx0, y0: ly0, x1: lx1, y1: ly1 };
     const pcx = (px0 + px1 + 1) / 2;
     const pcy = (py0 + py1 + 1) / 2;
     LANDMARKS.parkCenter = { x: pcx * TILE, y: pcy * TILE };
     LANDMARKS.parkLoop = [
         { x: (px1 - 0.5) * TILE, y: (py0 + 1.4) * TILE },
         { x: (px1 - 0.5) * TILE, y: (py1 - 0.5) * TILE },
-        { x: (px0 + 1.4) * TILE, y: (py1 - 0.5) * TILE },
-        { x: (px0 + 1.4) * TILE, y: (py0 + 1.4) * TILE }
+        { x: (lx0 + 1.4) * TILE, y: (ly1 - 0.5) * TILE },
+        { x: (lx0 + 1.4) * TILE, y: (ly0 + 1.4) * TILE }
     ];
 
     // 3b. Downtown Financial Plaza: tiled pavement, avenue between the blocks removed
@@ -1575,7 +1632,14 @@ export function validateCity() {
     else if (Math.min(...sizes) < 500) errors.push(`a walk bank is too small: ${sizes.join(',')}`);
     // A superblock may never pave over the primary arterials, and its single roof plate must be fully solid.
     for (const s of SUPERBLOCKS) {
-        if (crossesPrimaryArterial(s)) errors.push(`superblock "${s.id}" cuts a primary arterial`);
+        if (!crossesPrimaryArterial(s)) continue;
+        const declared = s.cutArterials ?? [];
+        const bad = crossedArterials(s).filter((v) => !declared.includes(v));
+        errors.push(`superblock "${s.id}" cuts primary arterial ${bad.join(',')}`);
+    }
+    for (const r of WATER_RECTS) {
+        const bad = waterArterialCuts(r);
+        if (bad.length) errors.push(`water rect "${r.id}" cuts primary arterial ${bad.join(',')}`);
     }
     const spot = LANDMARKS.playerSpawn;
     if (walkNodeAt[Math.floor(spot.y / TILE) * MAP_SIZE + Math.floor(spot.x / TILE)] < 0)

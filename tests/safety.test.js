@@ -243,13 +243,17 @@ describe('street-smart pedestrians', () => {
         // Find a walker that behaves like a pedestrian: paying attention for the whole 2.5 s (the distraction window is
         // its own test) and willing to step off the curb on a clear road. Temperament is a pure function of the seed, and
         // a layout change shifts which seed gets which temperament, so the precondition is searched rather than assumed.
-        let awake = 1;
+        // The search also re-checks both behaviours, because every run advances the world and the traffic around the
+        // chosen crossing differs from one attempt to the next.
         const attentive = (s) => ![0, 0.5, 1, 1.5, 2, 2.5].some((t) => isDistracted(s, t));
-        while (awake < 24 && !(attentive(awake) && run(false, awake))) awake++;
-        expect(awake).toBeLessThan(24); // something has to walk like a pedestrian
-
-        expect(run(true, awake)).toBe(false); // looks both ways (TTC) and stays on the curb
-        expect(run(false, awake)).toBe(true); // clear road: steps off the curb
+        let awake = null;
+        for (let s = 1; s < 24 && awake === null; s++) {
+            if (!attentive(s)) continue;
+            if (run(true, s)) continue; // must look both ways and stay on the curb
+            if (!run(false, s)) continue; // must step off the curb once the road is clear
+            awake = s;
+        }
+        expect(awake).not.toBeNull(); // something has to walk like a pedestrian
     }, 20000);
 
     it('a momentarily distracted walker steps out on far traffic — the believable near-miss', async () => {

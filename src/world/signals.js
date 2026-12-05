@@ -1,6 +1,6 @@
 // @ts-check
 
-import { MAP_SIZE, TILE, T_ROAD_X } from '../config.js';
+import { EXPRESSWAY_ROW, MAP_SIZE, TILE, T_ROAD_X } from '../config.js';
 import { addBarrier } from './barriers.js';
 import { bldgMeta, mapGrid } from './grid.js';
 import { DIR_VECS, isRoadCell, junctionKey } from './lanes.js';
@@ -69,6 +69,9 @@ export function buildSignals(canPlace = () => false) {
     for (let ty = 2; ty < MAP_SIZE - 2; ty++)
         for (let tx = 2; tx < MAP_SIZE - 2; tx++) {
             if (mapGrid[ty][tx] !== T_ROAD_X) continue;
+            // The Crosstown Expressway is a limited-access speedway: its carriageway carries no signals at all. Its
+            // slip-ramp interchanges stay uncontrolled, which is the same branch ai.js already uses at the bridge heads.
+            if (EXPRESSWAY_ROW >= 0 && ty === EXPRESSWAY_ROW) continue;
             let degree = 0;
             for (const v of DIR_VECS) if (isRoadCell(tx + v.dx, ty + v.dy)) degree++;
             if (degree < 3) continue;

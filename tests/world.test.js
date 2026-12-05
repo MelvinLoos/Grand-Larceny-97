@@ -32,6 +32,11 @@ describe('seeded city', () => {
         expect(v.ok).toBe(true);
     });
 
+    it('passes validateCity: road arms, two walk banks and every landmark', async () => {
+        const { city } = await boot(1997, { populate: false });
+        expect(city.validateCity()).toEqual({ ok: true, errors: [] });
+    });
+
     it('places the hospitals and precincts clear of every other landmark', async () => {
         const { city, state, river } = await boot(1997, { populate: false });
         const { LANDMARKS } = city;
