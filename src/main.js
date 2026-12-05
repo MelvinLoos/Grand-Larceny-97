@@ -21,7 +21,7 @@ import { showPager, updateHUD } from './hud.js';
 import * as missions from './sim/missions/index.js';
 import { canvas } from './canvas.js';
 import * as state from './state.js';
-import { camera, game, player, view } from './state.js';
+import { camera, game, pad, player, view } from './state.js';
 import { handleResize, setupEvents } from './ui.js';
 import { drainToShell } from './shell.js';
 import { tickTelemetry } from './telemetry.js';
@@ -32,6 +32,7 @@ import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
 import { life } from './sim/citizens.js';
 import { update } from './update.js';
+import { pollInputs, readSteerPreference } from './input/sources.js';
 
 const boxWindow = document.getElementById('box-window');
 
@@ -86,6 +87,7 @@ function gameLoop(timestamp) {
     const dt = Math.min(0.05, raw / 1000 || 0.016); // only for adaptQuality: the sim itself steps at a fixed 60 Hz
     game.lastFrameTime = timestamp;
     adaptQuality(raw, dt);
+    pollInputs(dt); // gamepads: publishes state.pad for the sim and fires pad button actions / menu keys
 
     reloadIfReady();
     audio.setActive(game.state !== 'paused'); // paused / map / hidden tab: suspend every loop and the radio clock
@@ -131,6 +133,7 @@ async function init() {
     const rain = parseFloat(new URLSearchParams(location.search).get('rain'));
     if (Number.isFinite(rain)) weather.override = rain; // ?rain=1 pins the rain strength
     if (Number.isFinite(tod)) worldClock.override = tod; // ?tod=22 pins the hour (screenshots, art checks)
+    pad.relative = readSteerPreference();
     seedRandom();
     life.enabled = true; // the living city: ambient pedestrians come from the citizen table
     handleResize();

@@ -1,5 +1,5 @@
 import { audio } from './audio.js';
-import { buzz } from './haptics.js';
+import { buzz, rumblePulse } from './haptics.js';
 import {
     hideRadio,
     onDistrict,
@@ -45,6 +45,7 @@ function handle(name, a) {
         case 'wantedCooling':
             return document.getElementById('hud-wanted')?.classList.toggle('cooling', a[0]);
         case 'hpLoss':
+            rumblePulse(0.3 + a[0] / 40, 160);
             return onHpLoss(a[0]);
         case 'district':
             return onDistrict(a[0]);
