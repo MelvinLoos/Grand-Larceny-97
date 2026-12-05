@@ -104,7 +104,7 @@ export function pollInputs(dt, now = performance.now()) {
     const m = mergePads([...physical, ...[...extraSources].map((fn) => fn(inCar))]);
 
     pad.active = m.connected && m.activity;
-    if (pad.active) padTookOver();
+    if (physical.some((s) => s.activity)) padTookOver(); // Cast pedals / the paired phone keep their own UI
 
     // steering (optionally damped), pedals, movement, aim
     smoothed = smoothSteer(smoothed, m.steer, dt, smoothTau);

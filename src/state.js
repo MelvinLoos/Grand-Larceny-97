@@ -168,5 +168,11 @@ export const game = {
     dialogue: null, // { mode: 'modal' | 'comms', graphId } while a dialogue is on screen (shell renders it)
     frameEma: 16,
     slowTime: 0,
+    cast: false, // phone TV Cast mode (see platform/display.js)
+    tv: false, // TV layout: 10-foot HUD + render ceiling
+    renderMax: null, // { w, h } internal-resolution ceiling on TV layouts, else null
+    tierSlow: 0,
+    warnSlow: 0,
+    warned: false,
     trophy: { found: false, stashed: false } // the one-per-run Unicorn (see sim/trophy.js)
 };

@@ -1,0 +1,179 @@
+/* ---------- TV / CAST LAYOUT ----------
+   body.cast    : phone mirrored to a TV (16:9 frame, overscan-safe HUD, ghost touch zones)
+   body.tv10ft  : the game running on a TV browser (overscan-safe, 10-foot HUD; render caps are in JS)          */
+body.cast,
+body.tv10ft {
+    --hud-k: 1.45; /* 10-foot HUD scale, applied per corner group (never `zoom`: it breaks getBoundingClientRect); Cast sets it from the frame height */
+    /* 4.5% TV overscan margin on every edge; env() still wins where the device reports a bigger inset */
+    --safe-t: max(env(safe-area-inset-top, 0px), 4.5%);
+    --safe-r: max(env(safe-area-inset-right, 0px), 4.5%);
+    --safe-b: max(env(safe-area-inset-bottom, 0px), 4.5%);
+    --safe-l: max(env(safe-area-inset-left, 0px), 4.5%);
+}
+
+/* 16:9 frame: ultra-wide phones letterbox instead of mirroring odd bars. The transform makes the fixed HUD and the
+   touch layers lay out inside the frame rather than the whole screen. */
+body.cast {
+    background: #000;
+}
+body.cast #canvas-wrapper {
+    inset: auto;
+    left: 50%;
+    top: 50%;
+    width: min(100vw, calc(100dvh * 16 / 9));
+    height: min(100dvh, calc(100vw * 9 / 16));
+    transform: translate(-50%, -50%);
+}
+body.cast #touch-controls {
+    display: none; /* replaced by the ghost pedals */
+}
+
+/* 10-foot HUD. Animated elements use the independent `scale` property so their own transforms keep working. */
+body.cast .st-status,
+body.tv10ft .st-status {
+    transform: rotate(-0.6deg) scale(var(--hud-k));
+    transform-origin: top left;
+}
+body.cast .st-right,
+body.tv10ft .st-right {
+    transform: scale(var(--hud-k));
+    transform-origin: top right;
+}
+/* The radar keeps the layout's own slot (compact touch layouts place it under the score) and grows in place on Cast;
+   on a TV host the desktop layout is resized outright so it clears the scaled score block. */
+body.cast #radar {
+    transform: scale(var(--hud-k));
+    transform-origin: top right;
+}
+body.tv10ft #radar {
+    width: calc(150px * var(--hud-k));
+    height: calc(150px * var(--hud-k));
+    top: calc(138px * var(--hud-k) + var(--safe-t));
+}
+body.tv10ft #radar-hint {
+    top: calc(132px * var(--hud-k) + var(--safe-t));
+}
+body.cast #pager-box,
+body.tv10ft #pager-box {
+    scale: var(--hud-k);
+    transform-origin: top center;
+}
+body.cast #radio,
+body.tv10ft #radio {
+    scale: var(--hud-k);
+    transform-origin: bottom center;
+}
+body.cast #district-label,
+body.tv10ft #district-label {
+    scale: var(--hud-k);
+    transform-origin: bottom right;
+}
+body.cast #big-banner,
+body.tv10ft #big-banner {
+    scale: var(--hud-k);
+    transform-origin: center;
+}
+body.cast .shop-prompt,
+body.tv10ft .shop-prompt {
+    transform: translateX(-50%) scale(var(--hud-k));
+    transform-origin: bottom center;
+}
+
+/* Ghost pedals. Opacity is the player's Ghost UI setting (--ghost), 0 = invisible but still live. */
+#cast-pad {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 10; /* under #hud (20): the scaled radar tap = map, the pause button = pause */
+    touch-action: none;
+    -webkit-touch-callout: none;
+    --ghost: 0.09;
+}
+body.cast #cast-pad {
+    display: block;
+}
+.cp-zone {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    border: 2px solid rgba(255, 255, 255, var(--ghost));
+    border-radius: 18px;
+    background: rgba(255, 255, 255, calc(var(--ghost) * 0.5));
+    color: rgba(255, 255, 255, calc(var(--ghost) * 4));
+    font: 900 italic clamp(14px, 3.2vmin, 28px) / 1.05 var(--display, sans-serif);
+    letter-spacing: 0.08em;
+    text-align: center;
+    pointer-events: auto;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.cp-zone.on {
+    background: rgba(255, 212, 0, calc(var(--ghost) + 0.12));
+}
+.cp-zone b {
+    font-weight: inherit;
+}
+.cp-steer {
+    left: 0;
+    bottom: 0;
+    width: 46%;
+    height: 56%;
+    border-radius: 0 28px 0 0;
+}
+.cp-gas {
+    right: 0;
+    bottom: 0;
+    width: 30%;
+    height: 56%;
+}
+.cp-brake {
+    right: 31%;
+    bottom: 0;
+    width: 20%;
+    height: 36%;
+}
+.cp-hb {
+    right: 31%;
+    bottom: 38%;
+    width: 20%;
+    height: 18%;
+}
+.cp-enter,
+.cp-weapon,
+.cp-fire {
+    bottom: 58%;
+    width: 15%;
+    height: 17%;
+}
+.cp-enter {
+    right: 32%;
+}
+.cp-fire {
+    right: 48%;
+}
+.cp-weapon {
+    right: 64%;
+}
+.cp-stick {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, var(--ghost));
+    opacity: 0;
+    pointer-events: none;
+}
+.cp-stick.on {
+    opacity: 1;
+}
+#cast-pad .l-car,
+#cast-pad.in-car .l-foot {
+    display: none;
+}
+#cast-pad .l-foot,
+#cast-pad.in-car .l-car {
+    display: inline;
+}
