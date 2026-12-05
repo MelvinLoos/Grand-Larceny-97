@@ -7,7 +7,7 @@ import { spawnFloatingText } from './feedback.js';
 import { HAZARD } from './palette.js';
 import { canvas } from './canvas.js';
 import { simClock } from './sim/clock.js';
-import { game, keys, mouse, player, view, camera } from './state.js';
+import { game, keys, mouse, pad, player, view, camera } from './state.js';
 import { dialogueKey, initDialogue, isDialogueOpen } from './dialogue/index.js';
 import { clearStory, loadStory } from './dialogue/persist.js';
 import { closeCityMap, openCityMap, resizeCityMap, setupCityMap, stepCityMapZoom } from './minimap.js';
@@ -15,6 +15,17 @@ import { toggleTelemetry } from './telemetry.js';
 import { footZoomTarget } from './camera-zoom.js';
 import { beginRun, loadRecords, persist, refreshSurfaces } from './records.js';
 import { clearStick, setupTouch, syncTouchMode } from './touch.js';
+import { setupCastPad, setGhostOpacity } from './cast/pedals.js';
+import {
+    applyDisplayMode,
+    castSteerTau,
+    pauseCastSession,
+    resolveDpr,
+    setCast,
+    startCastSession
+} from './platform/display.js';
+import { getGhost, nextGhost, setGhost } from './platform/settings.js';
+import { setSteerRelative, setSteerSmoothing } from './input/sources.js';
 import { installRemoteKeys } from './input/remote-keys.js';
 import { installSpatialNav } from './input/spatial-nav.js';
 
@@ -45,13 +56,16 @@ export function handleResize() {
     const wrapper = document.getElementById('canvas-wrapper');
     view.w = wrapper.clientWidth;
     view.h = wrapper.clientHeight;
-    view.dpr = Math.min(window.devicePixelRatio || 1, game.dprCap);
+    view.dpr = resolveDpr(window.devicePixelRatio, game, view.w, view.h);
     // Phones see a wider slice of the street
     view.fit = Math.min(1, Math.max(0.7, Math.min(view.w, view.h) / 720));
     // Camera scale: phones see at least MIN_SPAN_FOOT_RUN world px along the short axis while running (drives leadK and
     // the drive branch), while the idle/run/indoor targets themselves live in camera-zoom.js.
     view.short = Math.min(view.w, view.h);
     view.scale = Math.min(1, view.short / (MIN_SPAN_FOOT_RUN * FOOT_RUN_ZOOM));
+    // Cast: the phone screen is already close to the player's eyes, so scale the HUD with the frame, not a fixed TV factor
+    if (game.cast) document.body.style.setProperty('--hud-k', Math.min(1.35, Math.max(1, view.h / 360)).toFixed(2));
+    else document.body.style.removeProperty('--hud-k');
     measureHud();
     if (game.mapOpen) resizeCityMap(); // keep the fullscreen map's camera clamped to the new viewport
 }
@@ -143,6 +157,35 @@ export function hornTap() {
     audio.horn(car);
 }
 
+// TV Cast mode (phone mirrored to a TV). `persist`: the player chose it (the URL / stored value already decided at boot).
+export function setCastMode(on, persist = false) {
+    applyDisplayMode(game, { cast: on, tv: game.tv });
+    if (persist) setCast(on);
+    if (on) {
+        setupCastPad();
+        setGhostOpacity(getGhost());
+    }
+    setSteerSmoothing(on ? castSteerTau() : 0);
+    handleResize();
+    refreshTvButtons();
+}
+
+// Labels for the pause-menu TV controls (Cast mode, steering model, ghost UI)
+function refreshTvButtons() {
+    const set = (id, text, pressed) => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        b.querySelector('span').textContent = text;
+        if (pressed !== undefined) b.setAttribute('aria-pressed', String(pressed));
+    };
+    set('btn-cast', `TV Cast mode: ${game.cast ? 'on' : 'off'}`, game.cast);
+    set('btn-steer', `Steering: ${pad.relative ? 'relative' : 'point-to-go'}`);
+    const g = getGhost();
+    set('btn-ghost', `Ghost UI: ${g === 0 ? 'hidden' : Math.round(g * 100) + '%'}`);
+    const ghost = document.getElementById('btn-ghost');
+    if (ghost) ghost.hidden = !game.cast;
+}
+
 export function clearInputs() {
     for (const k in keys) keys[k] = false;
     mouse.down = false;
@@ -161,6 +204,7 @@ export function startGame() {
         // No orientation lock: portrait is fully playable; the one-time rotate chip suggests landscape
         document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
     }
+    if (game.cast) startCastSession(); // fullscreen + landscape + wake lock (best effort)
     game.state = 'play';
     player.currentDistrict = -1;
     game.districtCooldown = 0;
@@ -202,6 +246,7 @@ export function openManual() {
     if (game.state === 'paused') return;
     game.manualFrom = game.state;
     if (game.state === 'play') game.state = 'paused';
+    if (game.cast) pauseCastSession();
     clearInputs();
     document.getElementById('resume-lbl').textContent =
         game.manualFrom === 'title' ? 'Back to the box' : 'Back to the streets';
@@ -217,6 +262,7 @@ export function openManual() {
 
 export function closeManual() {
     manualEl.hidden = true;
+    if (game.cast && game.manualFrom === 'play') startCastSession();
     if (game.manualFrom === 'play') {
         game.state = 'play';
         game.lastFrameTime = performance.now();
@@ -386,6 +432,17 @@ export function setupEvents() {
     document.getElementById('radio').addEventListener('click', cycleRadio); // tap the readout on touch
     document.getElementById('btn-weapon').addEventListener('click', () => cycleWeapon());
     document.getElementById('btn-sound-manual').addEventListener('click', toggleSound);
+    document.getElementById('btn-cast')?.addEventListener('click', () => setCastMode(!game.cast, true));
+    document.getElementById('btn-steer')?.addEventListener('click', () => {
+        setSteerRelative(!pad.relative);
+        refreshTvButtons();
+    });
+    document.getElementById('btn-ghost')?.addEventListener('click', () => {
+        const v = nextGhost(getGhost());
+        setGhost(v);
+        setGhostOpacity(v);
+        refreshTvButtons();
+    });
     document.getElementById('btn-help').addEventListener('click', openManual);
     document.getElementById('radar').addEventListener('click', () => {
         clearInputs();
