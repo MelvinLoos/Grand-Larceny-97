@@ -353,3 +353,24 @@ describe('PR 19 — Neon Galleria Mall & Neon Bay Reserve Bank', () => {
         expect(b.lockdownUntil).toBeGreaterThan(sim.clock.simClock.now);
     });
 });
+
+describe('district hubs (world/plan.js)', () => {
+    it('stamps one Action Hub per district, each with its own ringing phone, plus named flavour landmarks', async () => {
+        const { sim } = await open(false);
+        const { LANDMARKS } = sim.city;
+        const { districtAtTile } = await import('../src/districts.js');
+        expect(LANDMARKS.hubs).toHaveLength(4);
+        expect(LANDMARKS.hubs.map((h) => h.district).sort()).toEqual([0, 1, 2, 3]);
+        expect(LANDMARKS.flavor.length).toBeGreaterThanOrEqual(6);
+        for (const h of LANDMARKS.hubs) {
+            // the hub sits inside the borough it belongs to, and the campaign can dial it by label
+            expect(districtAtTile(Math.floor(h.x / T), Math.floor(h.y / T))).toBe(h.district);
+            expect(sim.state.payphones.some((p) => p.label === h.phone)).toBe(true);
+            expect(h.rect.x1).toBeGreaterThan(h.rect.x0);
+        }
+        for (const f of LANDMARKS.flavor) {
+            expect(sim.state.bldgMeta[f.ty][f.tx].signText).toBe(f.name);
+            expect(districtAtTile(f.tx, f.ty)).toBe(f.district);
+        }
+    });
+});

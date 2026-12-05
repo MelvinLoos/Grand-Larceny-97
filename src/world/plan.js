@@ -55,3 +55,68 @@ export function inletCoversBlock(bx, by) {
 
 // Is this block inside the crosstown parkway band?
 export const inParkwayBlock = (by) => PARKWAY_ROW >= 0 && by === PARKWAY_ROW;
+
+// --- DISTRICT HUBS & FLAVOUR LANDMARKS ---
+// One Action Hub per borough plus a handful of named flavour spots. Hubs are hand-authored block patterns (the same
+// tile/template/prop primitives the random blocks use); flavour landmarks are ordinary blocks whose most prominent
+// building is re-labelled with a sign, so they cost no geometry at all. Everything here is data: city.js stamps it and
+// LANDMARKS exposes it, which is what lets the campaign target a district by name.
+export const HUBS = [
+    {
+        id: 'vanguard-plaza',
+        name: 'VANGUARD TOWER PLAZA',
+        district: 0,
+        kind: 'tower',
+        phone: 'VANGUARD PLAZA PHONE',
+        blocks: [
+            [6, 1],
+            [7, 1]
+        ]
+    },
+    {
+        id: 'overlook-courts',
+        name: 'THE OVERLOOK COURTS',
+        district: 1,
+        kind: 'courts',
+        phone: 'OVERLOOK COURTS PHONE',
+        blocks: [
+            [16, 3],
+            [17, 3],
+            [16, 4],
+            [17, 4]
+        ]
+    },
+    {
+        id: 'velvet-lounge',
+        name: 'THE VELVET LOUNGE',
+        district: 2,
+        kind: 'lounge',
+        phone: 'VELVET LOUNGE PHONE',
+        blocks: [[5, 14]]
+    },
+    {
+        id: 'pier-4',
+        name: 'PIER 4 CONTAINER MAZE',
+        district: 3,
+        kind: 'pier',
+        phone: 'PIER 4 PHONE',
+        blocks: [
+            [15, 16],
+            [15, 17]
+        ]
+    }
+];
+
+export const FLAVOR = [
+    { id: 'l-orchidee', name: "L'ORCHIDEE", district: 0, block: [8, 2], neon: '#ffd400' },
+    { id: 'reserve-annex', name: 'RESERVE ANNEX', district: 0, block: [1, 6], neon: '#22e5ff' },
+    { id: 'rickys-chop', name: "RICKY'S CHOP & BODEGA", district: 1, block: [18, 2], neon: '#ff8a2a' },
+    { id: 'drainage-ramp', name: 'DRAINAGE STUNT RAMP', district: 1, block: [19, 7], neon: '#f0c040' },
+    { id: 'starlight-motel', name: 'STARLIGHT HOURLY MOTEL', district: 2, block: [3, 16], neon: '#ff2bd6' },
+    { id: 'arcade-row', name: '24HR ARCADE ROW', district: 2, block: [8, 13], neon: '#22e5ff' },
+    { id: 'union-hall', name: 'LOCAL 404 UNION HALL', district: 3, block: [17, 13], neon: '#ffb02e' },
+    { id: 'scrap-yard', name: 'KOWALSKI SCRAP & CRUSHER', district: 3, block: [19, 18], neon: '#ff6a1f' }
+];
+
+// Blocks a hub claims, as "bx,by" keys (the random block loop skips these)
+export const hubBlockKeys = new Set(HUBS.flatMap((h) => h.blocks.map(([bx, by]) => `${bx},${by}`)));

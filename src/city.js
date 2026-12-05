@@ -62,7 +62,7 @@ import { stampSafehouses } from './safehouses.js';
 import { BARRIER_MAX } from './world/barriers.js';
 import { buildRoadGraph, buildWalkGraph, walkNodeAt } from './world/roadgraph.js';
 import { buildSignals } from './world/signals.js';
-import { INLETS, PARKWAY, inletCoversBlock, inParkwayBlock } from './world/plan.js';
+import { FLAVOR, HUBS, INLETS, PARKWAY, hubBlockKeys, inletCoversBlock, inParkwayBlock } from './world/plan.js';
 import { simRand } from './sim/rng.js';
 
 // --- CITY GENERATION ---
@@ -250,6 +250,8 @@ export const LANDMARKS = {
     hospitals: [],
     precincts: [],
     firehouses: [],
+    hubs: [], // district Action Hubs: { id, name, district, kind, tx, ty, rect, x, y }
+    flavor: [], // named flavour landmarks: { id, name, district, tx, ty, x, y }
     shops: [],
     malls: [],
     banks: [],
@@ -846,6 +848,156 @@ function stampParkingLots() {
     }
 }
 
+const HUB_ACCENT = ['#22e5ff', '#f0c040', '#ff2bd6', '#ffb02e']; // one turf/neon accent per district
+
+// --- DISTRICT HUBS (world/plan.js) ---
+// One Action Hub per borough, hand-authored from the primitives the random blocks already use: 3x3 templates, container
+// metas, turf courtyards, bays and low barriers. No new tile type, no new renderer path, and the layout is data.
+function stampHubs() {
+    const r = rngFor(0xbeef + 1997);
+    for (const hub of HUBS) {
+        const blocks = hub.blocks.map(([bx, by]) => ({ bx, by, tx: blockOrigin(bx), ty: blockOrigin(by) }));
+        const rect = {
+            x0: Math.min(...blocks.map((b) => b.tx)),
+            y0: Math.min(...blocks.map((b) => b.ty)),
+            x1: Math.max(...blocks.map((b) => b.tx)) + 2,
+            y1: Math.max(...blocks.map((b) => b.ty)) + 2
+        };
+        if (hub.kind === 'tower') stampTowerHub(blocks, r);
+        else if (hub.kind === 'courts') stampCourtHub(blocks, hub, r);
+        else if (hub.kind === 'lounge') stampLoungeHub(blocks, hub, r);
+        else if (hub.kind === 'pier') stampPierHub(blocks);
+        LANDMARKS.hubs.push({
+            id: hub.id,
+            name: hub.name,
+            district: hub.district,
+            kind: hub.kind,
+            phone: hub.phone,
+            tx: blocks[0].tx,
+            ty: blocks[0].ty,
+            rect,
+            x: ((rect.x0 + rect.x1) / 2) * TILE,
+            y: ((rect.y0 + rect.y1) / 2) * TILE
+        });
+        LANDMARKS.foliageClear.push({ x: ((rect.x0 + rect.x1) / 2) * TILE, y: ((rect.y0 + rect.y1) / 2) * TILE });
+    }
+}
+
+// Downtown: a 0.55 slab tower with a helipad and comm mast, facing a plaza block with a recessed armoured vault bay.
+function stampTowerHub([west, east], r) {
+    const meta = {
+        ...buildingMeta(west.tx, west.ty, r),
+        h: 0.55,
+        roof: '#8b96a4',
+        wall: '#6f7a88',
+        dark: '#55606d',
+        emblem: 'helipad',
+        roofDetail: 'mast',
+        neon: '#22e5ff',
+        signText: 'VANGUARD'
+    };
+    for (let j = 0; j < 3; j++)
+        for (let i = 0; i < 3; i++) {
+            const apron = i === 0 && j === 2;
+            setTile(west.tx + i, west.ty + j, apron ? T_PAVEMENT : T_BLDG, apron ? null : meta);
+        }
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) setTile(east.tx + i, east.ty + j, T_PAVEMENT);
+    setTile(east.tx + 1, east.ty + 1, T_BAY);
+    const vx = (east.tx + 1) * TILE;
+    const vy = (east.ty + 1) * TILE;
+    for (const dy of [40, 72, 104])
+        addBarrier(east.tx + 1, east.ty + 1, vx + 8, vy + dy, vx + TILE - 8, vy + dy + 12, 'bollard', GATE_TOP, {
+            breakable: true
+        });
+    LANDMARKS.pickups.push({ kind: 'armor', color: '#5a8fd6', x: (east.tx + 0.5) * TILE, y: (east.ty + 2.5) * TILE });
+}
+
+// Parkside: four U-shaped housing courts whose yards face the cross street between them.
+function stampCourtHub(blocks, hub, r) {
+    const minBx = Math.min(...blocks.map((b) => b.bx));
+    const minBy = Math.min(...blocks.map((b) => b.by));
+    for (const b of blocks) {
+        const left = b.bx === minBx;
+        const top = b.by === minBy;
+        const rows = rotateTemplate(TEMPLATES.U, left ? 2 : 0);
+        for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) stampChar(b.tx + i, b.ty + j, rows[j][i], r);
+        LANDMARKS.gangTurfs.push({
+            x0: (b.tx + (left ? 0 : 1)) * TILE,
+            y0: (b.ty + (top ? 1 : 2)) * TILE,
+            x1: (b.tx + (left ? 2 : 3)) * TILE,
+            y1: (b.ty + (top ? 3 : 4)) * TILE,
+            jacket: HUB_ACCENT[hub.district]
+        });
+    }
+}
+
+// Midtown: a neon lounge open to the north, with a discreet VIP alley cut through the frontage.
+function stampLoungeHub(blocks, hub, r) {
+    const b = blocks[0];
+    const rows = rotateTemplate(TEMPLATES.U, 2);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) stampChar(b.tx + i, b.ty + j, rows[j][i], r);
+    setTile(b.tx, b.ty, T_ALLEY);
+    setTile(b.tx + 2, b.ty, T_ALLEY);
+    setTile(b.tx + 2, b.ty + 1, T_BLDG, {
+        ...buildingMeta(b.tx + 2, b.ty + 1, r),
+        neon: '#ff2bd6',
+        signText: 'VELVET'
+    });
+    LANDMARKS.gangTurfs.push({
+        x0: (b.tx + 1) * TILE,
+        y0: (b.ty + 1) * TILE,
+        x1: (b.tx + 3) * TILE,
+        y1: (b.ty + 3) * TILE,
+        jacket: HUB_ACCENT[hub.district]
+    });
+}
+
+// Harbor: a container maze with an open drive lane down the middle and a truck bay at the far end.
+function stampPierHub(blocks) {
+    for (const b of blocks) {
+        // Container stacks against the block's north wall with an open yard in front: the yard stays one connected
+        // sheet of pavement (a maze of single-tile gaps would strand walkable islands between the steel).
+        const mask = ['CCC', '...', '.Y.'];
+        for (let j = 0; j < 3; j++)
+            for (let i = 0; i < 3; i++) {
+                const ch = mask[j][i];
+                if (ch === 'C') setTile(b.tx + i, b.ty + j, T_BLDG, containerMeta(b.tx + i, b.ty + j));
+                else if (ch === 'Y') setTile(b.tx + i, b.ty + j, T_BAY);
+                else setTile(b.tx + i, b.ty + j, T_PAVEMENT);
+            }
+    }
+    const last = blocks[blocks.length - 1];
+    registerBay('export', last.tx + 1, last.ty + 1);
+}
+
+// Named flavour landmarks: the block keeps its random layout, but its most prominent building is re-signed with its own
+// neon name, so each borough has recognisable frontage without a single extra tile of geometry.
+function stampFlavor() {
+    for (const f of FLAVOR) {
+        const [bx, by] = f.block;
+        const x0 = blockOrigin(bx);
+        const y0 = blockOrigin(by);
+        let best = null;
+        for (let j = 0; j < 3; j++)
+            for (let i = 0; i < 3; i++) {
+                const m = bldgMeta[y0 + j]?.[x0 + i];
+                if (!m || m.kind !== 'building') continue;
+                if (!best || m.h > best.m.h) best = { m, tx: x0 + i, ty: y0 + j };
+            }
+        if (!best) continue;
+        setTile(best.tx, best.ty, T_BLDG, { ...best.m, neon: f.neon, signText: f.name });
+        LANDMARKS.flavor.push({
+            id: f.id,
+            name: f.name,
+            district: f.district,
+            tx: best.tx,
+            ty: best.ty,
+            x: (best.tx + 0.5) * TILE,
+            y: (best.ty + 0.5) * TILE
+        });
+    }
+}
+
 // 1b. Bay inlets. Stamped BEFORE any block template so a flooded block is simply never stamped, and before carveRiver()
 // so the seawall / ladder pass walls every new water edge for free. Avenue tiles are skipped: a block never contains
 // one, but the ring tile 1 does not either, and neither may become water.
@@ -913,6 +1065,8 @@ export function buildCity() {
     payphones.length = 0;
     resetAnchors();
     LANDMARKS.gangTurfs.length = 0;
+    LANDMARKS.hubs.length = 0;
+    LANDMARKS.flavor.length = 0;
     LANDMARKS.parkedCars.length = 0;
     LANDMARKS.pickups.length = 0;
     LANDMARKS.foliageClear.length = 0;
@@ -961,6 +1115,7 @@ export function buildCity() {
             if (bx === BANK_DEF.bx && by === BANK_DEF.by) continue; // PR 19 Bank (stamped explicitly)
             if (inParkwayBlock(by)) continue; // the Crosstown Parkway owns this whole block row
             if (inletCoversBlock(bx, by)) continue; // flooded by a bay inlet
+            if (hubBlockKeys.has(`${bx},${by}`)) continue; // an Action Hub (stamped below)
             const x0 = blockOrigin(bx);
             const y0 = blockOrigin(by);
             const d = districtAtTile(x0 + 1, y0 + 1);
@@ -1051,7 +1206,9 @@ export function buildCity() {
     Object.assign(LANDMARKS.yardRect, { x0: yx0, y0: yy0, x1: yx0 + 6, y1: yy0 + 2 });
     registerBay('export', yx0 + 3, yy0 + 1);
 
-    // 3d. The Crosstown Parkway band (park / expressway / park), then the river, its bridges and the broken drawbridge.
+    // 3d. District hubs + named flavour landmarks, then the Crosstown Parkway band, then the river and its bridges.
+    stampHubs();
+    stampFlavor();
     stampParkway();
     carveRiver();
 
@@ -1114,6 +1271,9 @@ export function buildCity() {
         { at: [yx0 + 1, yy0 + 2], label: 'HARBOR YARD PAYPHONE' },
         { at: [22, 36], label: 'MIDTOWN PAYPHONE' }
     ];
+    // One ringing phone per Action Hub: the four gang contacts each hold court at their district's hub.
+    for (const hub of LANDMARKS.hubs)
+        phones.push({ at: [Math.floor(hub.x / TILE), Math.floor(hub.y / TILE)], label: hub.phone });
     for (const ph of phones) {
         const pt = pavementNear(ph.at[0], ph.at[1], taken);
         payphones.push({

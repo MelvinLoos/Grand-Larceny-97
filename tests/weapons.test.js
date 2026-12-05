@@ -226,7 +226,10 @@ describe('PR 21 drive-by', () => {
     it('fires the pistol out of the window without ever damaging your own car', async () => {
         const { sim, config } = await open();
         const { player, keys, bullets } = sim.state;
-        const car = sim.entities.createCar('hellcrab', 6200, 2200, 0, 'player');
+        // A clear avenue lane: the park block here is tree-lined seed by seed, and a trunk at the muzzle would eat the
+        // round before the assertion could see it.
+        const spot = { x: (MAP_SIZE / 2 + 1.5) * T, y: (MAP_SIZE / 2 - 1.5) * T };
+        const car = sim.entities.createCar('hellcrab', spot.x, spot.y, 0, 'player');
         sim.entities.addCar(car);
         player.inCar = car;
         player.lastDrivenCar = car;
