@@ -468,6 +468,10 @@ function drawHighwayPass(tx, ty, x, y) {
     ctx.drawImage(GRIME[gd.concrete || refuge ? 'concrete' : 'road'][(tx * 5 + ty * 11) & 3], x, y, TILE + 1, TILE + 1);
     if (refuge) {
         // yellow-and-ink hatching with a clear crossing lane down the middle of the median
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, TILE + 1, TILE + 1);
+        ctx.clip();
         ctx.strokeStyle = 'rgba(224, 176, 32, 0.85)';
         ctx.lineWidth = 6;
         ctx.beginPath();
@@ -475,10 +479,6 @@ function drawHighwayPass(tx, ty, x, y) {
             ctx.moveTo(x + k, y + TILE);
             ctx.lineTo(x + k + TILE, y);
         }
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x, y, TILE + 1, TILE + 1);
-        ctx.clip();
         ctx.stroke();
         ctx.restore();
         ctx.fillStyle = INK;
