@@ -1,6 +1,6 @@
 // The frame's light sources as parallel typed arrays, rebuilt every frame: no allocation, capped. Positions are world
 // px. kind picks the sprite frame (0 radial, 1 cone along `angle`); `radius` is the world px reach.
-export const LIGHT_CAP = 512;
+export const LIGHT_CAP = 768; // a wider map shows more streetlamps at top-speed zoom
 export const KIND = { RADIAL: 0, CONE: 1 };
 
 export class LightTable {

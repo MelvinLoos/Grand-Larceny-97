@@ -38,9 +38,9 @@ export const RIVER = {
     col: CHANNEL_COL,
     x0: CHANNEL_X0, // first water tile
     x1: CHANNEL_X1, // last water tile
-    bridges: [14, 30, 50], // bascule rows (keep this <= 3: the barge's HOLD budget assumes three full lift cycles)
-    fixed: [], // permanent-deck crossings (no lift, no queue)
-    broken: 42,
+    bridges: [22, 48, 70], // bascule rows (48 carries the Crosstown Expressway); keep <= 3: the barge HOLD budget
+    fixed: [46, 78, 90], // permanent-deck crossings (no lift, no queue)
+    broken: 58,
     slips: [MAP_SIZE - 18, MAP_SIZE - 10], // south seawall gaps (tile x) where cars and swimmers can enter / leave the sea
     star: { x: 0, y: 0 }, // drawbridge centre, for the map icon
     gap: { x0: 0, x1: 0, y0: 0, y1: 0 }, // world rect of open water between the two lips
@@ -89,7 +89,7 @@ export function carveRiver() {
             if (isBridgeRow(y)) {
                 mapGrid[y][x] = T_ROAD_H;
                 setMeta(x, y, { kind: 'bridge' });
-            } else if (y === RIVER.broken && x !== 28) {
+            } else if (y === RIVER.broken && x !== Math.floor((RIVER.x0 + RIVER.x1) / 2)) {
                 mapGrid[y][x] = T_RAMP;
                 setMeta(x, y, { kind: 'ramp', west: x === RIVER.x0 });
             } else {

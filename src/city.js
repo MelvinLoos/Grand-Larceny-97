@@ -1,5 +1,6 @@
 import {
     BLOCKS,
+    CHANNEL_COL,
     MAP_SIZE,
     PHONE_RING_PERIOD,
     TILE,
@@ -31,7 +32,15 @@ import { addBarrier, barrierTable, linkBarriers } from './world/barriers.js';
 import { STEP_UP, deckZAt, hasDecks } from './world/levels.js';
 import { stampGarages } from './world/garages.js';
 import { APRON, CURB, apron, apronSide, buildingId, curb, curbSide, resetGrid, setMeta } from './world/grid.js';
-import { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType, junctionKey } from './world/lanes.js';
+import {
+    DIR_VECS,
+    LANE_OFFSET,
+    getLaneCoord,
+    isRoadCell,
+    isRoadTileType,
+    junctionKey,
+    speedMulAt
+} from './world/lanes.js';
 import {
     BANK_DEF,
     INTERIORS,
@@ -53,6 +62,7 @@ import { stampSafehouses } from './safehouses.js';
 import { BARRIER_MAX } from './world/barriers.js';
 import { buildRoadGraph, buildWalkGraph, walkNodeAt } from './world/roadgraph.js';
 import { buildSignals } from './world/signals.js';
+import { INLETS, PARKWAY, inletCoversBlock, inParkwayBlock } from './world/plan.js';
 import { simRand } from './sim/rng.js';
 
 // --- CITY GENERATION ---
@@ -80,13 +90,13 @@ const TEMPLATES = {
 // Superblocks (block coords, inclusive) and fixed landmark blocks
 const PARK = { bx0: 9, by0: 3, bx1: 10, by1: 4 }; // 2x2 Central Park, Parkside
 const PLAZA = { bx0: 2, by0: 3, bx1: 3, by1: 3 }; // 2x1 Financial Plaza, Downtown
-const YARD = { bx0: 11, by0: 12, bx1: 12, by1: 12 }; // 2x1 container yard, Harbor
+const YARD = { bx0: 13, by0: 14, bx1: 14, by1: 14 }; // 2x1 container yard, Harbor
 const FIXED = {
     '12,1': { tpl: 'bayStub', rot: 0, bay: 'spray' }, // Parkside Spray-B-Gone
     '3,9': { tpl: 'bayAlley', rot: 0, bay: 'spray' }, // Midtown alley Spray-B-Gone
     '9,9': { tpl: 'bayAlley', rot: 0, bay: 'bomb' }, // Harbor warehouse alley bomb shop
     '1,8': { tpl: 'U', rot: 0, turf: '#7c2d92' }, // Midtown gang courtyards (purple)
-    '5,11': { tpl: 'U', rot: 2, turf: '#be123c' } // (crimson)
+    '5,12': { tpl: 'U', rot: 2, turf: '#be123c' } // (crimson)
 };
 
 // Container yard (7x3 tiles): C container  B export shed  Y export bay  T battle tank  . concrete
@@ -106,8 +116,8 @@ const COMPOUND_TILES = 2;
 // the golden run. Keep this property when moving a compound (tests/respawn.test.js pins it via the golden snapshot).
 const COMPOUNDS = [
     { id: 'hospital-west', kind: 'hospital', name: 'CITY GENERAL', bx: 0, by: 2 },
-    { id: 'precinct-west', kind: 'precinct', name: 'NBPD MIDTOWN PRECINCT', bx: 2, by: 11 },
-    { id: 'hospital-east', kind: 'hospital', name: 'NEON BAY GENERAL - PARKSIDE', bx: 11, by: 2 },
+    { id: 'precinct-west', kind: 'precinct', name: 'NBPD MIDTOWN PRECINCT', bx: 2, by: 12 },
+    { id: 'hospital-east', kind: 'hospital', name: 'NEON BAY GENERAL - PARKSIDE', bx: 12, by: 2 },
     { id: 'precinct-east', kind: 'precinct', name: 'NBPD HARBOR PRECINCT', bx: 12, by: 10 },
     // Firehouses (PR 17): one on each bank, on plain plaza blocks the seeded pedestrian spawner never samples (so the
     // golden RNG stream is untouched; verified by tests/firehouse.test.js). CENTRAL sits central-west; HARBOR sits on
@@ -213,6 +223,7 @@ const WICKET_W = 30; // pedestrian gate width (the walker radius is 11 -> 22 px 
 export const LANDMARKS = {
     playerSpawn: { x: 0, y: 0 },
     parkRect: { x0: 0, y0: 0, x1: 0, y1: 0 }, // tile bounds, inclusive
+    parkwayRect: { x0: 0, y0: 0, x1: 0, y1: 0 }, // Crosstown Parkway band (tile bounds), all zeros without a band
     plazaRect: { x0: 0, y0: 0, x1: 0, y1: 0 },
     yardRect: { x0: 0, y0: 0, x1: 0, y1: 0 },
     parkCenter: { x: 0, y: 0 },
@@ -751,11 +762,11 @@ const PARKING_LOTS = [
         id: 'harbor-yard',
         district: 3,
         apron: APRON.LOT_HARBOR,
-        bx: 11,
-        by: 11,
-        tiles: [47, 47, 49, 49], // directly north of the container yard
+        bx: 13,
+        by: 13,
+        tiles: [55, 55, 57, 57], // directly north of the container yard
         drive: [],
-        mouth: [48.5, 50],
+        mouth: [56.5, 58],
         cars: ['van', 'hauler', 'van', 'hauler', 'van', 'hauler']
     }
 ];
@@ -835,6 +846,66 @@ function stampParkingLots() {
     }
 }
 
+// 1b. Bay inlets. Stamped BEFORE any block template so a flooded block is simply never stamped, and before carveRiver()
+// so the seawall / ladder pass walls every new water edge for free. Avenue tiles are skipped: a block never contains
+// one, but the ring tile 1 does not either, and neither may become water.
+function stampInlets() {
+    for (const r of INLETS)
+        for (let ty = Math.max(1, r.y0); ty <= Math.min(MAP_SIZE - 2, r.y1); ty++)
+            for (let tx = Math.max(1, r.x0); tx <= Math.min(MAP_SIZE - 2, r.x1); tx++) {
+                if (tx % 4 === 2 || ty % 4 === 2) continue; // never an avenue (those become causeways)
+                setTile(tx, ty, T_WATER, null);
+            }
+    // A flood can strand a one-tile pavement sliver in open water. Flood any ground tile that is next to water and has no
+    // walk neighbour left (a building counts as one: its setback strip is walkable once applySetbacks runs). Repeat to
+    // settle, so the walk graph never grows an island component.
+    const walkish = (t) => t === T_PAVEMENT || t === T_GRASS || t === T_ALLEY || t === T_ROAD_X || t === T_BLDG;
+    for (let pass = 0; pass < 4; pass++) {
+        const strip = [];
+        for (const r of INLETS)
+            for (let ty = Math.max(1, r.y0); ty <= Math.min(MAP_SIZE - 2, r.y1); ty++)
+                for (let tx = Math.max(1, r.x0); tx <= Math.min(MAP_SIZE - 2, r.x1); tx++) {
+                    const t = mapGrid[ty][tx];
+                    if (t === T_WATER || !(t === T_PAVEMENT || t === T_GRASS || t === T_ALLEY)) continue;
+                    let water = false;
+                    let walk = false;
+                    for (const dv of DIR_VECS) {
+                        const n = mapGrid[ty + dv.dy]?.[tx + dv.dx];
+                        if (n === T_WATER) water = true;
+                        else if (walkish(n)) walk = true;
+                    }
+                    if (water && !walk) strip.push([tx, ty]);
+                }
+        if (!strip.length) break;
+        for (const [tx, ty] of strip) setTile(tx, ty, T_WATER, null);
+    }
+}
+
+// 3f2. The Crosstown Parkway band: park strip / expressway / park + service aprons, stamped over the whole block row.
+// The avenue tiles between the blocks are left alone, so the avenue crossing the band stays continuous and the
+// expressway itself runs unbroken from coast to coast. Must run before carveRiver(), which turns row 48 into a bridge
+// where it crosses the channel.
+function stampParkway() {
+    if (!PARKWAY) return;
+    const { promenade, expressway, park } = PARKWAY;
+    for (let bx = 0; bx < BLOCKS; bx++) {
+        if (bx === CHANNEL_COL) continue; // the channel carves its own column afterwards
+        const x0 = blockOrigin(bx);
+        for (let i = 0; i < 3; i++) {
+            const tx = x0 + i;
+            setTile(tx, promenade, T_GRASS);
+            setTile(tx, expressway, T_ROAD_H);
+            setTile(tx, park, T_GRASS);
+        }
+    }
+    Object.assign(LANDMARKS.parkwayRect, {
+        x0: 2,
+        y0: PARKWAY.y0,
+        x1: MAP_SIZE - 3,
+        y1: PARKWAY.y1
+    });
+}
+
 export function buildCity() {
     resetLamps();
     bays.length = 0;
@@ -876,6 +947,9 @@ export function buildCity() {
         }
     }
 
+    // 1b. Stepped coastline: bay inlets bite into whole blocks (never an avenue), before any template can stamp there.
+    stampInlets();
+
     const inSuper = (bx, by, S) => bx >= S.bx0 && bx <= S.bx1 && by >= S.by0 && by <= S.by1;
 
     // 2. Regular blocks
@@ -885,6 +959,8 @@ export function buildCity() {
             if (inSuper(bx, by, MALL_DEF)) continue; // PR 19 Galleria: a 2x2 superblock swallowed below
             if (COMPOUND_BLOCKS.has(`${bx},${by}`)) continue; // hospitals / police precincts (stamped below)
             if (bx === BANK_DEF.bx && by === BANK_DEF.by) continue; // PR 19 Bank (stamped explicitly)
+            if (inParkwayBlock(by)) continue; // the Crosstown Parkway owns this whole block row
+            if (inletCoversBlock(bx, by)) continue; // flooded by a bay inlet
             const x0 = blockOrigin(bx);
             const y0 = blockOrigin(by);
             const d = districtAtTile(x0 + 1, y0 + 1);
@@ -975,7 +1051,8 @@ export function buildCity() {
     Object.assign(LANDMARKS.yardRect, { x0: yx0, y0: yy0, x1: yx0 + 6, y1: yy0 + 2 });
     registerBay('export', yx0 + 3, yy0 + 1);
 
-    // 3d. The river, its bridges and the broken drawbridge
+    // 3d. The Crosstown Parkway band (park / expressway / park), then the river, its bridges and the broken drawbridge.
+    stampParkway();
     carveRiver();
 
     // 3e. Hospitals and police precincts: one of each on every river bank (L-shaped building + apron / impound yard)
@@ -1166,12 +1243,15 @@ function normaliseJunctions() {
     for (let ty = 1; ty < MAP_SIZE - 1; ty++)
         for (let tx = 1; tx < MAP_SIZE - 1; tx++) {
             if (!isRoadTileType(mapGrid[ty][tx]) || mapGrid[ty][tx] === T_ROAD_X || bldgMeta[ty][tx]) continue;
-            const ns = isRoadCell(tx, ty - 1) && isRoadCell(tx, ty + 1);
-            const ew = isRoadCell(tx - 1, ty) && isRoadCell(tx + 1, ty);
-            if (!ns && !ew) mapGrid[ty][tx] = T_ROAD_X;
-            else if (ns && !ew) mapGrid[ty][tx] = T_ROAD_V;
-            else if (ew && !ns) mapGrid[ty][tx] = T_ROAD_H;
-            else mapGrid[ty][tx] = T_ROAD_X;
+            const n = isRoadCell(tx, ty - 1);
+            const s = isRoadCell(tx, ty + 1);
+            const e = isRoadCell(tx + 1, ty);
+            const w = isRoadCell(tx - 1, ty);
+            const arms = (n ? 1 : 0) + (s ? 1 : 0) + (e ? 1 : 0) + (w ? 1 : 0);
+            if (arms >= 3) mapGrid[ty][tx] = T_ROAD_X;
+            else if (n && s) mapGrid[ty][tx] = T_ROAD_V;
+            else if (e && w) mapGrid[ty][tx] = T_ROAD_H;
+            else mapGrid[ty][tx] = T_ROAD_X; // corner or stub end
         }
 }
 
@@ -1410,7 +1490,7 @@ export function walkBlockedAt(wx, wy, radius, level = 0, z = 0) {
 const walkPoint = (px, py) => offWorld(px, py) || isWallPoint(px, py) || !!lowBarrierAt(px, py, 0, true);
 
 // --- ROAD LANE & AI NAVIGATION HELPERS ---
-export { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType, junctionKey };
+export { DIR_VECS, LANE_OFFSET, getLaneCoord, isRoadCell, isRoadTileType, junctionKey, speedMulAt };
 
 export function normalizeAngle(a) {
     return Math.atan2(Math.sin(a), Math.cos(a));
@@ -1544,7 +1624,7 @@ export function pickRoadSpawnNear(cx, cy, minDist, maxDist) {
 
 // Any lane on the map (initial population)
 export function pickRoadSpawnAnywhere() {
-    for (let tries = 0; tries < 40; tries++) {
+    for (let tries = 0; tries < 60; tries++) {
         const spot = laneSpawnAt(
             2 + Math.floor(simRand() * (MAP_SIZE - 4)),
             2 + Math.floor(simRand() * (MAP_SIZE - 4))

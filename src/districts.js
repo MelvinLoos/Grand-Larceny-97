@@ -1,4 +1,4 @@
-import { DISTRICT_SPLIT, TILE } from './config.js';
+import { DISTRICT_SPLIT, DISTRICT_SPLIT_Y, PARKWAY_ROW, TILE, blockOrigin } from './config.js';
 import { PAPER, shade } from './palette.js';
 import { simRand } from './sim/rng.js';
 
@@ -111,10 +111,22 @@ export const DISTRICTS = [
 ];
 
 export function districtAtTile(tx, ty) {
-    return (tx >= DISTRICT_SPLIT ? 1 : 0) + (ty >= DISTRICT_SPLIT ? 2 : 0);
+    return (tx >= DISTRICT_SPLIT ? 1 : 0) + (ty >= DISTRICT_SPLIT_Y ? 2 : 0);
 }
 export function getDistrictAt(wx, wy) {
     return districtAtTile(Math.floor(wx / TILE), Math.floor(wy / TILE));
+}
+
+// --- THE CROSSTOWN PARKWAY BAND ---
+// The band is not a fifth district: district ids stay 0..3 so every `DISTRICTS[d]` reader (vehicle mixes, ped palettes,
+// HUD banners, building looks) keeps working untouched. It gets its own ground palette here instead, and `groundAt` is
+// the single place that decides which palette a tile paints with.
+export const PARKWAY_GROUND = { road: '#3f4147', walk: '#ccd2cb', concrete: true, tiled: false };
+export const isParkwayTile = (tx, ty) =>
+    PARKWAY_ROW >= 0 && ty >= blockOrigin(PARKWAY_ROW) && ty <= blockOrigin(PARKWAY_ROW) + 2;
+export function groundAt(tx, ty) {
+    if (isParkwayTile(tx, ty)) return PARKWAY_GROUND;
+    return DISTRICTS[districtAtTile(tx, ty)].ground;
 }
 
 // Weighted pick from a { key: weight } table

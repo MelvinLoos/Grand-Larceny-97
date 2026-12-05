@@ -3,8 +3,7 @@
 import { simRand } from './sim/rng.js';
 // --- CONFIGURATION & CONSTANTS ---
 export const TILE = 144; // Size of one city tile in world pixels
-export const MAP_SIZE = 60; // city grid side in tiles (60 -> 8640 x 8640 world)
-export const DISTRICT_SPLIT = 30; // avenue that splits the city into 4 quadrant districts
+export const MAP_SIZE = 96; // city grid side in tiles (96 -> 13,824 x 13,824 world)
 export const WORLD_SIZE = TILE * MAP_SIZE;
 // Block grid: one 3x3 block per four tiles, separated by a one-tile avenue, with a one-tile promenade /
 // water ring outside the outermost avenue (tiles 0 and MAP_SIZE-1 are sea). Derived, so MAP_SIZE is the only knob:
@@ -12,11 +11,20 @@ export const WORLD_SIZE = TILE * MAP_SIZE;
 export const BLOCKS = (MAP_SIZE - 4) / 4;
 // Top-left tile of block n on either axis. Block n occupies blockOrigin(n) .. blockOrigin(n) + 2, then an avenue.
 export const blockOrigin = (n) => 3 + 4 * n;
-// The Neon Bay channel swallows one whole block column, so both banks keep a continuous avenue. Shared by river.js
-// (geometry) and sim/barge.js (quays, crossing arms) so neither has to import the other.
-export const CHANNEL_COL = 6;
+// --- WORLD LAYOUT (authored map data) ---
+// The four boroughs are 11 x 11 blocks each. The Neon Bay channel swallows one whole block column and the Crosstown
+// Parkway one whole block row, so both stay made of ordinary blocks: no avenue is ever cut and the road graph keeps its
+// single connected network. 96-tile city: channel column 11, parkway row 11 (both just west / north of centre).
+export const CHANNEL_COL = MAP_SIZE >= 80 ? 11 : 6;
+export const PARKWAY_ROW = MAP_SIZE >= 80 ? 11 : -1; // -1: no crosstown band (the 60-tile city predates it)
 export const CHANNEL_X0 = blockOrigin(CHANNEL_COL);
 export const CHANNEL_X1 = CHANNEL_X0 + 2;
+// District boundaries: east of the channel's east bank, south of the parkway band.
+export const DISTRICT_SPLIT = CHANNEL_X1 + 1;
+export const DISTRICT_SPLIT_Y = PARKWAY_ROW < 0 ? MAP_SIZE / 2 : blockOrigin(PARKWAY_ROW) + 3;
+// The expressway itself: the middle tile row of the parkway band (-1 when there is no band). Traffic AI cruises faster
+// here (world/lanes.js speedMulAt).
+export const EXPRESSWAY_ROW = PARKWAY_ROW < 0 ? -1 : blockOrigin(PARKWAY_ROW) + 1;
 if (!Number.isInteger(BLOCKS) || BLOCKS < 1)
     throw new Error(`MAP_SIZE (${MAP_SIZE}) must be 4 * blocks + 4 so the avenue/block grid closes exactly`);
 // The district id column and several packed tile keys are stored in typed arrays; keep the map inside their range.

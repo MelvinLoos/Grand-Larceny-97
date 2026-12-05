@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 const T = 144;
@@ -40,10 +41,10 @@ describe('cutaway interiors — geometry & collision', () => {
         const { LANDMARKS } = sim.city;
         const tile = (v) => Math.floor(v / T);
         const shopTiles = new Set();
-        for (const s of interiors.INTERIORS) for (const { tx, ty } of s.tiles) shopTiles.add(ty * 60 + tx);
+        for (const s of interiors.INTERIORS) for (const { tx, ty } of s.tiles) shopTiles.add(ty * MAP_SIZE + tx);
         for (const c of [...LANDMARKS.hospitals, ...LANDMARKS.precincts, ...LANDMARKS.firehouses])
             for (let ty = c.ty; ty <= c.ty + 2; ty++)
-                for (let tx = c.tx; tx <= c.tx + 2; tx++) expect(shopTiles.has(ty * 60 + tx)).toBe(false);
+                for (let tx = c.tx; tx <= c.tx + 2; tx++) expect(shopTiles.has(ty * MAP_SIZE + tx)).toBe(false);
         for (const ph of sim.state.payphones) expect(shopTiles.has(tile(ph.y) * 60 + tile(ph.x))).toBe(false);
         for (const pk of LANDMARKS.pickups) expect(shopTiles.has(tile(pk.y) * 60 + tile(pk.x))).toBe(false);
         for (const b of sim.state.bays) expect(shopTiles.has(b.ty * 60 + b.tx)).toBe(false);
@@ -53,7 +54,7 @@ describe('cutaway interiors — geometry & collision', () => {
         const { sim, interiors, roadgraph } = await open();
         for (const s of interiors.INTERIORS) {
             for (const { tx, ty } of s.tiles) {
-                expect(roadgraph.walkNodeAt[ty * 60 + tx]).toBeGreaterThanOrEqual(0);
+                expect(roadgraph.walkNodeAt[ty * MAP_SIZE + tx]).toBeGreaterThanOrEqual(0);
                 expect(sim.state.bldgMeta[ty][tx].fp).toBeTruthy();
             }
             const inside = interiors.shopToWorld(s, s.L / 2, s.D / 2);

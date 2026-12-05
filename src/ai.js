@@ -8,6 +8,7 @@ import {
     isRoadCell,
     isRoadTileType,
     junctionKey,
+    speedMulAt,
     normalizeAngle,
     policeFlowDist,
     tileAtWorld
@@ -218,7 +219,7 @@ export function updateTrafficCarAI(c, dt) {
     const trac = tractionAt(c.x, c.y);
 
     let targetX, targetY;
-    let desiredSpeed = c.cruiseSpeed * tem.cruise;
+    let desiredSpeed = c.cruiseSpeed * tem.cruise * speedMulAt(tx, ty);
     let hard = false; // a genuine emergency stop this frame: brake hard, maybe honk
     let legalHold = false; // legally waiting (red / amber / box / left-turn / preemption)
     let inBox = false;

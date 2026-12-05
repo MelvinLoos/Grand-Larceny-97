@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 const T = 144;
@@ -54,10 +55,10 @@ describe('PR 19 — Neon Galleria Mall & Neon Bay Reserve Bank', () => {
         // centre tile is NOT a walk node; a perimeter tile (touching the north avenue) IS
         const ctx0 = Math.floor(cx / T);
         const cty0 = Math.floor(cy / T);
-        expect(roadgraph.walkNodeAt[cty0 * 60 + ctx0]).toBe(-1);
+        expect(roadgraph.walkNodeAt[cty0 * MAP_SIZE + ctx0]).toBe(-1);
         const ptx = ctx0;
         const pty = Math.floor(m.block.y0 / T); // north row (touches the avenue tile above)
-        expect(roadgraph.walkNodeAt[pty * 60 + ptx]).toBeGreaterThanOrEqual(0);
+        expect(roadgraph.walkNodeAt[pty * MAP_SIZE + ptx]).toBeGreaterThanOrEqual(0);
         // sidewalk: the 48 px ring is walkable, the footprint centre is not
         expect(sim.city.isSidewalkAt(cx, cy)).toBe(false);
         expect(sim.city.isSidewalkAt(cx, m.block.y0 + 20)).toBe(true);

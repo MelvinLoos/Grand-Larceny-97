@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 const T = 144;
@@ -422,27 +423,24 @@ describe('PR 22.5 merged dual-beacon housings', () => {
         }
         expect(painted).toBeGreaterThan(480);
         expect(skipped).toBeGreaterThan(100);
-        // the measured bleed sites on seed 1997: border, Central Park ring, Financial Plaza, Galleria, container yard
-        for (const [tx, ty, dir] of [
-            [6, 2, 1],
-            [2, 6, 0],
-            [42, 14, 3],
-            [14, 14, 3],
-            [38, 18, 2],
-            [22, 34, 3],
-            [18, 38, 2],
-            [50, 50, 3]
-        ]) {
-            const v = DIR_VECS[dir];
-            expect(signals.signalAt(tx, ty)).toBeTruthy();
-            expect(allRoad(tx, ty)).toBe(false);
-            // the approach tile the glyph would have been painted on really was kerb / park / slab
-            expect(road.has(tileAt((tx - v.dx + 0.5) * TILE, (ty - v.dy + 0.5) * TILE))).toBe(false);
-            expect(m.markable(tx, ty, dir)).toBe(false);
+        // Bleed sites are data-driven rather than pinned to seed-specific tiles: any approach of a non-4-way junction
+        // whose glyph would land on kerb / park / slab (the border ring, Central Park, the plaza ring, the container yard,
+        // the Crosstown Parkway band) must be skipped, and at least one such site must exist in this city.
+        let bleedSites = 0;
+        let threeWayOnAsphalt = 0;
+        for (const rec of signals.getSignals()) {
+            if (allRoad(rec.tx, rec.ty)) continue;
+            for (let dir = 0; dir < 4; dir++) {
+                if (!(rec.dirs & (1 << dir))) continue;
+                const v = DIR_VECS[dir];
+                const approach = road.has(tileAt((rec.tx - v.dx + 0.5) * TILE, (rec.ty - v.dy + 0.5) * TILE));
+                expect(m.markable(rec.tx, rec.ty, dir)).toBe(false); // the 4-way rule alone filters every one of these
+                if (!approach) bleedSites++;
+                else if (m.markFitsRoad(rec.tx, rec.ty, dir)) threeWayOnAsphalt++;
+            }
         }
-        // a 3-way whose approach tile IS asphalt is still filtered by the 4-way rule alone
-        expect(m.markFitsRoad(26, 6, 0)).toBe(true);
-        expect(m.markable(26, 6, 0)).toBe(false);
+        expect(bleedSites).toBeGreaterThan(0);
+        expect(threeWayOnAsphalt).toBeGreaterThan(0);
     });
 
     it('keeps the road paint subdued: embedded inlay colours, never lamp-bright', async () => {
@@ -527,7 +525,7 @@ describe('PR 22 district surface lots and park/walk A-Life', () => {
             for (let ty = r.y0; ty <= r.y1; ty++)
                 for (let tx = r.x0; tx <= r.x1; tx++) {
                     expect(sim.state.mapGrid[ty][tx]).toBe(sim.config.T_PAVEMENT);
-                    expect(apron[ty * 60 + tx]).toBe(lot.apron);
+                    expect(apron[ty * MAP_SIZE + tx]).toBe(lot.apron);
                 }
             const wx0 = r.x0 * T;
             const wy0 = r.y0 * T;

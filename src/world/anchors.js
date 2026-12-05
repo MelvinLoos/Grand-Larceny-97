@@ -21,7 +21,7 @@ export const AK = {
     FIRE_BAY: 16
 };
 
-export const MAX_ANCHORS = 4096;
+export const MAX_ANCHORS = 8192;
 
 export const anchors = {
     x: new Float32Array(MAX_ANCHORS),

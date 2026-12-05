@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 // Small deterministic generator so the property tests do not depend on the sim RNG
@@ -106,15 +107,15 @@ describe('chunk table', () => {
     it('maps world positions to 16x16-tile chunks, clamping off-map points', async () => {
         await boot(1997, { populate: false });
         const c = await import('../src/world/chunks.js');
-        expect([c.CHUNKS_X, c.CHUNKS_Y, c.CHUNK_PX]).toEqual([4, 4, 2304]);
+        expect([c.CHUNKS_X, c.CHUNKS_Y, c.CHUNK_PX]).toEqual([6, 6, 2304]);
         expect(c.chunkOf(0, 0)).toBe(0);
         expect(c.chunkOf(2303.9, 0)).toBe(0);
         expect(c.chunkOf(2304, 0)).toBe(1);
-        expect(c.chunkOf(0, 2304)).toBe(4);
-        expect(c.chunkOf(59 * 144, 59 * 144)).toBe(15);
+        expect(c.chunkOf(0, 2304)).toBe(6); // one row of chunks down (CHUNKS_X per row)
+        expect(c.chunkOf((MAP_SIZE - 1) * 144, (MAP_SIZE - 1) * 144)).toBe(35);
         expect(c.chunkOf(-100, -100)).toBe(0);
-        expect(c.chunkOf(1e6, 1e6)).toBe(15);
-        expect(c.chunkOfTile(17, 33)).toBe(2 * 4 + 1);
+        expect(c.chunkOf(1e6, 1e6)).toBe(35);
+        expect(c.chunkOfTile(17, 33)).toBe(2 * 6 + 1);
     });
 
     it('counts living cars per chunk', async () => {
@@ -177,7 +178,7 @@ describe('road graph', () => {
         for (let n = 0; n < N.count; n++) {
             const out = N.start[n + 1] - N.start[n];
             expect(out).toBeGreaterThanOrEqual(2);
-            expect(g.roadNodeAt[N.ty[n] * 60 + N.tx[n]]).toBe(n);
+            expect(g.roadNodeAt[N.ty[n] * MAP_SIZE + N.tx[n]]).toBe(n);
         }
     });
 
@@ -215,9 +216,9 @@ describe('road graph', () => {
             if (E.flags[e] & RE.BRIDGE) bridge.push(e);
             if (E.flags[e] & RE.STUNT_RAMP) stunt.push(e);
         }
-        expect(bridge.length).toBe(6); // 3 bridges x 2 directions
+        expect(bridge.length).toBe(12); // 6 deck rows x 2 directions
         expect(
-            bridge.every((e) => N.ty[E.from[e]] === N.ty[E.to[e]] && sim.river.RIVER.bridges.includes(N.ty[E.from[e]]))
+            bridge.every((e) => N.ty[E.from[e]] === N.ty[E.to[e]] && sim.river.RIVER.decks.includes(N.ty[E.from[e]])) // bascule + fixed decks
         ).toBe(true);
         expect(stunt.length).toBe(2);
         for (const e of stunt) {
@@ -291,7 +292,7 @@ describe('walk graph', () => {
         const spawn = sim.city.LANDMARKS.playerSpawn;
         const spots = [spawn, ...sim.state.payphones, ...sim.city.LANDMARKS.pickups];
         for (const p of spots) {
-            const id = g.walkNodeAt[Math.floor(p.y / 144) * 60 + Math.floor(p.x / 144)];
+            const id = g.walkNodeAt[Math.floor(p.y / 144) * MAP_SIZE + Math.floor(p.x / 144)];
             expect(id).toBeGreaterThanOrEqual(0);
         }
     });

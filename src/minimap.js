@@ -13,7 +13,7 @@ import {
     isSolidTile
 } from './config.js';
 import { LANDMARKS } from './city.js';
-import { DISTRICTS, districtAtTile } from './districts.js';
+import { DISTRICTS, groundAt } from './districts.js';
 import { HAZARD, INK, PAPER, ROUTE, WATER } from './palette.js';
 import { RIVER, isChannel } from './river.js';
 import { QUAYS, barge } from './sim/barge.js';
@@ -28,7 +28,7 @@ import { trophyPos } from './sim/trophy.js';
 import { refreshSurfaces } from './records.js';
 
 // --- RADAR + FOLD-OUT CITY MAP ---
-const PX = 20; // baked pixels per tile: a 1200x1200 city base stays crisp when zoomed to street level
+const PX = MAP_SIZE * 20 <= 2048 ? 20 : 16; // baked pixels per tile: the city base must stay a crisp, sane texture
 let bake = null;
 
 function bakeCity() {
@@ -38,7 +38,7 @@ function bakeCity() {
     for (let ty = 0; ty < MAP_SIZE; ty++) {
         for (let tx = 0; tx < MAP_SIZE; tx++) {
             const t = mapGrid[ty][tx];
-            const d = DISTRICTS[districtAtTile(tx, ty)];
+            const gd = groundAt(tx, ty);
             let col;
             const river = isChannel(tx, ty);
             if (t === T_WATER)
@@ -56,8 +56,8 @@ function bakeCity() {
                 const lot = apron[ty * MAP_SIZE + tx];
                 if (lot >= APRON.LOT_DOWNTOWN) {
                     col = '#34373d'; // PR 22 surface lot: dark asphalt on the fold-out map
-                } else col = d.ground.walk;
-            } else col = d.ground.road;
+                } else col = gd.walk;
+            } else col = gd.road;
             g.fillStyle = col;
             g.fillRect(tx * PX, ty * PX, PX, PX);
             if (t === T_PAVEMENT && apron[ty * MAP_SIZE + tx] >= APRON.LOT_DOWNTOWN) {

@@ -33,10 +33,13 @@ export const PHASE_NAME = ['CLOSED', 'WARNING', 'LIFTING', 'OPEN', 'LOWERING'];
 // Timetable (seconds of sim time from boot). The first departure is past the 10 s golden run and the 25 s
 // weather-free window, so nothing moves, sounds or spawns while the golden snapshot is taken.
 export const FIRST_DEPART = 22;
-// One leg is one full channel crossing. Scale the slot with the map so a longer river still sails its whole run and
-// loads inside a single slot (at 60 tiles this is exactly the original 92 s: ~78 s of sailing + a 14 s loading window).
-export const LEG_SLOT = Math.round((92 * MAP_SIZE) / 60);
 export const BARGE_SPEED = 130; // px/s
+// One leg is one full channel crossing. The slot has to cover the sailing time (which scales with the map) plus the
+// moored loading window plus the bascule holds on the way, so derive it from the berth rows instead of a literal.
+export const QUAY_ROW_N = 5;
+export const QUAY_ROW_S = MAP_SIZE >= 80 ? 91 : 54; // the south berth sits near the far coast
+const LEG_SPAN = (QUAY_ROW_S - QUAY_ROW_N) * TILE; // px between the two berths
+export const LEG_SLOT = Math.round(LEG_SPAN / BARGE_SPEED) + 34; // sail + load + up to three bridge holds
 const ACCEL = 40;
 const DECEL = 60;
 const HL = BARGE_L / 2; // 190
@@ -83,14 +86,18 @@ function makeQuay(id, row, bank) {
     };
 }
 
-export const QUAYS = [makeQuay('north', 5, 'west'), makeQuay('south', 54, 'east')];
+export const QUAYS = [makeQuay('north', QUAY_ROW_N, 'west'), makeQuay('south', QUAY_ROW_S, 'east')];
 const NORTH = QUAYS[0];
 const SOUTH = QUAYS[1];
 
 // The seawall segments a berth opens. river.carveRiver() skips exactly these walls / bollards, nothing else changes.
 export function isQuayMouth(tx, ty, d) {
-    if (d === 2 && tx === 27) return ty === 5 || ty === 6;
-    if (d === 0 && tx === 29) return ty === 54 || ty === 55;
+    for (const q of QUAYS) {
+        // the bank-side edge of the berth tiles is the Ro-Ro mouth (west bank -> d 2, east bank -> d 0)
+        const want = q.bank === 'west' ? 2 : 0;
+        if (d !== want || tx !== q.tiles[0][0]) continue;
+        if (ty === q.tiles[0][1] || ty === q.tiles[1][1]) return true;
+    }
     return false;
 }
 

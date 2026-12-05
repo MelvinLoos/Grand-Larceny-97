@@ -949,7 +949,7 @@ export function update(dt) {
                 // recycles a genuinely unsalvageable >9 s jam once it is safely off screen.
                 if (
                     c !== mission.targetEntity &&
-                    (c.wantRecycle || Math.hypot(c.x - player.x, c.y - player.y) > 1950) &&
+                    (c.wantRecycle || Math.hypot(c.x - player.x, c.y - player.y) > 2200) &&
                     !isOnScreen(c.x, c.y, 200)
                 ) {
                     c.wantRecycle = false;
@@ -1531,7 +1531,7 @@ export function update(dt) {
 
     // Keep city lively with ambient pedestrians
     if (life.enabled) updateCitizens();
-    if (peds.length < 75 && simRand() < dt * 2) {
+    if (peds.length < 90 && simRand() < dt * 2) {
         const lvl = Math.floor(player.wanted);
         const wants = lvl >= 2 && simRand() < 0.25 && footCopRoom(lvl);
         // with the living city on, a table citizen steps into the bubble; otherwise (or if none is in range) roll one.

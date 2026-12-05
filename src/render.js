@@ -20,7 +20,7 @@ import {
     T_ROAD_X,
     T_WATER
 } from './config.js';
-import { DISTRICTS, districtAtTile } from './districts.js';
+import { groundAt } from './districts.js';
 // The drawing context of the routine being baked: these Canvas 2D routines are art generators for the Pixi renderer and
 // only ever run onto offscreen canvases (see render/bake.js)
 let ctx = null;
@@ -824,7 +824,7 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
         ctx.fillRect(x, y, TILE + 1, TILE + 1);
         ctx.drawImage(GRIME.grass[(tx * 3 + ty * 5) % 3], x, y, TILE + 1, TILE + 1);
     } else if (t === T_PAVEMENT || t === T_BLDG) {
-        const gd = DISTRICTS[districtAtTile(tx, ty)].ground;
+        const gd = groundAt(tx, ty);
         ctx.fillStyle = gd.walk;
         ctx.fillRect(x, y, TILE + 1, TILE + 1);
         ctx.drawImage(GRIME.walk[(tx * 7 + ty * 3) & 3], x, y, TILE + 1, TILE + 1);
@@ -872,7 +872,7 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
         const lot = apronKind[ty * MAP_SIZE + tx];
         if (lot) {
             // compound forecourt / impound pad: the lot art replaces the dark mechanic-garage floor entirely
-            const gd = DISTRICTS[districtAtTile(tx, ty)].ground;
+            const gd = groundAt(tx, ty);
             drawApronTile(lot, apronEdge[ty * MAP_SIZE + tx], tx, ty, x, y, gd.walk);
         } else ctx.drawImage(bayFloorTile(), x, y, TILE + 1, TILE + 1);
         if (bay) {
@@ -886,7 +886,7 @@ export function drawGroundTile(tx, ty, t, x, y, nowMs, nowSec0, visibleBuildings
     } else if (t === T_ROAD_H && bldgMeta[ty][tx]?.kind === 'bridge') {
         drawBridgeDeck(ctx, tx, ty, x, y);
     } else if (t === T_ROAD_H || t === T_ROAD_V || t === T_ROAD_X) {
-        const gd = DISTRICTS[districtAtTile(tx, ty)].ground;
+        const gd = groundAt(tx, ty);
         const curb = gd.walk;
         ctx.fillStyle = gd.road;
         ctx.fillRect(x, y, TILE + 1, TILE + 1);

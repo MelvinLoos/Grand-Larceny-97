@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_SIZE } from '../src/config.js';
 import { boot } from './harness.js';
 
 const T = 144;
@@ -333,7 +334,7 @@ describe('PR 21 enemy weapon drops & hidden stashes', () => {
             expect(st.ttl).toBeUndefined(); // permanent: never expires
             const tx = Math.floor(st.x / T);
             const ty = Math.floor(st.y / T);
-            expect(roadgraph.walkNodeAt[ty * 60 + tx]).toBeGreaterThanOrEqual(0); // reachable on foot
+            expect(roadgraph.walkNodeAt[ty * MAP_SIZE + tx]).toBeGreaterThanOrEqual(0); // reachable on foot
         }
         const uzi = stashes.find((p) => p.slot === config.WIDX.uzi);
         const ux = Math.floor(uzi.x / T);
