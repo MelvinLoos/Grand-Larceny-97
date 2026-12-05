@@ -183,9 +183,18 @@ describe('street-smart pedestrians', () => {
     function curbSpot(sim) {
         const { TILE, MAP_SIZE, T_ROAD_X, T_PAVEMENT } = sim.config;
         const { mapGrid } = sim.state;
+        // A real crossing: the junction must be a full 4-way (the layout now has 3-arm T-junctions everywhere, and a
+        // ped crossing a T stem is a different gate), with pavement on the west side to stand on.
+        const isRoad = (t) => t >= 3 && t <= 5;
         for (let ty = 2; ty < MAP_SIZE - 2; ty++)
             for (let tx = 3; tx < MAP_SIZE - 2; tx++)
-                if (mapGrid[ty][tx] === T_ROAD_X && mapGrid[ty][tx - 1] === T_PAVEMENT) {
+                if (
+                    mapGrid[ty][tx] === T_ROAD_X &&
+                    mapGrid[ty][tx - 1] === T_PAVEMENT &&
+                    isRoad(mapGrid[ty][tx + 1]) &&
+                    isRoad(mapGrid[ty - 1][tx]) &&
+                    isRoad(mapGrid[ty + 1][tx])
+                ) {
                     const px = tx * TILE - 0.5; // a stride east (0.7-0.9 px) lands in the junction tile
                     const py = (ty + 0.5) * TILE;
                     if (sim.city.isSolidAt(px, py, 9)) continue;
@@ -209,11 +218,11 @@ describe('street-smart pedestrians', () => {
         player.y = spot.py;
         const car = sim.entities.createCar('bumbler', spot.px - 220, spot.py, 0, 'parked');
         sim.entities.addCar(car);
-        const ped = sim.entities.spawnRandomPed('civilian');
-
         // The script pins the walker at the curb and the car on its approach, so only the crossing gate can move
-        // the ped's tile: a step east is the single thing being tested.
+        // the ped's tile: a step east is the single thing being tested. A fresh walker per run keeps the two runs
+        // independent (a shared one would carry its wait/commit timers across).
         const run = (withCar, seed) => {
+            const ped = sim.entities.spawnRandomPed('civilian');
             ped.traitSeed = seed;
             let onRoad = false;
             for (let i = 0; i < 150; i++) {
@@ -231,9 +240,13 @@ describe('street-smart pedestrians', () => {
             return onRoad;
         };
 
-        // A seed whose walker is paying attention for the whole 2.5 s (the distraction window is its own test)
+        // Find a walker that behaves like a pedestrian: paying attention for the whole 2.5 s (the distraction window is
+        // its own test) and willing to step off the curb on a clear road. Temperament is a pure function of the seed, and
+        // a layout change shifts which seed gets which temperament, so the precondition is searched rather than assumed.
         let awake = 1;
-        while ([0, 0.5, 1, 1.5, 2, 2.5].some((t) => isDistracted(awake, t))) awake++;
+        const attentive = (s) => ![0, 0.5, 1, 1.5, 2, 2.5].some((t) => isDistracted(s, t));
+        while (awake < 24 && !(attentive(awake) && run(false, awake))) awake++;
+        expect(awake).toBeLessThan(24); // something has to walk like a pedestrian
 
         expect(run(true, awake)).toBe(false); // looks both ways (TTC) and stays on the curb
         expect(run(false, awake)).toBe(true); // clear road: steps off the curb

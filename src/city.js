@@ -99,14 +99,14 @@ const TEMPLATES = {
 };
 
 // Superblocks (block coords, inclusive) and fixed landmark blocks
-const PARK = { bx0: 9, by0: 3, bx1: 10, by1: 4 }; // 2x2 Central Park, Parkside
+const PARK = { bx0: 13, by0: 3, bx1: 15, by1: 4 }; // 3x2 Central Park, Parkside (a band, not a square)
 const PLAZA = { bx0: 2, by0: 3, bx1: 3, by1: 3 }; // 2x1 Financial Plaza, Downtown
 const YARD = { bx0: 13, by0: 14, bx1: 14, by1: 14 }; // 2x1 container yard, Harbor
 const FIXED = {
     '12,1': { tpl: 'bayStub', rot: 0, bay: 'spray' }, // Parkside Spray-B-Gone
-    '3,9': { tpl: 'bayAlley', rot: 0, bay: 'spray' }, // Midtown alley Spray-B-Gone
-    '9,9': { tpl: 'bayAlley', rot: 0, bay: 'bomb' }, // Harbor warehouse alley bomb shop
-    '1,8': { tpl: 'U', rot: 0, turf: '#7c2d92' }, // Midtown gang courtyards (purple)
+    '7,17': { tpl: 'bayAlley', rot: 0, bay: 'spray' }, // Midtown alley Spray-B-Gone
+    '20,15': { tpl: 'bayAlley', rot: 0, bay: 'bomb' }, // Harbor warehouse alley bomb shop
+    '1,19': { tpl: 'U', rot: 0, turf: '#7c2d92' }, // Midtown gang courtyards (purple)
     '5,12': { tpl: 'U', rot: 2, turf: '#be123c' } // (crimson)
 };
 
@@ -129,12 +129,12 @@ const COMPOUNDS = [
     { id: 'hospital-west', kind: 'hospital', name: 'CITY GENERAL', bx: 0, by: 2 },
     { id: 'precinct-west', kind: 'precinct', name: 'NBPD MIDTOWN PRECINCT', bx: 2, by: 12 },
     { id: 'hospital-east', kind: 'hospital', name: 'NEON BAY GENERAL - PARKSIDE', bx: 12, by: 2 },
-    { id: 'precinct-east', kind: 'precinct', name: 'NBPD HARBOR PRECINCT', bx: 12, by: 10 },
+    { id: 'precinct-east', kind: 'precinct', name: 'NBPD HARBOR PRECINCT', bx: 12, by: 18 },
     // Firehouses (PR 17): one on each bank, on plain plaza blocks the seeded pedestrian spawner never samples (so the
     // golden RNG stream is untouched; verified by tests/firehouse.test.js). CENTRAL sits central-west; HARBOR sits on
     // the dockyard block beside NBPD Harbor, > 4,600 px from Central Park so it never wakes during the golden run.
     { id: 'firehouse-west', kind: 'firehouse', name: 'NBFD CENTRAL', bx: 5, by: 5 },
-    { id: 'firehouse-east', kind: 'firehouse', name: 'NBFD HARBOR', bx: 13, by: 10 }
+    { id: 'firehouse-east', kind: 'firehouse', name: 'NBFD HARBOR', bx: 12, by: 20 }
 ];
 const COMPOUND_BLOCKS = new Set(COMPOUNDS.map((c) => `${c.bx},${c.by}`));
 // US CROSS HOSPITAL: a 0.42 clinical tower on the west, a 0.16 ER intake wing with a warm red canopy band, and the L
@@ -756,25 +756,25 @@ const PARKING_LOTS = [
         id: 'parkside-park',
         district: 1,
         apron: APRON.LOT_PARKSIDE,
-        bx: 8,
-        by: 5,
-        tiles: [35, 23, 37, 25], // one block south-west of Central Park
+        bx: 17,
+        by: 6,
+        tiles: [71, 27, 73, 29], // one block east of Central Park
         drive: [],
-        mouth: [36.5, 26],
+        mouth: [72.5, 30],
         cars: ['blitz', 'hellcrab', 'bumbler', 'blitz', 'hellcrab', 'cabbie']
     },
     {
         id: 'midtown-galleria',
         district: 2,
         apron: APRON.LOT_MIDTOWN,
-        bx: 4,
-        by: 7,
-        tiles: [19, 31, 21, 32], // directly north of the Galleria Mall
+        bx: 7,
+        by: 16,
+        tiles: [31, 67, 33, 68], // directly east of the Galleria Mall
         drive: [
-            [20, 33],
-            [21, 33]
-        ], // driveway across the sidewalk row; (19,33) is the Midtown payphone and stays untouched
-        mouth: [20.5, 34],
+            [32, 69],
+            [33, 69]
+        ],
+        mouth: [32.5, 70],
         cars: ['bumbler', 'cabbie', 'bumbler', 'cabbie', 'bumbler', 'cabbie']
     },
     {
@@ -893,27 +893,31 @@ function stampSuperblocks() {
                 }
         }
         if (s.mass) {
-            const [lx0, ly0, lx1, ly1] = s.mass.rect;
-            const base = buildingMeta(x0 + lx0, y0 + ly0, r);
-            const meta = {
-                ...base,
-                h: s.mass.h ?? Math.max(base.h, 0.42),
-                roof: s.mass.roof ?? base.roof,
-                wall: s.mass.wall ?? base.wall,
-                dark: s.mass.dark ?? base.dark,
-                neon: s.mass.neon ?? base.neon,
-                emblem: s.mass.emblem ?? null,
-                roofDetail: s.mass.roofDetail ?? null,
-                // one plate for the whole mass, and the renderer's per-frame dedupe origin
-                rect: {
-                    x0: (x0 + lx0) * TILE,
-                    y0: (y0 + ly0) * TILE,
-                    x1: (x0 + lx1 + 1) * TILE,
-                    y1: (y0 + ly1 + 1) * TILE
-                },
-                compound: { tx: x0 + lx0, ty: y0 + ly0 }
-            };
-            for (let j = ly0; j <= ly1; j++) for (let i = lx0; i <= lx1; i++) setTile(x0 + i, y0 + j, T_BLDG, meta);
+            // One shared meta per mass: render/scene.js draws a single roof plate for any meta carrying `rect` +
+            // `compound`, so a campus reads as ONE building while collision stays per-tile solid (no `fp`).
+            for (const m of Array.isArray(s.mass) ? s.mass : [s.mass]) {
+                const [lx0, ly0, lx1, ly1] = m.rect;
+                const base = buildingMeta(x0 + lx0, y0 + ly0, r);
+                const meta = {
+                    ...base,
+                    h: m.h ?? Math.max(base.h, 0.42),
+                    roof: m.roof ?? base.roof,
+                    wall: m.wall ?? base.wall,
+                    dark: m.dark ?? base.dark,
+                    neon: m.neon ?? base.neon,
+                    emblem: m.emblem ?? null,
+                    roofDetail: m.roofDetail ?? null,
+                    signText: m.sign ?? null,
+                    rect: {
+                        x0: (x0 + lx0) * TILE,
+                        y0: (y0 + ly0) * TILE,
+                        x1: (x0 + lx1 + 1) * TILE,
+                        y1: (y0 + ly1 + 1) * TILE
+                    },
+                    compound: { tx: x0 + lx0, ty: y0 + ly0 }
+                };
+                for (let j = ly0; j <= ly1; j++) for (let i = lx0; i <= lx1; i++) setTile(x0 + i, y0 + j, T_BLDG, meta);
+            }
         }
         // created on first use, so a table with no entries leaves the hashed LANDMARKS payload untouched
         (LANDMARKS.superblocks ??= []).push({
@@ -921,7 +925,8 @@ function stampSuperblocks() {
             district: s.district,
             kind: s.kind ?? 'campus',
             rect: { x0, y0, x1: blockOrigin(s.bx1) + 2, y1: blockOrigin(s.by1) + 2 },
-            x: ((x0 + blockOrigin(s.bx1) + 3) / 2) * TILE,
+            // the centre of the middle TILE, not the corner between two tiles: a spawn point must not straddle a wall
+            x: ((x0 + blockOrigin(s.bx1) + 3 + 1) / 2) * TILE,
             y: ((y0 + blockOrigin(s.by1) + 3) / 2) * TILE
         });
     }
@@ -967,10 +972,14 @@ function stampHubs() {
             tx: blocks[0].tx,
             ty: blocks[0].ty,
             rect,
-            x: ((rect.x0 + rect.x1) / 2) * TILE,
-            y: ((rect.y0 + rect.y1) / 2) * TILE
+            // the centre of the middle TILE (rect.x1 is inclusive, so + 1 keeps the half-tile offset)
+            x: ((rect.x0 + rect.x1 + 1) / 2) * TILE,
+            y: ((rect.y0 + rect.y1 + 1) / 2) * TILE
         });
-        LANDMARKS.foliageClear.push({ x: ((rect.x0 + rect.x1) / 2) * TILE, y: ((rect.y0 + rect.y1) / 2) * TILE });
+        LANDMARKS.foliageClear.push({
+            x: ((rect.x0 + rect.x1 + 1) / 2) * TILE,
+            y: ((rect.y0 + rect.y1 + 1) / 2) * TILE
+        });
     }
 }
 

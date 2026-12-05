@@ -374,3 +374,34 @@ describe('district hubs (world/plan.js)', () => {
         }
     });
 });
+
+describe('borough identity (re-homed content)', () => {
+    it('every named landmark sits in the borough its name promises', async () => {
+        const { sim } = await open(false);
+        const { LANDMARKS } = sim.city;
+        const { districtAtTile } = await import('../src/districts.js');
+        const sh = await import('../src/safehouses.js');
+        const at = (wx, wy) => districtAtTile(Math.floor(wx / T), Math.floor(wy / T));
+        // 0 Downtown, 1 Parkside, 2 Red Light Midtown, 3 Harbor Industrial
+        const park = LANDMARKS.parkRect;
+        expect(at((park.x0 + 1) * T, (park.y0 + 1) * T)).toBe(1); // CENTRAL PARK is Parkside's
+        expect(at(LANDMARKS.malls[0].x, LANDMARKS.malls[0].y)).toBe(2); // the Galleria is Midtown retail
+        expect(at(LANDMARKS.banks[0].x, LANDMARKS.banks[0].y)).toBe(0); // the Reserve is Downtown finance
+        expect(at((LANDMARKS.yardRect.x0 + 1) * T, (LANDMARKS.yardRect.y0 + 1) * T)).toBe(3); // container yard
+        const want = {
+            'CITY GENERAL': 0,
+            'NBPD MIDTOWN PRECINCT': 2,
+            'NEON BAY GENERAL - PARKSIDE': 1,
+            'NBPD HARBOR PRECINCT': 3,
+            'NBFD CENTRAL': 0,
+            'NBFD HARBOR': 3
+        };
+        for (const c of [...LANDMARKS.hospitals, ...LANDMARKS.precincts, ...LANDMARKS.firehouses])
+            expect([c.name, at(c.x, c.y)]).toEqual([c.name, want[c.name]]);
+        for (const h of sh.SAFEHOUSES)
+            expect([h.id, at(h.rect.x0 + 8, h.rect.y0 + 8)]).toEqual([h.id, h.district]);
+        for (const lot of LANDMARKS.parkingLots)
+            expect([lot.id, at(lot.world.x0 + T, lot.world.y0 + T)]).toEqual([lot.id, lot.district]);
+        for (const h of LANDMARKS.hubs) expect([h.id, at(h.x, h.y)]).toEqual([h.id, h.district]);
+    });
+});

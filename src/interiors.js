@@ -454,10 +454,10 @@ export const MALL_DEF = {
     id: 'mall',
     kind: 'mall',
     name: 'NEON GALLERIA',
-    bx0: 4,
-    by0: 8,
-    bx1: 5,
-    by1: 9,
+    bx0: 5,
+    by0: 15,
+    bx1: 6,
+    by1: 16,
     size: 2,
     face: 3
 };

@@ -149,15 +149,188 @@ export function crossesPrimaryArterial(s) {
 /**
  * @typedef {{ lx0: number, ly0: number, lx1: number, ly1: number, ch: string, side?: number }} SuperRect
  * @typedef {{
+ *   rect: [number, number, number, number], h?: number, roof?: string, wall?: string, dark?: string,
+ *   sign?: string, emblem?: string, roofDetail?: string, neon?: string
+ * }} SuperMass
+ * @typedef {{
  *   id: string, district: number, kind?: string,
  *   bx0: number, by0: number, bx1: number, by1: number,
- *   blocks: SuperRect[],
- *   mass?: { rect: [number, number, number, number], h?: number, roof?: string, wall?: string, dark?: string,
- *            sign?: string, emblem?: string, roofDetail?: string, neon?: string }
+ *   blocks: SuperRect[], mass?: SuperMass | SuperMass[]
  * }} Superblock
  */
 /** @type {Superblock[]} */
-export const SUPERBLOCKS = [];
+export const SUPERBLOCKS = [
+    // ---- DOWNTOWN FINANCIAL: big rectangular campuses, plaza forecourts --------------------------------
+    {
+        id: 'civic-campus',
+        district: 0,
+        kind: 'civic',
+        bx0: 0,
+        by0: 7,
+        bx1: 2,
+        by1: 8,
+        // a full plaza plate, one civic slab across both interior avenues, a service court in the south-east
+        blocks: [
+            [0, 0, 10, 6, 'p'],
+            [8, 2, 10, 4, 'Y']
+        ],
+        mass: { rect: [1, 1, 6, 5], h: 0.5, roof: '#8d9aa8', wall: '#76828f', dark: '#5b6673', sign: 'CIVIC' }
+    },
+    {
+        id: 'bank-hq',
+        district: 0,
+        kind: 'office',
+        bx0: 5,
+        by0: 7,
+        bx1: 6,
+        by1: 8,
+        // tower on the north half, service alley behind it, yard + armoured bay at the south
+        blocks: [
+            [0, 0, 6, 6, 'p'],
+            [0, 4, 6, 4, 'A'],
+            [0, 5, 6, 6, '.'],
+            [3, 5, 3, 6, 'Y']
+        ],
+        mass: { rect: [0, 0, 6, 3], h: 0.46, roof: '#6f7b8a', wall: '#5c6774', dark: '#464f5a', sign: 'RESERVE HQ' }
+    },
+    {
+        id: 'tower-block',
+        district: 0,
+        kind: 'office',
+        bx0: 6,
+        by0: 5,
+        bx1: 7,
+        by1: 5,
+        // one tower across the interior avenue, open forecourt along the south
+        blocks: [
+            [0, 0, 6, 1, 'p'],
+            [0, 2, 6, 2, '.']
+        ],
+        mass: { rect: [1, 0, 5, 1], h: 0.58, roof: '#7d8d9c', wall: '#66737f', dark: '#4e5964', sign: 'VANGUARD ANNEX' }
+    },
+
+    // ---- HARBOR INDUSTRIAL: gated compounds, container grids, long sheds -------------------------------
+    {
+        id: 'pier-shed',
+        district: 3,
+        kind: 'warehouse',
+        bx0: 15,
+        by0: 13,
+        bx1: 16,
+        by1: 13,
+        // a long shed swallowing the interior avenue, truck bay on the apron
+        blocks: [
+            [0, 0, 6, 2, '.'],
+            [2, 2, 2, 2, 'Y']
+        ],
+        mass: { rect: [0, 0, 6, 1], h: 0.16, roof: '#8a4a2c', wall: '#7b4a34', dark: '#5e3626', sign: 'PIER 4 SHED' }
+    },
+    {
+        id: 'depot',
+        district: 3,
+        kind: 'warehouse',
+        bx0: 18,
+        by0: 15,
+        bx1: 19,
+        by1: 16,
+        // four container stacks around an open cross-shaped drive, loading bay at the crossing
+        blocks: [
+            [0, 0, 6, 6, '.'],
+            [0, 0, 2, 2, 'C'],
+            [4, 0, 6, 2, 'C'],
+            [0, 4, 2, 6, 'C'],
+            [4, 4, 6, 6, 'C'],
+            [3, 3, 3, 3, 'Y']
+        ]
+    },
+    {
+        id: 'container-row',
+        district: 3,
+        kind: 'warehouse',
+        bx0: 20,
+        by0: 19,
+        bx1: 21,
+        by1: 19,
+        // two long container rows with an access lane between them; the rows stop one tile short of the block corners
+        // so the lane opens diagonally onto the avenue junctions instead of sealing a walk island
+        blocks: [
+            [0, 0, 6, 2, '.'],
+            [1, 0, 5, 0, 'C'],
+            [1, 2, 5, 2, 'C'],
+            [0, 1, 0, 1, 'Y'] // truck bay off the avenue at the west mouth of the lane
+        ]
+    },
+
+    // ---- RED LIGHT MIDTOWN: L/U entertainment blocks, cut-through alleys -------------------------------
+    {
+        id: 'club-l',
+        district: 2,
+        kind: 'club',
+        bx0: 8,
+        by0: 15,
+        bx1: 9,
+        by1: 16,
+        // an L of club mass over the top row and the left column, plaza + service alley in the notch
+        blocks: [
+            [0, 0, 6, 6, 'p'],
+            [3, 4, 6, 4, 'A']
+        ],
+        mass: [
+            { rect: [0, 0, 6, 2], h: 0.28, roof: '#6b3a52', wall: '#4f3a5e', dark: '#33243c', sign: 'CLUB' },
+            { rect: [0, 0, 2, 6], h: 0.24, roof: '#7a4545', wall: '#5e3535', dark: '#3f2424', sign: 'CLUB' }
+        ]
+    },
+    {
+        id: 'motel-court',
+        district: 2,
+        kind: 'motel',
+        bx0: 1,
+        by0: 17,
+        bx1: 2,
+        by1: 17,
+        // rooms along the north wall and both ends, parking court in the middle (a classic motor court)
+        blocks: [
+            [0, 0, 6, 2, '.'],
+            [0, 0, 6, 0, 'B'],
+            [0, 1, 0, 2, 'B'],
+            [6, 1, 6, 2, 'B'],
+            [1, 1, 5, 2, 'Y']
+        ]
+    },
+    {
+        id: 'strip-plaza',
+        district: 2,
+        kind: 'strip',
+        bx0: 5,
+        by0: 19,
+        bx1: 6,
+        by1: 19,
+        // an L of retail with a plaza apron in front
+        blocks: [
+            [0, 0, 6, 2, '.'],
+            [0, 0, 6, 0, 'B'],
+            [0, 1, 6, 1, 'p'],
+            [2, 2, 4, 2, 'B']
+        ]
+    },
+
+    // ---- PARKSIDE: green shapes rather than one square park -------------------------------------------
+    {
+        id: 'park-south',
+        district: 1,
+        kind: 'park',
+        bx0: 13,
+        by0: 6,
+        bx1: 14,
+        by1: 6,
+        // a mown lawn with a pond and a stepped path along the south edge
+        blocks: [
+            [0, 0, 6, 2, 'g'],
+            [1, 1, 5, 1, '~'],
+            [0, 2, 6, 2, '.']
+        ]
+    }
+];
 
 // Blocks a superblock claims, as "bx,by" keys (the random block loop skips these)
 export const superBlockKeys = new Set(
