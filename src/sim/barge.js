@@ -130,8 +130,8 @@ let ready = false;
 export const bargeIsReady = () => ready;
 export const bridgeByRowAt = (row) => (row >= 0 && row < MAP_SIZE ? bridgeByRow[row] : null);
 export const bridgeLiftAt = (row) => (row >= 0 && row < MAP_SIZE ? liftAtRow[row] : 0);
-const spanX0 = () => (river ? river.x0 : 27);
-const spanX1 = () => (river ? river.x1 : 29);
+const spanX0 = () => (river ? river.x0 : CHANNEL_X0);
+const spanX1 = () => (river ? river.x1 : CHANNEL_X1);
 
 // Called from river.carveRiver() once the city grid exists
 export function initBarge(riverConfig) {
@@ -144,7 +144,7 @@ export function initBarge(riverConfig) {
             timer: 0,
             lift01: 0,
             gates: [],
-            x: 28.5 * TILE,
+            x: river.center,
             y: (row + 0.5) * TILE
         });
     bridgeByRow = new Array(MAP_SIZE).fill(null);
@@ -158,7 +158,7 @@ export function carveQuays() {
         const midY = q.tiles[1][1] * TILE; // tile-row boundary between the two berth tiles
         const rowN = q.tiles[0][1]; // north row
         const rowS = q.tiles[1][1]; // south row
-        const colPier = Math.floor((p.x0 + p.x1) / 2 / TILE); // pier's own column (27 / 29)
+        const colPier = Math.floor((p.x0 + p.x1) / 2 / TILE); // the pier's own (bank) column
         const colHead = Math.floor(q.headX / TILE); // head sits in the centre channel column (28)
         const railT = 8;
         // side parapets so a car cannot roll off the pier into the river
@@ -223,6 +223,7 @@ export function bridgeOpenCount() {
 
 // Bare hull footprint half-extents for a fast rejection before the finer probes
 const inHull = (wx, wy) => Math.abs(wx - barge.x) <= HW + 2 && Math.abs(wy - barge.y) <= HL + 2;
+export const hullAt = inHull;
 
 // True when a barge-local point (dx, dy) lies over one of the two fore/aft shipping containers (centred on dy = ±DY)
 export function overContainerLocal(dx, dy) {

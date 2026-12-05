@@ -16,9 +16,11 @@ import {
 import { bldgMeta, mapGrid, player } from './state.js';
 import {
     bargeSurfaceAt,
+    bridgeByRowAt,
     bridgeLiftAt,
     carveBridgeGates,
     carveQuays,
+    hullAt,
     initBarge,
     isQuayMouth,
     resetBarge
@@ -103,7 +105,7 @@ export function carveRiver() {
             }
         }
     }
-    RIVER.star = { x: 28.5 * T, y: (RIVER.broken + 0.5) * T };
+    RIVER.star = { x: RIVER.center, y: (RIVER.broken + 0.5) * T };
     RIVER.gap = {
         x0: (RIVER.x0 + 0.5) * T,
         x1: (RIVER.x1 + 0.5) * T,
@@ -204,12 +206,17 @@ const S = {
     container: false
 };
 const smoothK = (k) => k * k * (3 - 2 * k);
+// A body well off deck height on a non-bascule bridge row is beneath the span, not on it
+const underFixedSpan = (ty, z) => !bridgeByRowAt(ty) && Math.abs(z - DECK_Z) > 2;
 // Priority (PR 17): bounds -> the fixed bank approach deck -> closed intact deck -> a lifted bascule leaf (exactly the
 // visible foreshortened leaf) -> the barge under an open span -> barge deck / container roof / permanent pier over
 // water -> the broken drawbridge ramp -> plain water. The barge never wins over a CLOSED bridge or a leaf.
 // `level` (default 0): the highest surface at or below that stacked floor, so a body on level 1 that rolls past the
 // edge of its deck gets the ground (or a lower deck) back and falls. Level 0 is exactly the legacy single plane.
-export function surfaceAt(wx, wy, level = 0) {
+// `z` (default DECK_Z = the deck itself) is the height of the body asking. Under a FIXED span (a high-clearance
+// overpass that never lifts) a grounded body at barge height (deck 10 / container roof 26) is riding the hull beneath it,
+// not standing on the deck above, so it keeps the hull surface; anything at deck height still gets the deck.
+export function surfaceAt(wx, wy, level = 0, z = DECK_Z) {
     if (level > 0 && decks.length) {
         for (let L = level; L >= 1; L--) {
             const d = deckAt(wx, wy, L);
@@ -246,6 +253,7 @@ export function surfaceAt(wx, wy, level = 0) {
         }
         // 2. closed (or warning): the two 144 px leaves lie flat and meet at the centreline
         if (u <= 0) {
+            if (underFixedSpan(ty, z) && bargeSurfaceAt(wx, wy, S)) return S; // riding the hull beneath an overpass
             S.deck = true;
             S.z = DECK_Z;
             return S;
@@ -298,9 +306,9 @@ export function groundSurfaceAt(wx, wy, level, z) {
             const dz = deckZAt(wx, wy, L);
             if (dz >= 0 && dz <= z + STEP_UP) return surfaceAt(wx, wy, L);
         }
-        return surfaceAt(wx, wy, 0);
+        return surfaceAt(wx, wy, 0, z);
     }
-    return surfaceAt(wx, wy, level);
+    return surfaceAt(wx, wy, level, z);
 }
 
 // What a falling body that was at height z meets first: the highest deck whose top is at or below z, else the ground
@@ -342,6 +350,8 @@ export function lowBarrierAt(px, py, z, walk = false, level = 0) {
         if (b.kind === 'rail') {
             const s = surfaceAt(px, py);
             if ((walk && player.swimming) || s.water || s.barge) continue;
+            // riding the hull under an overpass (a walker only while the player is the one aboard: walkers on the deck above stay railed)
+            if ((!walk || player.onBarge) && hullAt(px, py) && underFixedSpan(Math.floor(py / TILE), z)) continue;
         }
         if (px >= b.x0 && px < b.x1 && py >= b.y0 && py < b.y1) return b;
     }

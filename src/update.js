@@ -77,7 +77,7 @@ import { updateInteriors } from './interiors-update.js';
 import { depenetrateInterior, inShopRectAt, nearInterior, sealActiveHeistsOnDefeat } from './interiors.js';
 import { applyRespawn } from './respawn.js';
 import { updateRiver, surfaceAt, surfaceBelow } from './river.js';
-import { barge, bargeContainerResolve, onPier, stepRiver } from './sim/barge.js';
+import { barge, bargeContainerResolve, hullAt, onPier, stepRiver } from './sim/barge.js';
 import { updatePuddleSplash, updateTireSpray } from './sim/spray.js';
 import {
     breakBarrier,
@@ -436,7 +436,7 @@ function unstickBridgeRail(c, rad) {
     if (bldgMeta[ty]?.[tx]?.kind !== 'bridge') return;
     // A car riding the barge through the span, or anyone in the river, sits BELOW the bridge: the rails are up on the
     // deck above them, so never clamp an under-bridge rider onto the deck's guardrail band.
-    const s = surfaceAt(c.x, c.y);
+    const s = surfaceAt(c.x, c.y, 0, c.z);
     if (s.barge || s.water) return;
     const top = ty * TILE + RAIL_INNER; // inner face of the north rail
     const bot = (ty + 1) * TILE - RAIL_INNER; // inner face of the south rail
@@ -1504,30 +1504,29 @@ export function update(dt) {
     // Anything else standing on the deck (a walker who bailed onto it, the player on foot) rides along too, and the
     // solid containers keep them out of their footprint.
     if (!player.inCar) pierClamp(player); // a walker on a permanent pier stays inside its lane
+    // `onBarge` sticks while the walker stays inside the hull, so one carried under a fixed (never-lifting) overpass,
+    // where surfaceAt reports the deck above, is not dropped. A walker on that deck above never had the flag.
+    const aboard = (o) => surfaceAt(o.x, o.y).barge || (o.onBarge === true && hullAt(o.x, o.y));
+    for (const p of peds) if (p.onBarge) p.onBarge = hullAt(p.x, p.y);
+    player.onBarge = !player.inCar && player.deadTimer <= 0 && aboard(player);
     if (barge.dx || barge.dy) {
         const bx = barge.x;
         const by = barge.y;
         for (const p of peds) {
             if (p.hp <= 0 || Math.abs(p.x - bx) > 70 || Math.abs(p.y - by) > 200) continue;
-            if (!surfaceAt(p.x, p.y).barge) continue;
+            if (!aboard(p)) continue;
+            p.onBarge = true;
             p.x += barge.dx;
             p.y += barge.dy;
             bargeContainerResolve(p, 9);
         }
-        if (
-            !player.inCar &&
-            player.deadTimer <= 0 &&
-            Math.abs(player.x - bx) <= 70 &&
-            Math.abs(player.y - by) <= 200 &&
-            surfaceAt(player.x, player.y).barge
-        ) {
+        if (player.onBarge && Math.abs(player.x - bx) <= 70 && Math.abs(player.y - by) <= 200) {
             player.x += barge.dx;
             player.y += barge.dy;
         }
     }
     // a walker on foot on the deck is stopped by a container even while the barge is stationary
-    if (!player.inCar && player.deadTimer <= 0 && surfaceAt(player.x, player.y).barge)
-        bargeContainerResolve(player, 11);
+    if (player.onBarge) bargeContainerResolve(player, 11);
 
     // Keep city lively with ambient pedestrians
     if (life.enabled) updateCitizens();

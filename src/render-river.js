@@ -51,9 +51,9 @@ export function drawWaterDecor(g, tx, ty, x, y, nowMs) {
         g.fillRect(x, y, T + 1, 34);
         g.fillStyle = 'rgba(8, 28, 48, 0.16)';
         g.fillRect(x, y + 34, T + 1, 14);
-        if (tx !== 28) drawPier(g, x + 56, y, false);
+        if (tx !== RIVER.x0 + 1) drawPier(g, x + 56, y, false);
     }
-    if (isBridge(tx, ty + 1) && tx !== 28) drawPier(g, x + 56, y + T - 30, true);
+    if (isBridge(tx, ty + 1) && tx !== RIVER.x0 + 1) drawPier(g, x + 56, y + T - 30, true);
 
     if (ty === MAP_SIZE - 1 && RIVER.slips.includes(tx)) drawSlipway(g, x, y);
     drawPermanentPiers(g, tx, y);
@@ -501,11 +501,19 @@ function drawRail(g, x, y, w, top) {
 }
 
 export function drawBridgeRails(g, tx, ty) {
-    // PR 16: the three intact spans draw their guardrails dynamically (render/riverfx.js), so an open bascule can
-    // hide them without invalidating a 4x4 ground page. Only the broken drawbridge's stubs stay baked here.
-    if (isBridge(tx, ty)) return;
+    // PR 16: the bascule spans draw their guardrails dynamically (render/riverfx.js), so an open leaf can hide them
+    // without invalidating a 4x4 ground page. Fixed spans and the broken drawbridge's stubs are baked here.
     const x = tx * T;
     const y = ty * T;
+    if (isBridge(tx, ty)) {
+        // A fixed span (high-clearance overpass) is baked here: rails on every edge that faces open water, none between
+        // the lanes of one crossing. The three bascules are skipped; riverfx draws theirs live so they can hide.
+        if (RIVER.bridges.includes(ty)) return;
+        const deckRow = (r) => RIVER.decks.includes(r) || RIVER.passRows.includes(r);
+        if (!deckRow(ty - 1)) drawRail(g, x, y, T, true);
+        if (!deckRow(ty + 1)) drawRail(g, x, y + T - 8, T, false);
+        return;
+    }
     const sx = tx === RIVER.x0 ? x : x + LIP;
     drawRail(g, sx, y, LIP, true);
     drawRail(g, sx, y + T - 8, LIP, false);

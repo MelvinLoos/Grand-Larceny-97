@@ -1,5 +1,6 @@
 import { Container, Sprite } from 'pixi.js';
 import { BARGE_L, BARGE_W, CONTAINER_DY, CONTAINER_L, CONTAINER_W, TILE } from '../config.js';
+import { drawBridgeDeck, overlayTiles } from '../render-river.js';
 import { isOnScreen } from '../city.js';
 import { HAZARD, INK, WATER } from '../palette.js';
 import { BARGE_SPEED, BRIDGES, barge } from '../sim/barge.js';
@@ -208,6 +209,52 @@ function wakeTexture() {
     });
 }
 
+// --- FIXED SPANS (high-clearance overpasses): the barge sails UNDER them ---
+// Every non-bascule deck row is grouped into contiguous spans (the Beltway's three-lane crossings are one span each).
+// The ground pages already paint the deck, but the hull sprite sits above the ground layer, so each span also gets a
+// baked "cover" of the same deck art drawn ABOVE the hull (and the cars and walkers riding it) and BELOW everything else
+// on the street. Water < hull < riders < cover < deck traffic < rails (layers.deck).
+const COVER_RES = 0.75; // the ground pages' canvas-px-per-world-px, so the swap is seamless
+const SHADE_H = 34; // dark band cast south of a span, as in render-river.drawWaterDecor
+function fixedSpans() {
+    const rows = [...RIVER.fixed, ...RIVER.passRows].sort((a, b) => a - b);
+    const spans = [];
+    for (const r of rows) {
+        const last = spans[spans.length - 1];
+        if (last && last.r1 === r - 1) last.r1 = r;
+        else spans.push({ r0: r, r1: r });
+    }
+    return spans;
+}
+
+function coverTexture(span) {
+    const x0 = RIVER.x0 * TILE;
+    const y0 = span.r0 * TILE;
+    const c = makeCanvas((SPAN_W_PX() * COVER_RES) | 0, (span.r1 - span.r0 + 1) * TILE * COVER_RES);
+    const saved = overlayTiles.splice(0); // drawBridgeDeck queues rail tiles for the ground pages: not ours
+    drawRegion(c, x0, y0, COVER_RES, (g) => {
+        for (let ty = span.r0; ty <= span.r1; ty++)
+            for (let tx = RIVER.x0; tx <= RIVER.x1; tx++) drawBridgeDeck(g, tx, ty, tx * TILE, ty * TILE);
+    });
+    overlayTiles.length = 0;
+    overlayTiles.push(...saved);
+    return canvasTexture(c, true);
+}
+
+function shadeTexture() {
+    const w = SPAN_W_PX();
+    return bake(w, SHADE_H + 14, (g) => {
+        g.fillStyle = 'rgba(8, 28, 48, 0.30)';
+        g.fillRect(0, 0, w, SHADE_H);
+        g.fillStyle = 'rgba(8, 28, 48, 0.16)';
+        g.fillRect(0, SHADE_H, w, 14);
+    });
+}
+
+function SPAN_W_PX() {
+    return (RIVER.x1 - RIVER.x0 + 1) * TILE;
+}
+
 const SPAN_W = (RIVER.x1 - RIVER.x0 + 1) * TILE; // the channel's fixed deck rails only; hidden while a leaf is up
 const RAIL_H = 8;
 const HINGE_W = RIVER.hingeW; // west leaf hinge (the outer APPROACH_LEN px is fixed approach deck)
@@ -218,6 +265,12 @@ export class RiverFx {
     constructor(layers) {
         this.base = layers.street.addChild(new Container({ label: 'riverBase' }));
         this.root = layers.street.addChild(new Container({ label: 'barge' }));
+        // cars riding the hull draw here (above the hull, below the span covers) so an overpass hides them too
+        this.riders = {
+            shadows: layers.street.addChild(new Container({ label: 'bargeRiderShadows' })),
+            bodies: layers.street.addChild(new Container({ label: 'bargeRiders' }))
+        };
+        this.over = layers.street.addChild(new Container({ label: 'overpassCovers' }));
         this.deck = layers.deck.addChild(new Container({ label: 'bridgeFx' }));
 
         // --- the hull and its furniture ---
@@ -244,6 +297,23 @@ export class RiverFx {
         this.navR.tint = 0xff3a2a;
         this.navG.tint = 0x36e07a;
 
+        // --- fixed spans: a shadow band south of the span and the deck cover, both shown only while the hull is near ---
+        const shade = shadeTexture();
+        this.spans = fixedSpans().map((s) => {
+            const y0 = s.r0 * TILE;
+            const y1 = (s.r1 + 1) * TILE;
+            const sh = new Sprite(shade);
+            sh.position.set(RIVER.x0 * TILE, y1);
+            sh.visible = false;
+            this.over.addChild(sh);
+            const cover = new Sprite(coverTexture(s));
+            cover.scale.set(1 / COVER_RES);
+            cover.position.set(RIVER.x0 * TILE, y0);
+            cover.visible = false;
+            this.over.addChild(cover);
+            return { y0, y1, sh, cover };
+        });
+
         // --- per bridge: one water quad over the channel (3960..4248), two deck rail bands and the two leaves ---
         this.voidTex = voidTexture();
         this.railTex = railTexture(SPAN_W);
@@ -259,7 +329,7 @@ export class RiverFx {
             this.base.addChild(quad);
             const rails = [0, 1].map((k) => {
                 const sp = new Sprite(this.railTex);
-                sp.position.set(27 * TILE, b.row * TILE + (k ? TILE - RAIL_H : 0));
+                sp.position.set(RIVER.x0 * TILE, b.row * TILE + (k ? TILE - RAIL_H : 0));
                 this.deck.addChild(sp);
                 return sp;
             });
@@ -293,8 +363,20 @@ export class RiverFx {
         });
     }
 
+    // True when a world point lies on a fixed span's deck footprint (a rider there is under the overpass)
+    underSpan(wx, wy) {
+        if (wx < RIVER.x0 * TILE || wx > (RIVER.x1 + 1) * TILE) return false;
+        for (const s of this.spans) if (wy >= s.y0 && wy < s.y1) return true;
+        return false;
+    }
+
     update(nowSec) {
         const b = barge;
+        for (const s of this.spans) {
+            // the hull (380 px long) reaches into the band, or into the shadow strip just south of it
+            const hit = Math.abs(b.y - (s.y0 + s.y1) / 2) < BARGE_L / 2 + (s.y1 - s.y0) / 2 + SHADE_H + 14;
+            s.cover.visible = s.sh.visible = hit && isOnScreen(RIVER.center, (s.y0 + s.y1) / 2, 460 + BARGE_L);
+        }
         const dir = b.dir || 1;
         const moving = b.speed / BARGE_SPEED;
         this.root.position.set(b.x, b.y);
@@ -321,7 +403,7 @@ export class RiverFx {
             const bd = BRIDGES[i];
             if (!bd) continue; // initBarge() has not filled BRIDGES yet: the sprite is built from the static rows
             const u = bd.lift01;
-            const near = isOnScreen(28.5 * TILE, g.y, 460);
+            const near = isOnScreen(RIVER.center, g.y, 460);
             const open = near && u > 0.02;
             // The instant a leaf starts to rise the whole-span centre rail band is hidden; the leaves carry their own
             // rails (baked into the texture), so the water channel between the open leaves is 100% clear.

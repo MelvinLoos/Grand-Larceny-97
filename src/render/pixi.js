@@ -207,7 +207,7 @@ export async function initPixi(wrapper, gameCanvas) {
         };
         upperItems[level] = new MiniPool(items, 112);
     }
-    carLayer = new CarLayer(carBodies, shadows, layers.air, fallback, upperLv);
+    carLayer = new CarLayer(carBodies, shadows, layers.air, fallback, upperLv, riverfx.riders);
     garageView = new GarageView(upperLv, layers.deck, layers.groundProps);
     itemMini = new MiniPool(layers.groundProps, 112);
     bigMini = new MiniPool(layers.groundProps, 260);
@@ -451,6 +451,7 @@ function updateWalkers(halfW, halfH) {
     pedUsed = 0;
     for (const p of peds) {
         if ((Math.abs(p.x - camera.x) > halfW || Math.abs(p.y - camera.y) > halfH) && !inCctv(p.x, p.y, 48)) continue;
+        if (p.onBarge && riverfx.underSpan(p.x, p.y)) continue; // aboard the barge beneath an overpass: hidden by the deck
         const mv = Math.hypot(p.x - (p._px ?? p.x), p.y - (p._py ?? p.y));
         p._px = p.x;
         p._py = p.y;
@@ -470,7 +471,7 @@ function updateWalkers(halfW, halfH) {
             p.level
         );
     }
-    if (!player.inCar && player.deadTimer <= 0) {
+    if (!player.inCar && player.deadTimer <= 0 && !(player.onBarge && riverfx.underSpan(player.x, player.y))) {
         const moving = player.walkCycle !== player._lastWC;
         player._lastWC = player.walkCycle;
         const b = bucket(player.walkCycle);
