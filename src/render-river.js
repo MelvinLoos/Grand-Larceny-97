@@ -139,7 +139,7 @@ function drawBuoy(g, cx, cy, color) {
     g.fillRect(cx - 8, cy - 1.5, 16, 3);
 }
 
-const nearDeck = (ty) => [...RIVER.decks, RIVER.broken].some((d) => Math.abs(ty - d) <= 1);
+const nearDeck = (ty) => [...RIVER.decks, ...RIVER.passRows, RIVER.broken].some((d) => Math.abs(ty - d) <= 1);
 const onPier = (wx, wy) =>
     QUAYS.some((q) => wx > q.pier.x0 - 16 && wx < q.pier.x1 + 16 && wy > q.pier.y0 - 16 && wy < q.pier.y1 + 16);
 
@@ -480,7 +480,8 @@ export function drawBridgeDeck(g, tx, ty, x, y) {
         g.fillStyle = 'rgba(236, 230, 210, 0.35)';
         g.fillRect(x + jx + 4, y + 10, 2, T - 20);
     }
-    g.fillStyle = HAZARD;
+    // the Beltway's passing-lane rows carry white lane dashes; every other deck keeps its yellow centre line
+    g.fillStyle = RIVER.passRows.includes(ty) ? 'rgba(236, 236, 226, 0.85)' : HAZARD;
     for (let d = 12; d < T; d += 36) g.fillRect(x + d, y + T / 2 - 2, 20, 4);
     overlayTiles.push(tx, ty);
 }

@@ -207,7 +207,7 @@ describe('road graph', () => {
         }
     });
 
-    it('marks the three intact bridges, and the broken drawbridge as a police-only stunt edge', async () => {
+    it('marks every intact road deck, and the broken drawbridge as a police-only stunt edge', async () => {
         const { sim, g } = await graph();
         const { roadNodes: N, roadEdges: E, RE } = g;
         const bridge = [];
@@ -216,7 +216,7 @@ describe('road graph', () => {
             if (E.flags[e] & RE.BRIDGE) bridge.push(e);
             if (E.flags[e] & RE.STUNT_RAMP) stunt.push(e);
         }
-        expect(bridge.length).toBe(8); // 4 deck rows x 2 directions
+        expect(bridge.length).toBe(16); // 8 road deck rows (the pass-lane decks are not road cells) x 2 directions
         expect(
             bridge.every((e) => N.ty[E.from[e]] === N.ty[E.to[e]] && sim.river.RIVER.decks.includes(N.ty[E.from[e]])) // bascule + fixed decks
         ).toBe(true);
@@ -400,16 +400,17 @@ describe('map layout shape (pass 2: aggressive grid-breaking, connected water)',
         expect(lake).toBeGreaterThanOrEqual(20); // one multi-tile lake straddling the seam
     });
 
-    it('turns the crosstown band into a greenway crossed only by the four arterials', async () => {
+    it('turns the crosstown band into a greenway crossed only by the listed avenues', async () => {
         const { sim, plan, mapGrid, road } = await shape();
         const { MAP_SIZE, PARKWAY_ROW, blockOrigin, T_GRASS, T_WATER } = sim.config;
         const { x0: cx0, x1: cx1 } = sim.river.RIVER;
         const rows = [0, 1, 2].map((i) => blockOrigin(PARKWAY_ROW) + i);
-        expect(plan.GREENWAY_CROSSINGS).toEqual([2, 22, 74, 94]);
+        expect(plan.GREENWAY_CROSSINGS).toEqual([2, 22, 38, 62, 74, 94]);
         let lawn = 0;
         for (const y of rows)
             for (let x = 2; x <= MAP_SIZE - 3; x++) {
                 if (x >= cx0 && x <= cx1) continue; // the channel is carved afterwards
+                if (plan.beltwayLayer(x, y) >= 0) continue; // the Beltway ring is stamped over the band's middle
                 if (plan.GREENWAY_CROSSINGS.includes(x)) {
                     expect(road(mapGrid[y][x])).toBe(true);
                 } else if (mapGrid[y][x] !== T_WATER) {
@@ -417,13 +418,14 @@ describe('map layout shape (pass 2: aggressive grid-breaking, connected water)',
                     lawn++;
                 }
             }
-        expect(lawn).toBeGreaterThan(200);
+        expect(lawn).toBeGreaterThan(120); // the ring and basin take the middle of the band
         // no carriageway: every row of the band is lawn between the crossings, and the crossings run straight through
         for (const x of plan.GREENWAY_CROSSINGS)
             for (const y of rows) expect(sim.state.mapGrid[y][x]).toBe(sim.config.T_ROAD_V);
         // the band row streets T into the surface avenues rather than dead-ending
         for (let x = 6; x <= 90; x += 4) {
             if (plan.GREENWAY_CROSSINGS.includes(x) || (x >= cx0 - 1 && x <= cx1 + 1)) continue;
+            if (x >= plan.BELTWAY.x0 - 1 && x <= plan.BELTWAY.x1 + 1) continue; // sealed by the ring instead
             if (mapGrid[rows[0] - 1][x] === T_WATER) continue; // flooded by the central basin
             expect(mapGrid[rows[0] - 1][x]).toBe(sim.config.T_ROAD_X);
         }

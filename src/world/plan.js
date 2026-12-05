@@ -24,7 +24,8 @@ export const PARKWAY =
           };
 
 // N-S avenue columns that cross the greenway at grade
-export const GREENWAY_CROSSINGS = [2, 22, 74, 94];
+// (the perimeter avenues, the two district arterials, and the inner bay drive at x = 38 / 62 that frames the Beltway)
+export const GREENWAY_CROSSINGS = [2, 22, 38, 62, 74, 94];
 
 // --- BAY INLETS: the stepped coastline ---
 // Water clipped out of whole bisected tiles. `roads: true` on an entry additionally floods the avenue tiles inside the
@@ -150,6 +151,66 @@ export const inCentralPark = (bx, by) => {
 
 // Is this block inside the crosstown parkway band?
 export const inParkwayBlock = (by) => PARKWAY_ROW >= 0 && by === PARKWAY_ROW;
+
+// --- THE BELTWAY: a connected rectangular inner-loop highway ---
+// A 7-tile-wide ring of block rows / columns 7, 8, 15, 16 (tiles 31..69, minus the open interior 38..62). It is built as
+// seven nested rectangles, outermost first, so every tile's job comes from one number, its LAYER:
+//   0 outer terrace (buildings facing the surface avenue)   4 inner track  (T_ROAD, two-way)
+//   1 outer verge   (grass)                                 5 inner verge  (grass)
+//   2 outer track   (T_ROAD, two-way)                       6 inner terrace
+//   3 passing lane  (T_ALLEY + APRON.HWY_PASS: player-only, never a road cell, never walked)
+// The tracks are never side by side (the pass lane separates them), so normaliseJunctions() cannot invent a fake
+// four-way and the AI stays on its own tracks. Local streets never punch through: the strips swallow every cross
+// avenue, and the only connections are the authored ramps (layers 0-1 / 5-6) and crossovers (layer 3 turned to road).
+export const BELTWAY = { x0: 31, y0: 31, x1: 69, y1: 69, width: 7 };
+const axisLayer = (v, lo, hi) => (v >= lo && v < lo + 7 ? v - lo : v <= hi && v > hi - 7 ? hi - v : Infinity);
+/** @returns {number} 0..6, or -1 when the tile is not part of the ring band */
+export function beltwayLayer(tx, ty) {
+    if (tx < BELTWAY.x0 || tx > BELTWAY.x1 || ty < BELTWAY.y0 || ty > BELTWAY.y1) return -1;
+    const l = Math.min(axisLayer(tx, BELTWAY.x0, BELTWAY.x1), axisLayer(ty, BELTWAY.y0, BELTWAY.y1));
+    return l === Infinity ? -1 : l;
+}
+// The tile at (layer, position along the leg). `at` is the x of an N / S leg tile and the y of a W / E leg tile.
+export const beltwayTile = (leg, layer, at) =>
+    leg === 'W'
+        ? [BELTWAY.x0 + layer, at]
+        : leg === 'E'
+          ? [BELTWAY.x1 - layer, at]
+          : leg === 'N'
+            ? [at, BELTWAY.y0 + layer]
+            : [at, BELTWAY.y1 - layer];
+// Ramp interchanges: an outer ramp (layers 0-1) up to the outer surface avenue, an inner ramp (layers 5-6) down to the
+// inner bay drive, and a median refuge (layer 3) that is the pedestrian crossing and a player shortcut between them.
+// The four bridge interchanges sit on the riverfront avenues x = 46 / 50.
+export const BELTWAY_INTERCHANGES = [
+    { id: 'nw-bridge', leg: 'N', at: 46 },
+    { id: 'ne-bridge', leg: 'N', at: 50 },
+    { id: 'sw-bridge', leg: 'S', at: 46 },
+    { id: 'se-bridge', leg: 'S', at: 50 },
+    { id: 'w-downtown', leg: 'W', at: 42 },
+    { id: 'w-midtown', leg: 'W', at: 58 },
+    { id: 'e-parkside', leg: 'E', at: 42 },
+    { id: 'e-harbor', leg: 'E', at: 58 }
+];
+// Crossovers: a passing-lane tile turned into road, joining the outer and inner track (a 3-arm T on both)
+export const BELTWAY_CROSSOVERS = [
+    { leg: 'N', at: 42 },
+    { leg: 'N', at: 54 },
+    { leg: 'S', at: 42 },
+    { leg: 'S', at: 54 },
+    { leg: 'W', at: 46 },
+    { leg: 'W', at: 54 },
+    { leg: 'E', at: 46 },
+    { leg: 'E', at: 54 }
+];
+// Blocks the ring owns, as "bx,by" keys: the random block loop skips them and every authored footprint stays out
+export const BELTWAY_BLOCKS = new Set();
+for (let a = 7; a <= 16; a++)
+    for (const b of [7, 8, 15, 16]) {
+        BELTWAY_BLOCKS.add(`${a},${b}`);
+        BELTWAY_BLOCKS.add(`${b},${a}`);
+    }
+export const inBeltwayBlock = (bx, by) => BELTWAY_BLOCKS.has(`${bx},${by}`);
 
 // --- RENDER-ONLY ANCHORS (pass 1 art: A6 water decor, D5 billboards) ---
 // Data, not render code, so retiring or moving the geometry they hang off is a one-line edit here. Nothing in the sim
@@ -811,16 +872,6 @@ export const SUPERBLOCKS = [
         ]
     }
 ];
-
-// Blocks the Beltway ring owns (block columns 7, 8, 15, 16 and block rows 7, 8, 15, 16 across blocks 7..16), as "bx,by"
-// keys. The random block loop skips them once the ring is stamped; every authored footprint is kept out of them.
-export const BELTWAY_BLOCKS = new Set();
-for (let a = 7; a <= 16; a++)
-    for (const b of [7, 8, 15, 16]) {
-        BELTWAY_BLOCKS.add(`${a},${b}`);
-        BELTWAY_BLOCKS.add(`${b},${a}`);
-    }
-export const inBeltwayBlock = (bx, by) => BELTWAY_BLOCKS.has(`${bx},${by}`);
 
 // Blocks a superblock claims, as "bx,by" keys (the random block loop skips these)
 export const superBlockKeys = new Set(

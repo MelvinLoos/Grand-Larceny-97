@@ -1,5 +1,7 @@
 import {
     BLOCKS,
+    CHANNEL_X0,
+    CHANNEL_X1,
     MAP_SIZE,
     PHONE_RING_PERIOD,
     TILE,
@@ -30,7 +32,18 @@ import { AK, addAnchor, anchors, resetAnchors } from './world/anchors.js';
 import { addBarrier, barrierTable, linkBarriers } from './world/barriers.js';
 import { STEP_UP, deckZAt, hasDecks } from './world/levels.js';
 import { stampGarages } from './world/garages.js';
-import { APRON, CURB, apron, apronSide, buildingId, curb, curbSide, resetGrid, setMeta } from './world/grid.js';
+import {
+    APRON,
+    CURB,
+    apron,
+    apronSide,
+    buildingId,
+    curb,
+    curbSide,
+    highway,
+    resetGrid,
+    setMeta
+} from './world/grid.js';
 import {
     DIR_VECS,
     LANE_OFFSET,
@@ -62,6 +75,10 @@ import { BARRIER_MAX } from './world/barriers.js';
 import { buildRoadGraph, buildWalkGraph, walkEdges, walkNodeAt, walkNodes } from './world/roadgraph.js';
 import { buildSignals } from './world/signals.js';
 import {
+    BELTWAY,
+    BELTWAY_BLOCKS,
+    BELTWAY_CROSSOVERS,
+    BELTWAY_INTERCHANGES,
     CENTRAL_PARK,
     FLAVOR,
     HUBS,
@@ -72,8 +89,11 @@ import {
     SUPERBLOCKS,
     WATER_RECTS,
     crossesPrimaryArterial,
+    beltwayLayer,
+    beltwayTile,
     crossedArterials,
     hubBlockKeys,
+    inBeltwayBlock,
     inCentralPark,
     inSuperblock,
     inletCoversBlock,
@@ -240,7 +260,8 @@ export const LANDMARKS = {
     playerSpawn: { x: 0, y: 0 },
     parkRect: { x0: 0, y0: 0, x1: 0, y1: 0 }, // park band tile bounds, inclusive
     parkLimb: { x0: 0, y0: 0, x1: 0, y1: 0 }, // the southern park lobe (the merged pond block)
-    parkwayRect: { x0: 0, y0: 0, x1: 0, y1: 0 }, // Crosstown Parkway band (tile bounds), all zeros without a band
+    parkwayRect: { x0: 0, y0: 0, x1: 0, y1: 0 }, // Crosstown Greenway band (tile bounds), all zeros without a band
+    beltwayRect: { x0: 0, y0: 0, x1: 0, y1: 0 }, // the Beltway ring, outer edge of the outer terrace (tile bounds)
     plazaRect: { x0: 0, y0: 0, x1: 0, y1: 0 },
     yardRect: { x0: 0, y0: 0, x1: 0, y1: 0 },
     parkCenter: { x: 0, y: 0 },
@@ -1190,6 +1211,50 @@ function stampGreenway() {
     });
 }
 
+// 3f3. The Beltway (world/plan.js): a 7-wide ring of nested rectangles, layer by layer (terrace, verge, track, pass lane,
+// track, verge, terrace). Overwrites the ring blocks and their avenues, so every cross street ends at the framing avenue.
+// The channel columns only get their highway mask and apron here; carveRiver() builds the three-lane deck on top.
+// Deterministic: the per-tile RNG is seeded from the tile, so it never touches the shared stream.
+function stampBeltway() {
+    const key = ([x, y]) => y * MAP_SIZE + x;
+    const ramp = new Set();
+    const refuge = new Set();
+    const cross = new Set();
+    for (const ic of BELTWAY_INTERCHANGES) {
+        for (const layer of [0, 1, 5, 6]) ramp.add(key(beltwayTile(ic.leg, layer, ic.at)));
+        refuge.add(key(beltwayTile(ic.leg, 3, ic.at)));
+    }
+    for (const c of BELTWAY_CROSSOVERS) cross.add(key(beltwayTile(c.leg, 3, c.at)));
+    for (let ty = BELTWAY.y0; ty <= BELTWAY.y1; ty++)
+        for (let tx = BELTWAY.x0; tx <= BELTWAY.x1; tx++) {
+            const layer = beltwayLayer(tx, ty);
+            if (layer < 0) continue;
+            const i = ty * MAP_SIZE + tx;
+            if (layer >= 2 && layer <= 4) highway[i] = 1;
+            if (tx >= CHANNEL_X0 && tx <= CHANNEL_X1) {
+                if (layer === 3) apron[i] = APRON.HWY_PASS; // the pass-lane deck: carveRiver() sets the tile itself
+                continue;
+            }
+            apron[i] = APRON.NONE;
+            apronSide[i] = 0;
+            curb[i] = CURB.NONE;
+            if (ramp.has(i))
+                setTile(tx, ty, T_ROAD_H); // retyped by normaliseJunctions()
+            else if (refuge.has(i)) {
+                setTile(tx, ty, T_ALLEY);
+                apron[i] = APRON.HWY_REFUGE;
+            } else if (cross.has(i)) setTile(tx, ty, T_ROAD_V);
+            else if (layer === 0 || layer === 6)
+                stampChar(tx, ty, (tx + ty * 3) % 5 === 0 ? '.' : 'B', rngFor(tx * 7919 + ty * 104729 + 331));
+            else if (layer === 1 || layer === 5) setTile(tx, ty, T_GRASS);
+            else if (layer === 3) {
+                setTile(tx, ty, T_ALLEY);
+                apron[i] = APRON.HWY_PASS;
+            } else setTile(tx, ty, T_ROAD_H); // a track: retyped by normaliseJunctions()
+        }
+    Object.assign(LANDMARKS.beltwayRect, { x0: BELTWAY.x0, y0: BELTWAY.y0, x1: BELTWAY.x1, y1: BELTWAY.y1 });
+}
+
 export function buildCity() {
     resetLamps();
     bays.length = 0;
@@ -1246,7 +1311,8 @@ export function buildCity() {
             if (inSuper(bx, by, MALL_DEF)) continue; // PR 19 Galleria: a 2x2 superblock swallowed below
             if (COMPOUND_BLOCKS.has(`${bx},${by}`)) continue; // hospitals / police precincts (stamped below)
             if (bx === BANK_DEF.bx && by === BANK_DEF.by) continue; // PR 19 Bank (stamped explicitly)
-            if (inParkwayBlock(by)) continue; // the Crosstown Parkway owns this whole block row
+            if (inParkwayBlock(by)) continue; // the Crosstown Greenway owns this whole block row
+            if (inBeltwayBlock(bx, by)) continue; // the Beltway ring owns these blocks (stamped below)
             if (inletCoversBlock(bx, by)) continue; // flooded by authored water
             if (inCentralPark(bx, by)) continue; // the park band / limb (stamped below)
             if (hubBlockKeys.has(`${bx},${by}`)) continue; // an Action Hub (stamped below)
@@ -1363,6 +1429,7 @@ export function buildCity() {
     stampHubs();
     stampFlavor();
     stampGreenway();
+    stampBeltway();
     carveRiver();
 
     // 3e. Hospitals and police precincts: one of each on every river bank (L-shaped building + apron / impound yard)
@@ -1627,6 +1694,31 @@ export function validateCity() {
     for (const r of WATER_RECTS) {
         const bad = waterArterialCuts(r);
         if (bad.length) errors.push(`water rect "${r.id}" cuts primary arterial ${bad.join(',')}`);
+    }
+    // The Beltway owns its blocks outright: no authored footprint, lot or bay may sit inside the ring band, and every
+    // median refuge must be a clean pedestrian crossing between two junction tiles of the two tracks.
+    for (const s of SUPERBLOCKS)
+        for (let bx = s.bx0; bx <= s.bx1; bx++)
+            for (let by = s.by0; by <= s.by1; by++)
+                if (BELTWAY_BLOCKS.has(`${bx},${by}`))
+                    errors.push(`superblock "${s.id}" overlaps the beltway at ${bx},${by}`);
+    for (const h of LANDMARKS.hubs)
+        for (const [hx, hy] of [
+            [h.rect.x0, h.rect.y0],
+            [h.rect.x1, h.rect.y1]
+        ])
+            if (beltwayLayer(hx, hy) >= 0) errors.push(`hub "${h.id}" overlaps the beltway`);
+    for (const lot of LANDMARKS.parkingLots)
+        if (beltwayLayer(lot.rect.x0, lot.rect.y0) >= 0 || beltwayLayer(lot.rect.x1, lot.rect.y1) >= 0)
+            errors.push(`parking lot "${lot.id}" overlaps the beltway`);
+    for (const ic of BELTWAY_INTERCHANGES) {
+        const [rx, ry] = beltwayTile(ic.leg, 3, ic.at);
+        const [ox, oy] = beltwayTile(ic.leg, 2, ic.at);
+        const [ix, iy] = beltwayTile(ic.leg, 4, ic.at);
+        if (mapGrid[ry][rx] !== T_ALLEY || apron[ry * MAP_SIZE + rx] !== APRON.HWY_REFUGE)
+            errors.push(`beltway refuge ${ic.id} at ${rx},${ry} is not a refuge tile`);
+        if (mapGrid[oy][ox] !== T_ROAD_X || mapGrid[iy][ix] !== T_ROAD_X)
+            errors.push(`beltway refuge ${ic.id} does not sit between two track junctions`);
     }
     const spot = LANDMARKS.playerSpawn;
     if (walkNodeAt[Math.floor(spot.y / TILE) * MAP_SIZE + Math.floor(spot.x / TILE)] < 0)

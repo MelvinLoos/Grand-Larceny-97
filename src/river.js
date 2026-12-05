@@ -8,6 +8,7 @@ import {
     MAP_SIZE,
     RAMP_Z,
     TILE,
+    T_ALLEY,
     T_RAMP,
     T_ROAD_H,
     T_WATER
@@ -39,7 +40,7 @@ export const RIVER = {
     x0: CHANNEL_X0, // first water tile
     x1: CHANNEL_X1, // last water tile
     bridges: [22, 70], // bascule rows; keep <= 3: the barge HOLD budget
-    fixed: [78, 90], // permanent-deck crossings (no lift, no queue)
+    fixed: [33, 35, 65, 67, 78, 90], // permanent-deck crossings (no lift, no queue)
     broken: 58,
     slips: [MAP_SIZE - 18, MAP_SIZE - 10], // south seawall gaps (tile x) where cars and swimmers can enter / leave the sea
     star: { x: 0, y: 0 }, // drawbridge centre, for the map icon
@@ -51,6 +52,10 @@ export const RIVER = {
 };
 // Every row that carries a road across the channel, bascule or fixed
 RIVER.decks = [...RIVER.bridges, ...RIVER.fixed];
+// The Beltway's passing-lane rows: deck tiles of their own (T_ALLEY under the HWY_PASS apron), flanked by the track decks at
+// rows 33 / 35 and 65 / 67 so each crossing is one continuous three-lane span. Not road cells, so no road-graph edge.
+RIVER.passRows = [34, 66];
+const deckRows = () => [...RIVER.decks, ...RIVER.passRows];
 // Is this tile part of the channel proper (as opposed to the perimeter sea)? Used for water tint and coast art.
 export const isChannel = (tx, ty) => tx >= RIVER.x0 && tx <= RIVER.x1 && ty > 0 && ty < MAP_SIZE - 1;
 const BANK_W = 16; // seawall parapet thickness (inside the water tile)
@@ -74,7 +79,7 @@ const LEAF_FOLD = 0.62; // horizontal foreshortening of a leaf at full lift
 let breakables = [];
 let healTimer = 0;
 
-const isBridgeRow = (ty) => RIVER.decks.includes(ty);
+const isBridgeRow = (ty) => deckRows().includes(ty);
 export const isBridgeTile = (tx, ty) => bldgMeta[ty]?.[tx]?.kind === 'bridge';
 
 export function carveRiver() {
@@ -87,7 +92,7 @@ export function carveRiver() {
     for (let y = 1; y < MAP_SIZE - 1; y++) {
         for (let x = RIVER.x0; x <= RIVER.x1; x++) {
             if (isBridgeRow(y)) {
-                mapGrid[y][x] = T_ROAD_H;
+                mapGrid[y][x] = RIVER.passRows.includes(y) ? T_ALLEY : T_ROAD_H;
                 setMeta(x, y, { kind: 'bridge' });
             } else if (y === RIVER.broken && x !== Math.floor((RIVER.x0 + RIVER.x1) / 2)) {
                 mapGrid[y][x] = T_RAMP;
@@ -107,7 +112,7 @@ export function carveRiver() {
     };
 
     // 2. Seawalls on every water edge that faces land (the perimeter sea included), with ladders and bollards
-    const ladderRow = (ty) => ty % 4 === 0 || [...RIVER.decks, RIVER.broken].some((b) => Math.abs(ty - b) === 1);
+    const ladderRow = (ty) => ty % 4 === 0 || [...deckRows(), RIVER.broken].some((b) => Math.abs(ty - b) === 1);
     const DIRS = [
         [1, 0],
         [0, 1],
@@ -148,12 +153,13 @@ export function carveRiver() {
         }
 
     // 3. Bridge guardrails (steel, car-height clear only when airborne) and the drawbridge stubs
-    for (const row of RIVER.decks)
+    // (a rail goes only on a deck edge that faces water: a lane that touches the next lane of the same span has none)
+    for (const row of deckRows())
         for (let tx = RIVER.x0; tx <= RIVER.x1; tx++) {
             const x = tx * T;
             const y = row * T;
-            addBarrier(tx, row, x, y, x + T, y + 8, 'rail', RAIL_TOP);
-            addBarrier(tx, row, x, y + T - 8, x + T, y + T, 'rail', RAIL_TOP);
+            if (!isBridgeRow(row - 1)) addBarrier(tx, row, x, y, x + T, y + 8, 'rail', RAIL_TOP);
+            if (!isBridgeRow(row + 1)) addBarrier(tx, row, x, y + T - 8, x + T, y + T, 'rail', RAIL_TOP);
         }
     const br = RIVER.broken;
     for (const tx of [RIVER.x0, RIVER.x1]) {

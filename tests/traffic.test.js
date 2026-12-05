@@ -51,7 +51,7 @@ describe('PR 22 deterministic signal clock', () => {
 });
 
 describe('crosstown greenway', () => {
-    it('signals the four arterial crossings on both surface avenues and puts no signal inside the band', async () => {
+    it('signals the two arterial crossings on both surface avenues and puts no signal inside the band', async () => {
         const sim = await boot(1997, { populate: false });
         const signals = await import('../src/world/signals.js');
         const plan = await import('../src/world/plan.js');
@@ -60,7 +60,9 @@ describe('crosstown greenway', () => {
         const yS = blockOrigin(PARKWAY_ROW) + 3;
         for (let y = yN + 1; y < yS; y++)
             for (let x = 2; x < sim.config.MAP_SIZE - 2; x++) expect(signals.signalAt(x, y)).toBeNull();
-        for (const x of plan.GREENWAY_CROSSINGS.filter((v) => v > 2 && v < sim.config.MAP_SIZE - 2)) {
+        // the two district arterials are the only crossings that meet the surface avenues as real (3+ arm) junctions; the
+        // inner bay drive (x = 38 / 62) runs straight through, and the perimeter ends are map-edge junctions
+        for (const x of plan.GREENWAY_CROSSINGS.filter((v) => v === 22 || v === 74)) {
             expect(signals.signalAt(x, yN)).toBeTruthy();
             expect(signals.signalAt(x, yS)).toBeTruthy();
         }

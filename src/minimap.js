@@ -115,8 +115,10 @@ function bakeCity() {
             else if (t === T_GRASS) col = '#79a957';
             else if (t === T_BLDG)
                 col = gd.walk; // the sidewalk ring; the building plate is painted over it below
-            else if (t === T_ALLEY) col = '#8b5a45';
-            else if (t === T_BAY) {
+            else if (t === T_ALLEY) {
+                const hw = apron[ty * MAP_SIZE + tx];
+                col = hw === APRON.HWY_PASS ? '#f6d57a' : hw === APRON.HWY_REFUGE ? '#e8e2cc' : '#8b5a45';
+            } else if (t === T_BAY) {
                 // compound forecourt / impound yard reads as a paved lot, not as a mechanic-garage floor
                 const lot = apron[ty * MAP_SIZE + tx];
                 col = lot >= APRON.IMPOUND_SLOT ? '#3a3d43' : lot ? '#b6b8b3' : '#2d2c2e';
