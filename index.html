@@ -343,6 +343,7 @@
                 </dl>
                 <div class="box-actions">
                     <button class="link-btn" id="btn-open-manual">Read the manual</button>
+                    <button class="link-btn" id="btn-tv">TV &amp; controllers</button>
                 </div>
                 <div class="records" id="records-title"></div>
             </div>
@@ -420,6 +421,61 @@
         </div>
 
         <!-- Zero-scroll pause menu: GAME | GUIDE -->
+        <section id="tv-menu" hidden role="dialog" aria-modal="true" aria-labelledby="tv-title">
+            <div class="tv-card">
+                <h2 id="tv-title">TV &amp; Controllers</h2>
+                <div class="tv-view" id="tv-v-menu">
+                    <button class="tv-opt" id="tv-host">
+                        <b>Host on this TV</b><span>Show a code. Your phone becomes the controller.</span>
+                    </button>
+                    <button class="tv-opt" id="tv-pad">
+                        <b>Use this phone as a controller</b><span>Enter the 4-letter code shown on the TV.</span>
+                    </button>
+                    <button class="tv-opt" id="tv-cast">
+                        <b>Cast this phone to a TV</b><span>Mirror this phone to a TV. Touch zones fade out.</span>
+                    </button>
+                    <button class="tv-opt" id="tv-close"><b>Close</b></button>
+                </div>
+                <div class="tv-view" id="tv-v-host" hidden>
+                    <div class="tv-host-grid">
+                        <div id="tv-qr" role="img" aria-label="QR code that opens the controller on your phone"></div>
+                        <div>
+                            <p class="tv-help">
+                                Scan with your phone, or open this game on the phone and enter the code:
+                            </p>
+                            <div id="tv-code" aria-live="polite">----</div>
+                            <p id="tv-status" role="status">Starting…</p>
+                        </div>
+                    </div>
+                    <div id="tv-fallback" hidden>
+                        <div id="tv-qr2" role="img" aria-label="QR code that opens Cast mode on your phone"></div>
+                        <p id="tv-fallback-text"></p>
+                    </div>
+                    <div class="tv-row">
+                        <button class="tv-opt" id="tv-start" disabled><b>Start</b></button>
+                        <button class="tv-opt" id="tv-solo"><b>Play without phone</b></button>
+                        <button class="tv-opt" id="tv-back-host"><b>Back</b></button>
+                    </div>
+                </div>
+                <div class="tv-view" id="tv-v-pad" hidden>
+                    <label for="tv-code-input">Code from the TV</label>
+                    <input
+                        id="tv-code-input"
+                        maxlength="4"
+                        autocomplete="off"
+                        autocapitalize="characters"
+                        spellcheck="false"
+                    />
+                    <p id="tv-pad-err" hidden></p>
+                    <div class="tv-row">
+                        <button class="tv-opt" id="tv-pad-go"><b>Connect</b></button>
+                        <button class="tv-opt" id="tv-back-pad"><b>Back</b></button>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <div id="pad-root" hidden></div>
+
         <div id="manual" hidden role="dialog" aria-modal="true" aria-labelledby="manual-title">
             <div class="manual-card" id="manual-card">
                 <header class="manual-head">
@@ -480,6 +536,10 @@
                             <button class="m-btn" id="btn-ghost" hidden>
                                 <svg class="icon" aria-hidden="true"><use href="#i-sound" /></svg>
                                 <span>Ghost UI: 9%</span>
+                            </button>
+                            <button class="m-btn" id="btn-pair">
+                                <svg class="icon" aria-hidden="true"><use href="#i-phone" /></svg>
+                                <span>Controller pairing</span>
                             </button>
                             <button class="m-btn" id="btn-open-map">
                                 <svg class="icon" aria-hidden="true"><use href="#i-map" /></svg>
@@ -582,6 +642,6 @@
             </div>
         </div>
 
-        <script type="module" src="/src/main.js"></script>
+        <script type="module" src="/src/entry.js"></script>
     </body>
 </html>

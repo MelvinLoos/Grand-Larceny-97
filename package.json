@@ -35,6 +35,8 @@
     },
     "dependencies": {
         "bitecs": "^0.4.0",
-        "pixi.js": "^8.23.0"
+        "pixi.js": "^8.23.0",
+        "trystero": "^0.27.0",
+        "uqr": "^0.1.3"
     }
 }

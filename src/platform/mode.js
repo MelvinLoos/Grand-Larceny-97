@@ -42,3 +42,13 @@ export function parseMode({ search = '', hash = '', ua = '', storage = null } = 
     if (pad) return { pad, cast: false, tv: false };
     return { pad: null, cast: cast && !tv, tv };
 }
+
+/** A fresh room code. Uses the Web Crypto RNG, never the simulation's seeded RNG (src/sim/rng.js). */
+export function makeRoomCode(rand = (n) => crypto.getRandomValues(new Uint8Array(n))) {
+    const bytes = rand(4);
+    let code = '';
+    for (let i = 0; i < 4; i++) code += ROOM_ALPHABET[bytes[i] % ROOM_ALPHABET.length]; // 256 % 32 == 0: no modulo bias
+    return code;
+}
+
+export const roomName = (code) => `neonbay-v1-${code}`;

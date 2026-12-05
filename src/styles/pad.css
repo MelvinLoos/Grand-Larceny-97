@@ -1,0 +1,212 @@
+/* ---------- PHONE CONTROLLER (?pad=CODE) ---------- */
+body.pad-client {
+    background: #0d0d0c;
+    color: #fbf8ef;
+    touch-action: none;
+}
+body.pad-client > *:not(#pad-root):not(script) {
+    display: none !important;
+}
+#pad-root {
+    position: fixed;
+    inset: 0;
+    --gap: 10px;
+    padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0)
+        env(safe-area-inset-left, 0);
+}
+#pad-root[hidden] {
+    display: none;
+}
+#pad-strip {
+    position: absolute;
+    inset: 6px 8px auto 8px;
+    height: 34px;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 10px;
+    border: 2px solid rgba(251, 248, 239, 0.25);
+    border-radius: 10px;
+    font: 700 14px var(--text, sans-serif);
+    white-space: nowrap;
+    overflow: hidden;
+}
+#pad-strip .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #888;
+}
+#pad-strip .dot[data-state='open'] {
+    background: #3ddc84;
+}
+#pad-strip .dot[data-state='lost'] {
+    background: #d23a2a;
+}
+#pad-strip .bar {
+    width: 56px;
+    height: 8px;
+    border-radius: 3px;
+    background: rgba(251, 248, 239, 0.18);
+    overflow: hidden;
+}
+#pad-strip .bar i {
+    display: block;
+    height: 100%;
+    width: 0;
+}
+#pad-strip .hp i {
+    background: #d23a2a;
+}
+#pad-strip .ar i {
+    background: #4a9eff;
+}
+#pd-wanted {
+    color: #ffd400;
+}
+#pd-prompt {
+    margin-left: auto;
+    color: #ffd400;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#pad-banner {
+    position: absolute;
+    inset: 48px 8px auto 8px;
+    z-index: 4;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: #ffd400;
+    color: #14130f;
+    font: 800 14px var(--text, sans-serif);
+}
+#pad-banner[hidden] {
+    display: none;
+}
+#pad-banner button {
+    padding: 8px 14px;
+    border: 2px solid #14130f;
+    border-radius: 8px;
+    background: transparent;
+    font: 800 14px var(--text, sans-serif);
+}
+.pz {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    padding: 0;
+    border: 2px solid rgba(251, 248, 239, 0.28);
+    border-radius: 18px;
+    background: rgba(251, 248, 239, 0.07);
+    color: rgba(251, 248, 239, 0.8);
+    font: 900 italic clamp(14px, 4.4vmin, 30px) / 1.05 var(--display, sans-serif);
+    letter-spacing: 0.08em;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.pz.on {
+    background: rgba(255, 212, 0, 0.35);
+    border-color: #ffd400;
+}
+.pz b {
+    font-weight: inherit;
+}
+#pad-stick-zone {
+    left: var(--gap);
+    bottom: var(--gap);
+    width: 46%;
+    top: 56px;
+    border-radius: 24px;
+}
+#pad-stick {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 212, 0, 0.6);
+    opacity: 0;
+    pointer-events: none;
+}
+#pad-stick.on {
+    opacity: 1;
+}
+.pz-gas {
+    right: var(--gap);
+    bottom: var(--gap);
+    width: 30%;
+    height: 43%; /* leaves the MAP / PAUSE row above it clear */
+}
+.pz-brake {
+    right: calc(30% + 2 * var(--gap));
+    bottom: var(--gap);
+    width: 20%;
+    height: 34%;
+}
+.pz-hb {
+    right: calc(30% + 2 * var(--gap));
+    bottom: calc(34% + 2 * var(--gap));
+    width: 20%;
+    height: 20%;
+}
+.pz-enter,
+.pz-fire,
+.pz-weapon {
+    top: 56px;
+    width: 15%;
+    height: 22%;
+}
+.pz-enter {
+    right: var(--gap);
+}
+.pz-fire {
+    right: calc(15% + 2 * var(--gap));
+}
+.pz-weapon {
+    right: calc(30% + 3 * var(--gap));
+}
+.pz-map,
+.pz-pause {
+    top: calc(56px + 22% + var(--gap));
+    width: 12%;
+    height: 12%;
+    font-size: clamp(11px, 3vmin, 18px);
+}
+.pz-map {
+    right: var(--gap);
+}
+.pz-pause {
+    right: calc(12% + 2 * var(--gap));
+}
+/* label switches: in play on foot / in a car / in menus */
+#pad-root .l-play-car,
+#pad-root .l-car {
+    display: none;
+}
+#pad-root.in-car .l-play-car,
+#pad-root.in-car .l-car {
+    display: inline;
+}
+#pad-root.in-car .l-play-foot,
+#pad-root.in-car .l-foot {
+    display: none;
+}
+#pad-root .l-menu {
+    display: none;
+}
+#pad-root.menu .l-menu {
+    display: inline;
+}
+#pad-root.menu .l-play,
+#pad-root.menu .l-play-car,
+#pad-root.menu .l-play-foot {
+    display: none;
+}
