@@ -5,6 +5,7 @@ import './styles/dialogue.css';
 import './styles/touch.css';
 import './styles/manual.css';
 import './styles/responsive.css';
+import './styles/tv.css';
 import * as city from './city.js';
 import * as river from './river.js';
 import * as emergency from './emergency.js';
@@ -22,7 +23,7 @@ import * as missions from './sim/missions/index.js';
 import { canvas } from './canvas.js';
 import * as state from './state.js';
 import { camera, game, pad, player, view } from './state.js';
-import { handleResize, setupEvents } from './ui.js';
+import { handleResize, setCastMode, setupEvents } from './ui.js';
 import { drainToShell } from './shell.js';
 import { tickTelemetry } from './telemetry.js';
 import { applyInterp, restoreInterp, snapshotPrev } from './sim/interp.js';
@@ -33,6 +34,8 @@ import { worldClock } from './sim/worldclock.js';
 import { life } from './sim/citizens.js';
 import { update } from './update.js';
 import { pollInputs, readSteerPreference } from './input/sources.js';
+import { tvTierStep } from './platform/display.js';
+import { parseMode } from './platform/mode.js';
 
 const boxWindow = document.getElementById('box-window');
 
@@ -69,8 +72,12 @@ if ('serviceWorker' in navigator) {
 
 // --- AUTO QUALITY: step the render scale down if frames stay slow ---
 function adaptQuality(raw, dt) {
-    if (game.state !== 'play' || game.dprCap <= 1 || !(raw > 0) || raw > 100) return;
+    if (game.state !== 'play' || !(raw > 0) || raw > 100) return;
     game.frameEma += (raw - game.frameEma) * 0.05;
+    const tier = tvTierStep(game, dt); // TV layouts: 1080p -> 720p ceiling, then a one-off "struggling" notice
+    if (tier === 'down') handleResize();
+    else if (tier === 'warn') showPager('THIS SCREEN IS STRUGGLING. TRY TV CAST MODE FROM THE PAUSE MENU');
+    if (game.dprCap <= 1) return;
     game.slowTime = game.frameEma > 24 ? game.slowTime + dt : 0;
     if (game.slowTime > 3) {
         game.dprCap = game.dprCap > 1.5 ? 1.5 : 1;
@@ -153,6 +160,16 @@ async function init() {
     populateWorld();
     plantFoliage();
     setupEvents();
+    let storage = null;
+    try {
+        storage = localStorage;
+    } catch {
+        // storage blocked: Cast mode then only lasts the session
+    }
+    const mode = parseMode({ search: location.search, hash: location.hash, ua: navigator.userAgent, storage });
+    game.tv = mode.tv;
+    setCastMode(mode.cast); // after setupEvents: it owns the DPR cap
+    handleResize();
     updateHUD();
     document.getElementById('btn-start-game').focus({ preventScroll: true });
     game.lastFrameTime = performance.now();
