@@ -21,7 +21,7 @@ import {
     T_WATER
 } from './config.js';
 import { D_DOWNTOWN, D_HARBOR, D_MIDTOWN, D_PARKSIDE, districtAtTile, groundAt } from './districts.js';
-import { PARKWAY } from './world/plan.js';
+import { BILLBOARDS } from './world/plan.js';
 import { isArterialRoad } from './world/roadclass.js';
 import { barriersAt } from './world/barriers.js';
 // The drawing context of the routine being baked: these Canvas 2D routines are art generators for the Pixi renderer and
@@ -1242,7 +1242,7 @@ function drawMidtownRoof(b, x0, y0, rw, rh) {
         const fy = (r & 0xffff) / 0xffff;
         ctx.fillRect(x0 + 4 + fx * (rw - 10), y0 + 4 + fy * (rh - 10), 2, 2);
     }
-    if (!PARKWAY || b.ty !== PARKWAY.y1 + 2) return;
+    if (!BILLBOARDS.rows.includes(b.ty)) return;
     const bw = rw * 0.76;
     const bh = rh * 0.24;
     const bx = x0 + rw * 0.12;

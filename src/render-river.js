@@ -5,7 +5,7 @@ import { HAZARD, INK, WATER } from './palette.js';
 import { RIVER, isChannel } from './river.js';
 import { QUAYS } from './sim/barge.js';
 import { barriersAt } from './world/barriers.js';
-import { INLETS, RIVER_SLIPS } from './world/plan.js';
+import { INLETS, RIVER_SLIPS, WATER_DECOR } from './world/plan.js';
 import { bldgMeta, mapGrid } from './state.js';
 
 // --- RIVER, BRIDGES, SEAWALLS & THE BROKEN DRAWBRIDGE (ground + overlay passes) ---
@@ -65,12 +65,12 @@ export function drawWaterDecor(g, tx, ty, x, y, nowMs) {
 // Static ground art baked with the page: nothing here is a barrier, a collider or part of the barge's path. Hulls sit
 // only in the interior row of the Parkside cove, buoys hug the channel banks outside the shallows, and a red / green
 // beacon pair marks the mouth of each river slip. Placement is hash-driven from the plan data, so it needs no RNG.
-const COVE = INLETS.find((r) => r.id === 'parkside-cove');
+const COVE = INLETS.find((r) => r.id === WATER_DECOR.marina);
 const HULLS = ['#f2efe4', '#d23a2a', '#2f6db5', '#e8c46a', '#f2efe4'];
 const PORT = '#d23a2a';
 const STARBOARD = '#2fa84f';
 // slip mouths: the tiles on the cut bank avenue at each end of the slip, red to the north and green to the south
-const BEACONS = RIVER_SLIPS.filter((r) => r.cutArterials?.length).flatMap((r) => [
+const BEACONS = RIVER_SLIPS.filter((r) => WATER_DECOR.beaconSlips.includes(r.id)).flatMap((r) => [
     { tx: r.cutArterials[0], ty: r.y0, north: true },
     { tx: r.cutArterials[0], ty: r.y1, north: false }
 ]);

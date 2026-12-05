@@ -183,6 +183,16 @@ export const inCentralPark = (bx, by) => {
 // Is this block inside the crosstown parkway band?
 export const inParkwayBlock = (by) => PARKWAY_ROW >= 0 && by === PARKWAY_ROW;
 
+// --- RENDER-ONLY ANCHORS (pass 1 art: A6 water decor, D5 billboards) ---
+// Data, not render code, so retiring or moving the geometry they hang off is a one-line edit here. Nothing in the sim
+// reads these.
+export const WATER_DECOR = {
+    marina: 'parkside-cove', // INLETS id whose interior row holds moored hulls
+    beaconSlips: ['east-slip', 'west-cove-n', 'west-cove-s'] // RIVER_SLIPS ids marked by a red / green beacon pair
+};
+// Midtown roof billboard frames, by building tile row (the first block row south of the crosstown band)
+export const BILLBOARDS = { rows: PARKWAY ? [PARKWAY.y1 + 2] : [] };
+
 // --- DISTRICT HUBS & FLAVOUR LANDMARKS ---
 // One Action Hub per borough plus a handful of named flavour spots. Hubs are hand-authored block patterns (the same
 // tile/template/prop primitives the random blocks use); flavour landmarks are ordinary blocks whose most prominent
