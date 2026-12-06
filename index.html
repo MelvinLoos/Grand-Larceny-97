@@ -135,6 +135,47 @@
                 <path d="M8 10h8v11H8zM10 10V6.5h4V10" />
                 <path d="M16 5h1.5M19.5 3.5v.01M19.5 6.5v.01M21.5 5v.01" />
             </symbol>
+            <symbol id="sa-coupe" viewBox="0 0 600 180">
+                <path
+                    fill="var(--ink)"
+                    d="M18 124 36 94Q58 84 122 80L188 46Q204 38 232 38H356Q384 38 400 52L452 80Q540 84 574 96L588 120V142H18Z"
+                />
+                <path fill="var(--cream)" d="M206 54 234 50H298V78H176ZM312 50H356Q376 52 388 62L408 78H312Z" />
+                <rect x="40" y="98" width="530" height="10" fill="var(--car-stripe, var(--tangerine))" />
+                <circle cx="132" cy="142" r="36" fill="var(--ink)" />
+                <circle cx="132" cy="142" r="15" fill="var(--cream)" />
+                <circle cx="470" cy="142" r="36" fill="var(--ink)" />
+                <circle cx="470" cy="142" r="15" fill="var(--cream)" />
+            </symbol>
+            <symbol id="sa-cruiser" viewBox="0 0 600 200">
+                <path
+                    fill="var(--ink)"
+                    d="M20 140 30 108Q50 98 120 96L178 60Q192 52 214 52H380Q400 52 414 64L462 96Q548 100 576 112L584 138V160H20Z"
+                />
+                <rect x="250" y="30" width="56" height="22" fill="var(--tangerine)" />
+                <rect x="306" y="30" width="56" height="22" fill="var(--cobalt)" />
+                <path fill="var(--cream)" d="M192 68 218 64H292V94H166ZM306 64H380Q396 66 404 74L424 94H306Z" />
+                <rect x="30" y="112" width="550" height="22" fill="var(--cream)" />
+                <circle cx="138" cy="160" r="36" fill="var(--ink)" />
+                <circle cx="138" cy="160" r="15" fill="var(--cream)" />
+                <circle cx="476" cy="160" r="36" fill="var(--ink)" />
+                <circle cx="476" cy="160" r="15" fill="var(--cream)" />
+            </symbol>
+            <symbol id="sa-smoke" viewBox="0 0 300 160">
+                <g fill="var(--cream)">
+                    <circle cx="60" cy="100" r="58" />
+                    <circle cx="140" cy="70" r="66" />
+                    <circle cx="220" cy="104" r="52" />
+                    <circle cx="110" cy="128" r="40" />
+                    <circle cx="270" cy="128" r="30" />
+                </g>
+            </symbol>
+            <symbol id="sa-skyline" viewBox="0 0 800 260" preserveAspectRatio="none">
+                <path
+                    fill="var(--cobalt)"
+                    d="M0 260V150H60V96H110V150H150V40H230V150H270V120H330V70H360V30H384V70H420V150H470V100H540V150H580V60H660V150H700V118H760V150H800V260Z"
+                />
+            </symbol>
         </svg>
 
         <main id="canvas-wrapper">
@@ -334,62 +375,31 @@
         <!-- Title screen: the box front -->
         <section id="box" aria-label="Title screen">
             <div id="box-window"></div>
-            <div class="box-copy">
-                <h1 class="logo">
-                    <span class="l1">Grand</span><span class="l2">Larceny</span><span class="roundel">'97</span>
-                </h1>
+            <div class="box-art" aria-hidden="true">
+                <svg class="box-skyline" preserveAspectRatio="none"><use href="#sa-skyline" /></svg>
+            </div>
+            <h1 class="logo"><span class="l1">Grand</span> <span class="l2">Larceny</span></h1>
+            <span class="roundel" aria-hidden="true">'97</span>
+            <svg class="box-car cruiser" viewBox="0 0 600 200" aria-hidden="true"><use href="#sa-cruiser" /></svg>
+            <svg class="box-car smoke" viewBox="0 0 300 160" aria-hidden="true"><use href="#sa-smoke" /></svg>
+            <svg class="box-car coupe" viewBox="0 0 600 180" aria-hidden="true"><use href="#sa-coupe" /></svg>
+            <div class="kick">
                 <p class="tagline">Steal cars. Cause havoc. Blame the '90s.</p>
-                <ul class="blurbs">
-                    <li>
-                        <span
-                            ><b>7 rides to steal</b>, from the humble Bumbler to a battle tank nobody is guarding.</span
-                        >
-                    </li>
-                    <li>
-                        <span><b>Ringing payphones</b> and a buzzing pager hand out three very dirty jobs.</span>
-                    </li>
-                    <li>
-                        <span><b>Car radio</b> with stations nobody asked for, one per ride.</span>
-                    </li>
-                    <li>
-                        <span><b>Four-badge heat.</b> One Spray-B-Gone away from innocent.</span>
-                    </li>
-                </ul>
-                <dl class="sysreq">
-                    <dt>System requirements</dt>
-                    <dd>Any browser from this century</dd>
-                    <dd>Keyboard, or a touchscreen and two thumbs</dd>
-                    <dd>0 MB hard disk space</dd>
-                    <dd>Sound card optional, horn strongly recommended</dd>
-                </dl>
                 <div class="box-actions">
-                    <button class="link-btn" id="btn-open-manual">Read the manual</button>
-                    <button class="link-btn" id="btn-tv">TV &amp; controllers</button>
+                    <button class="link-btn" id="btn-open-manual">How to play</button>
+                    <button class="link-btn" id="btn-tv">TV &amp; pads</button>
                 </div>
                 <div class="records" id="records-title"></div>
-            </div>
-            <button id="btn-start-game" aria-label="Play">
-                <svg viewBox="0 0 100 100" aria-hidden="true">
-                    <polygon
-                        class="st-face"
-                        points="50.0,0.0 57.6,6.7 67.1,3.0 72.0,11.9 82.1,11.7 83.7,21.7 93.3,25.0 91.3,35.0 99.2,41.3 94.0,50.0 99.2,58.7 91.3,65.0 93.3,75.0 83.7,78.3 82.1,88.3 72.0,88.1 67.1,97.0 57.6,93.3 50.0,100.0 42.4,93.3 32.9,97.0 28.0,88.1 17.9,88.3 16.3,78.3 6.7,75.0 8.7,65.0 0.8,58.7 6.0,50.0 0.8,41.3 8.7,35.0 6.7,25.0 16.3,21.7 17.9,11.7 28.0,11.9 32.9,3.0 42.4,6.7"
-                    />
-                </svg>
-                <span
-                    ><span
+                <button id="btn-start-game" aria-label="Play">
+                    <span class="cap" aria-hidden="true">1P</span>
+                    <span class="start-text"
                         ><span class="st-big">PLAY</span><span class="st-small" id="start-hint">PRESS ENTER</span></span
-                    ></span
-                >
-            </button>
-            <div class="box-strip">
-                <span class="ed">BROWSER EDITION</span><span class="dot"></span> <span>1 player</span
-                ><span class="dot hide-sm"></span> <span class="hide-sm">Keyboard or touch</span
-                ><span class="dot hide-sm"></span>
-                <span class="hide-sm">No CD required</span>
-                <span class="build" id="build-stamp">build %BUILD%</span>
-                <span class="fine"
-                    >A parody homage to '90s top-down crime games. Not affiliated with any publisher.</span
-                >
+                    >
+                </button>
+                <p class="fine">
+                    <span class="build" id="build-stamp">build %BUILD%</span> A parody homage to '90s top-down crime
+                    games. Not affiliated with any publisher.
+                </p>
             </div>
         </section>
 

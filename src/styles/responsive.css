@@ -1,67 +1,3 @@
-/* ---------- SMALL SCREENS ---------- */
-@media (max-width: 860px), (max-aspect-ratio: 1/1) {
-    #box-window {
-        left: 4%;
-        right: 4%;
-        top: max(190px, 23%);
-        bottom: calc(52px + 13%);
-        border-radius: 18px;
-    }
-    .box-copy {
-        left: 5%;
-        top: 4%;
-        width: 90%;
-        height: auto;
-    }
-    .logo .l1 {
-        font-size: 11.2vw;
-    }
-    .logo .l2 {
-        font-size: 13vw;
-    }
-    .roundel {
-        width: 18vw;
-        font-size: 7vw;
-        right: 0;
-        top: -2vw;
-    }
-    .tagline {
-        margin-top: 16px;
-        font-size: 20px;
-        max-width: none;
-    }
-    .blurbs,
-    .sysreq {
-        display: none;
-    }
-    .box-actions {
-        position: fixed;
-        left: 5%;
-        bottom: calc(52px + var(--safe-b) + 3.5%);
-        margin: 0;
-    }
-    #btn-start-game {
-        width: 136px;
-        height: 136px;
-        right: 5%;
-        bottom: calc(52px + 13% - 64px);
-    }
-    #btn-start-game .st-big {
-        font-size: 34px;
-    }
-    .box-strip {
-        height: calc(52px + var(--safe-b));
-        gap: 14px;
-        font-size: 14px;
-    }
-    .box-strip .ed {
-        font-size: 17px;
-    }
-    .box-strip .hide-sm,
-    .box-strip .fine {
-        display: none;
-    }
-}
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -76,14 +12,5 @@
     .meter-row.hit,
     .meter-row.hit #hud-health-bar {
         animation: none !important;
-    }
-}
-
-/* Short landscape screens wider than the small-screen breakpoint (e.g. 915x412 phones): the feature list would push the
-   title's action row (manual, TV & controllers) off the bottom, so drop it exactly as the narrower layouts do. */
-@media (max-height: 500px) and (orientation: landscape) {
-    .blurbs,
-    .sysreq {
-        display: none;
     }
 }

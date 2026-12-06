@@ -42,6 +42,15 @@
     --route: #d23a2a;
     --water: #2f6db5;
     --amber: #ffb000;
+    /* Side Art laminate inks (title now; the rest of the shell moves over phase by phase) */
+    --tangerine: #ff6b2c;
+    --tangerine-hi: #ff8447;
+    --tangerine-lo: #c94a14;
+    --cobalt: #2443c4;
+    --cobalt-lo: #16298a;
+    --mint: #63e2b4;
+    --mint-lo: #2fa77c;
+    --cream: #f5eedf;
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
     --display: 'Archivo', 'Arial Narrow', sans-serif;
     --text: 'Barlow Condensed', 'Arial Narrow', sans-serif;
