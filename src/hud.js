@@ -6,6 +6,8 @@ import { worldClock } from './sim/worldclock.js';
 import { game, mission, player } from './state.js';
 import { observe, recordRun } from './records.js';
 
+// Banner callers still pass the old yellow for good news; it prints in the laminate's hot ink instead.
+const BANNER_INKS = { '#ffd400': '#ff6b2c' };
 const PAGER_MS = 5200;
 function hidePager() {
     const box = document.getElementById('pager-box');
@@ -50,7 +52,7 @@ export function showBigBanner(title, sub = '', color = '#ffd400', variant = '') 
     const titleEl = document.getElementById('big-banner-title');
     const subEl = document.getElementById('big-banner-sub');
     titleEl.textContent = title;
-    titleEl.style.color = color;
+    titleEl.style.color = BANNER_INKS[color.toLowerCase()] ?? color;
     // WASTED! / BUSTED! fold the run into the persisted records and stamp a NEW HIGH SCORE! when beaten.
     let line = sub;
     let beat = false;

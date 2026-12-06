@@ -15,22 +15,24 @@
         transform 0.45s var(--ease-out);
 }
 #hud:not(.on) .slap {
-    transform: scale(1.12) rotate(-3deg);
+    transform: scale(1.12);
 }
 #hud.on [data-slot='tr'] .slap {
     transition-delay: 0.08s;
 }
 
 .st-status {
-    background: var(--paper);
-    border: 2px solid var(--ink);
-    border-radius: 12px;
+    background: var(--cream);
+    color: var(--ink);
+    border: 0;
+    box-shadow:
+        0 0 0 3px var(--cobalt),
+        0 0 0 5px var(--ink);
+    border-radius: 10px;
     padding: 9px 12px 7px;
     display: grid;
     gap: 7px;
-    box-shadow: 0 6px 16px rgba(20, 19, 15, 0.3);
-    color: var(--ink);
-    transform: rotate(-0.6deg);
+    margin: 5px;
 }
 .meter-row {
     display: flex;
@@ -41,10 +43,10 @@
 .meter {
     position: relative;
     height: 10px;
-    border-radius: 3px;
-    background: #cfc6aa;
+    border-radius: 2px;
+    background: var(--paper-2);
     overflow: hidden;
-    box-shadow: inset 0 0 0 1.5px var(--ink);
+    box-shadow: inset 0 0 0 2px var(--ink);
 }
 .meter > div {
     height: 100%;
@@ -54,7 +56,7 @@
     content: '';
     position: absolute;
     inset: 0;
-    background: repeating-linear-gradient(90deg, transparent 0 10px, var(--paper) 10px 12px);
+    background: repeating-linear-gradient(90deg, transparent 0 10px, var(--cream) 10px 12px);
 }
 #hud-health-bar {
     background: var(--route);
@@ -92,7 +94,7 @@
     font-weight: 700;
     font-size: 13px;
     letter-spacing: 0.12em;
-    color: var(--paper-ink);
+    color: var(--cobalt);
     text-transform: uppercase;
 }
 #hud-wanted {
@@ -101,7 +103,7 @@
     font-size: 19px;
 }
 #hud-wanted .icon {
-    color: #cbc1a3;
+    color: #cdbf9d;
 }
 #hud-wanted .icon.lit {
     color: var(--ink);
@@ -165,12 +167,13 @@
 }
 #btn-weapon .icon {
     font-size: 22px;
-    color: var(--route);
+    color: var(--tangerine-lo);
 }
 #hud-weapon-ammo {
-    color: var(--paper-ink);
+    color: var(--cobalt);
     margin-left: auto;
     padding-left: 10px;
+    font-variant-numeric: tabular-nums;
 }
 
 .st-right {
@@ -184,16 +187,18 @@
     gap: 6px;
 }
 .st-score {
-    background: var(--hazard);
+    background: var(--tangerine);
     color: var(--ink);
-    border: 2px solid var(--ink);
+    border: 0;
     border-radius: 10px;
     padding: 3px 7px 3px 13px;
     display: flex;
     align-items: center;
     gap: 10px;
-    box-shadow: 0 6px 16px rgba(20, 19, 15, 0.3);
-    transform: rotate(0.8deg);
+    margin: 5px;
+    box-shadow:
+        0 0 0 3px var(--cream),
+        0 0 0 5px var(--ink);
     position: relative;
     overflow: visible;
 }
@@ -210,13 +215,12 @@
     position: absolute;
     right: 4px;
     top: -2px;
-    color: #2f9e4a;
+    color: var(--ink);
     font-weight: 900;
     font-size: 15px;
     letter-spacing: 0.02em;
-    text-shadow:
-        1px 1px 0 var(--paper),
-        -1px 0 0 var(--paper);
+    -webkit-text-stroke: 3px var(--cream);
+    paint-order: stroke fill;
     opacity: 0;
     pointer-events: none;
 }
@@ -236,16 +240,15 @@
 /* Contextual "pop-under" arcade PTS drawer, tucked beneath the wallet sticker */
 .st-score-pts {
     position: absolute;
-    top: calc(100% + 4px);
+    top: calc(100% + 8px);
     right: 0;
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 2px 4px 2px 8px;
     background: var(--ink);
-    color: var(--hazard);
+    color: var(--cream);
     border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
     white-space: nowrap;
     opacity: 0;
     transform: translateY(-8px) scale(0.96);
@@ -261,16 +264,17 @@
 }
 #hud-pts {
     font-family: var(--display);
-    font-style: italic;
     font-weight: 900;
+    font-stretch: 112%;
     font-size: 16px;
     letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
 }
 .st-score-pts #hud-multiplier {
     min-width: 26px;
     height: 26px;
     font-size: 13px;
-    background: var(--hazard);
+    background: var(--mint);
     color: var(--ink);
 }
 #hud-score {
@@ -278,20 +282,23 @@
     font-size: 32px;
     line-height: 1.05;
     letter-spacing: 0.01em;
+    font-variant-numeric: tabular-nums;
 }
 #hud-multiplier {
     min-width: 38px;
     height: 38px;
     border-radius: 50%;
-    background: var(--ink);
-    color: var(--hazard);
+    background: var(--mint);
+    color: var(--ink);
+    box-shadow: inset 0 -3px 0 var(--mint-lo);
     display: grid;
     place-items: center;
     font-family: var(--display);
-    font-style: italic;
     font-weight: 900;
+    font-stretch: 118%;
     font-size: 17px;
     padding: 0 4px;
+    font-variant-numeric: tabular-nums;
 }
 /* Retro LCD clock + incoming weather + LIGHTS OFF badge, tucked into the cash plaque */
 #hud-clock {
@@ -299,32 +306,30 @@
     align-items: center;
     gap: 5px;
     margin-left: 2px;
-    padding: 0 5px 0 6px;
+    padding: 0 6px;
     border-radius: 5px;
-    background: #12140f;
-    color: #b9f4c8;
-    border: 2px solid var(--ink);
+    background: var(--ink);
+    color: var(--cream);
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.06em;
-    line-height: 1.15;
+    line-height: 1.5;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5);
 }
 #hud-clock-time {
-    color: #e8ffe9;
+    color: var(--cream);
 }
 #hud-clock-wx {
-    color: #6fd6a0;
+    color: var(--mint);
 }
 #hud-clock-glyph {
     display: none;
-    color: #6fd6a0;
+    color: var(--mint);
 }
 #hud-lights {
     color: var(--ink);
-    background: var(--hazard);
+    background: var(--tangerine);
     border-radius: 3px;
     padding: 0 4px;
     font-size: 10px;
@@ -334,26 +339,27 @@
     display: none;
 }
 #hud-clock.lights-off {
-    box-shadow:
-        inset 0 2px 4px rgba(0, 0, 0, 0.5),
-        inset 0 0 0 2px var(--hazard);
+    box-shadow: inset 0 0 0 2px var(--tangerine);
 }
 #hud-mission-timer {
-    background: var(--paper);
+    background: var(--cream);
     color: var(--ink);
-    border: 2px solid var(--ink);
+    border: 0;
+    box-shadow:
+        0 0 0 3px var(--cobalt),
+        0 0 0 5px var(--ink);
     border-radius: 8px;
+    margin: 5px;
     padding: 6px 10px;
     font-weight: 700;
     font-size: 17px;
     max-width: min(380px, 100%);
     text-align: left;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
     line-height: 1.15;
 }
 #hud-mission-timer .lbl {
-    background: var(--hazard);
-    color: var(--ink);
+    background: var(--cobalt);
+    color: var(--cream);
     border-radius: 4px;
     padding: 0 6px;
     margin-right: 6px;
@@ -361,7 +367,7 @@
 }
 #hud-mission-timer.kill .lbl {
     background: var(--route);
-    color: var(--paper);
+    color: var(--cream);
 }
 #hud.paging #hud-mission-timer {
     display: none;
@@ -374,17 +380,20 @@
 .hud-btn {
     width: 42px;
     height: 42px;
-    border-radius: 10px;
-    background: var(--paper);
+    border-radius: 50%;
+    background: var(--cream);
     color: var(--ink);
-    border: 2px solid var(--ink);
     display: grid;
     place-items: center;
     font-size: 20px;
-    box-shadow: 0 6px 16px rgba(20, 19, 15, 0.3);
+    margin: 5px;
+    box-shadow:
+        inset 0 -4px 0 var(--paper-2),
+        0 0 0 3px var(--cobalt),
+        0 0 0 5px var(--ink);
 }
 .hud-btn:hover {
-    background: var(--hazard);
+    background: var(--tangerine);
 }
 body.touch-ui .hud-btn {
     width: 44px;
@@ -404,51 +413,58 @@ body.touch-ui #btn-weapon {
     display: flex;
     align-items: center;
     gap: 10px;
-    background: var(--box);
-    border-radius: 14px;
-    padding: 8px 10px 8px 12px;
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    margin: 5px;
+    background: var(--cream);
+    border-radius: 8px;
+    padding: 0 10px 0 0;
+    overflow: hidden;
+    box-shadow:
+        0 0 0 3px var(--cobalt),
+        0 0 0 5px var(--ink);
 }
 #pager-box.show {
     opacity: 1;
     transform: none;
 }
 .pager-led {
-    width: 9px;
-    height: 9px;
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
-    background: #5a1a14;
+    background: var(--paper-2);
+    box-shadow: inset 0 0 0 2px var(--ink);
+    flex: none;
 }
 #pager-box.show .pager-led {
     animation: led 0.3s steps(1) 6;
 }
 @keyframes led {
     50% {
-        background: #ff4a32;
+        background: var(--tangerine);
     }
 }
 .pager-brand {
+    align-self: stretch;
+    display: grid;
+    place-items: center;
+    padding: 0 5px;
+    background: var(--cobalt);
     font-family: var(--display);
-    font-style: italic;
     font-weight: 900;
     font-size: 12px;
-    color: var(--silver-lo);
+    color: var(--cream);
     writing-mode: vertical-rl;
     transform: rotate(180deg);
-    letter-spacing: 0.08em;
+    letter-spacing: 0.1em;
 }
 #pager-message {
-    background: #a9b59a;
-    color: #1c2616;
-    border-radius: 6px;
-    padding: 7px 12px;
+    color: var(--ink);
+    padding: 7px 0;
     font-weight: 700;
     font-size: 19px;
     letter-spacing: 0.03em;
     line-height: 1.15;
     min-width: 0;
     max-width: 560px;
-    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
     text-transform: uppercase;
 }
 
@@ -456,12 +472,13 @@ body.touch-ui #btn-weapon {
     display: block;
     width: var(--radar-size, 150px);
     height: var(--radar-size, 150px);
-    border: 3px solid var(--ink);
+    margin: 5px;
+    border: 0;
     border-radius: 8px;
     background: var(--water);
     box-shadow:
-        0 0 0 3px var(--paper),
-        0 6px 14px rgba(0, 0, 0, 0.35);
+        0 0 0 3px var(--cobalt),
+        0 0 0 5px var(--ink);
     image-rendering: pixelated;
     pointer-events: auto;
     cursor: pointer;
@@ -472,16 +489,15 @@ body.touch-ui #btn-weapon {
     right: -3px;
     top: -6px;
     z-index: 1;
-    padding: 0 4px;
+    padding: 0 5px;
     font-family: var(--display);
-    font-style: italic;
     font-weight: 900;
     font-size: 11px;
-    line-height: 15px;
+    line-height: 16px;
     color: var(--ink);
-    background: var(--hazard);
-    border: 2px solid var(--ink);
+    background: var(--cream);
     border-radius: 4px;
+    box-shadow: 0 0 0 2px var(--ink);
     pointer-events: none;
 }
 body.touch-ui #radar-hint {
@@ -709,26 +725,19 @@ body.touch-ui #radar-hint {
         opacity 0.2s,
         transform 0.45s var(--ease-out);
     background: none;
-    color: var(--hazard);
+    color: var(--cream);
     padding: 0;
     font-family: var(--display);
-    font-style: italic;
     font-weight: 900;
     font-stretch: 125%;
     font-size: 30px;
     line-height: 1;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.02em;
     white-space: nowrap;
     text-transform: uppercase;
-    /* hard 1997 bitmap-style drop: stacked offsets, no blur */
-    text-shadow:
-        2px 2px 0 var(--ink),
-        4px 4px 0 var(--ink),
-        -2px 0 0 var(--ink),
-        0 -2px 0 var(--ink),
-        2px 0 0 var(--ink),
-        0 2px 0 var(--ink);
-    -webkit-font-smoothing: none;
+    -webkit-text-stroke: 0.2em var(--ink);
+    paint-order: stroke fill;
+    filter: drop-shadow(0 4px 4px rgba(22, 20, 28, 0.35));
     pointer-events: none;
 }
 #district-label.show {
@@ -742,14 +751,18 @@ body.touch-ui #radar-hint {
     transition:
         opacity 0.25s,
         transform 0.45s var(--ease-out);
-    background: var(--box);
-    border-radius: 10px;
+    margin: 5px;
+    background: var(--cobalt);
+    color: var(--cream);
+    border-radius: 8px;
     padding: 8px 14px;
     display: grid;
     grid-template-columns: auto 1fr;
     column-gap: 12px;
     align-items: center;
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    box-shadow:
+        0 0 0 3px var(--cream),
+        0 0 0 5px var(--ink);
     min-width: min(260px, 100%);
 }
 #radio.show {
@@ -762,8 +775,9 @@ body.touch-ui #radar-hint {
     grid-row: span 2;
     font-weight: 700;
     font-size: 34px;
-    color: var(--amber);
+    color: var(--mint);
     line-height: 1;
+    font-variant-numeric: tabular-nums;
 }
 #radio-freq small {
     font-size: 14px;
@@ -773,12 +787,12 @@ body.touch-ui #radar-hint {
 #radio-name {
     font-weight: 700;
     font-size: 18px;
-    color: var(--paper);
+    color: var(--cream);
     letter-spacing: 0.04em;
 }
 #radio-tag {
     font-size: 16px;
-    color: var(--silver);
+    color: #c9d3f5;
 }
 #radio.mini {
     padding: 5px 12px;
@@ -808,44 +822,37 @@ body.touch-ui #radar-hint {
 @keyframes slam {
     0% {
         opacity: 0;
-        transform: scale(1.6) rotate(-8deg);
+        transform: scale(1.6);
     }
     9% {
         opacity: 1;
-        transform: scale(1) rotate(-4deg);
+        transform: scale(1);
     }
     82% {
         opacity: 1;
-        transform: scale(1) rotate(-4deg);
+        transform: scale(1);
     }
     100% {
         opacity: 0;
-        transform: scale(0.98) rotate(-4deg);
+        transform: scale(0.98);
     }
 }
 #big-banner-title {
     font-family: var(--display);
-    font-style: italic;
     font-weight: 900;
     font-stretch: 125%;
     font-size: clamp(46px, 8.5vw, 96px);
     line-height: 0.95;
     letter-spacing: -0.02em;
     text-transform: uppercase;
-    text-shadow:
-        2px 2px 0 var(--ink),
-        4px 4px 0 var(--ink),
-        6px 6px 0 var(--ink),
-        8px 8px 0 var(--ink),
-        0 0 2px var(--ink),
-        10px 14px 24px rgba(0, 0, 0, 0.5);
-    -webkit-text-stroke: 2px var(--ink);
+    -webkit-text-stroke: 0.14em var(--ink);
     paint-order: stroke fill;
+    filter: drop-shadow(0 8px 6px rgba(22, 20, 28, 0.4));
 }
 #big-banner-sub {
     margin-top: 18px;
-    background: var(--box);
-    color: var(--paper);
+    background: var(--ink);
+    color: var(--cream);
     padding: 6px 14px;
     border-radius: 6px;
     font-weight: 700;
@@ -907,19 +914,22 @@ body.touch-ui #radar-hint {
     display: flex;
     align-items: center;
     gap: 10px;
+    margin: 5px;
     padding: 4px 4px 4px 12px;
-    border-radius: 12px;
-    background: var(--box);
-    color: var(--paper);
+    border-radius: 10px;
+    background: var(--ink);
+    color: var(--cream);
     font-weight: 700;
     font-size: 16px;
     letter-spacing: 0.03em;
-    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    box-shadow:
+        0 0 0 3px var(--cream),
+        0 0 0 5px var(--ink);
     pointer-events: auto;
 }
 #rotate-hint > .icon {
     font-size: 24px;
-    color: var(--hazard);
+    color: var(--mint);
 }
 #btn-rotate-x {
     width: 44px;
@@ -927,7 +937,7 @@ body.touch-ui #radar-hint {
     display: grid;
     place-items: center;
     font-size: 18px;
-    color: var(--silver);
+    color: var(--cream);
 }
 
 /* Contextual indoor action prompt (PR 18 cutaway interiors) */
@@ -938,12 +948,14 @@ body.touch-ui #radar-hint {
     transform: translateX(-50%);
     z-index: 30;
     padding: 6px 14px;
-    background: rgba(20, 19, 15, 0.82);
-    color: #ffd400;
-    border: 2px solid #ffd400;
-    border-radius: 4px;
+    background: var(--cream);
+    color: var(--ink);
+    border-radius: 6px;
+    box-shadow:
+        0 0 0 3px var(--cobalt),
+        0 0 0 5px var(--ink);
     font:
-        700 15px 'Barlow Condensed',
+        700 16px 'Barlow Condensed',
         sans-serif;
     letter-spacing: 0.06em;
     text-transform: uppercase;
