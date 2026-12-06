@@ -20,7 +20,6 @@ let playedChars = 0;
 let choicesShown = false;
 let raf = 0;
 let lastT = 0;
-let padPrev = false;
 
 const isLastLine = () => session && session.lineIndex >= (session.node.lines.length || 1) - 1;
 
@@ -159,23 +158,7 @@ function frame(now) {
     playedChars = upto;
     setLine(visibleText(session.tw), session.tw.done && isLastLine() && !session.node.choices.length);
     if (session.tw.done && isLastLine() && session.node.choices.length) renderChoices();
-    pollGamepad();
     raf = requestAnimationFrame(frame);
-}
-
-function pollGamepad() {
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const pad = pads && pads[0];
-    if (!pad) return;
-    const pressed = !!(pad.buttons[0] && pad.buttons[0].pressed);
-    if (pressed && !padPrev) {
-        const node = dialogueNode();
-        if (node && node.choices.length && choicesShown) choose(session.sel);
-        else advance();
-    }
-    padPrev = pressed;
-    const ax = pad.axes[1] ?? 0;
-    if (choicesShown && Math.abs(ax) > 0.6) move(ax > 0 ? 1 : -1);
 }
 
 // Keyboard entry point used by ui.js. Returns true when the key was consumed by the dialogue.

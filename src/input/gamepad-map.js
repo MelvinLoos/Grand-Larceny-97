@@ -64,6 +64,7 @@ export function mapGamepad(gp, { inCar = false, deadzone = DEADZONE } = {}) {
     const lt = standard ? btnValue(gp, 6) : 0;
     s.gas = Math.max(rt, a ? 1 : 0);
     s.brake = Math.max(lt, x ? 1 : 0);
+    s.zoom = rt - lt;
     s.handbrake = b;
     s.fire = inCar ? standard && btnDown(gp, 5) : a || (standard && (btnDown(gp, 5) || rt > 0.5));
 

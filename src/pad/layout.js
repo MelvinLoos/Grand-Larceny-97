@@ -12,8 +12,18 @@ const rescale = (v) => (Math.abs(v) < DEAD ? 0 : Math.sign(v) * ((Math.abs(v) - 
 const clamp1 = (v) => Math.max(-1, Math.min(1, v));
 
 export function createPadLayout(root, { press }) {
-    const touch = { lx: 0, ly: 0, gas: false, brake: false, handbrake: false, fire: false, weapon: false };
-    const mode = { car: false, play: false }; // from telemetry: what the TV is showing right now
+    const touch = {
+        lx: 0,
+        ly: 0,
+        dx: 0,
+        dy: 0,
+        gas: false,
+        brake: false,
+        handbrake: false,
+        fire: false,
+        weapon: false
+    };
+    const mode = { car: false, play: false, map: false }; // from telemetry: what the TV is showing right now
     root.innerHTML = `
         <header id="pad-strip" aria-live="off">
             <span id="pd-conn" class="dot"></span><span id="pd-ping">-- ms</span>
@@ -25,8 +35,14 @@ export function createPadLayout(root, { press }) {
         </header>
         <div id="pad-banner" hidden><span id="pad-banner-text"></span><button id="pad-banner-btn"></button></div>
         <div id="pad-stick-zone" class="pz"><div id="pad-stick"></div></div>
-        <button class="pz pz-gas"><b class="l-play-car">GAS</b><b class="l-play-foot">FIRE</b><b class="l-menu">OK</b></button>
-        <button class="pz pz-brake"><b class="l-play">BRAKE</b><b class="l-menu">BACK</b></button>
+        <button class="pz pz-gas"><b class="l-play-car">GAS</b><b class="l-play-foot">FIRE</b><b class="l-menu">OK</b><b class="l-map">ZOOM +</b></button>
+        <button class="pz pz-brake"><b class="l-play">BRAKE</b><b class="l-menu">BACK</b><b class="l-map">ZOOM &minus;</b></button>
+        <div id="pad-dpad" class="pz-dpad" aria-label="Menu direction">
+            <button class="pz pd-up" data-d="0,-1"><b>&#9650;</b></button>
+            <button class="pz pd-left" data-d="-1,0"><b>&#9664;</b></button>
+            <button class="pz pd-right" data-d="1,0"><b>&#9654;</b></button>
+            <button class="pz pd-down" data-d="0,1"><b>&#9660;</b></button>
+        </div>
         <button class="pz pz-hb"><b>HAND<br>BRAKE</b></button>
         <button class="pz pz-enter"><b>ENTER<br>EXIT</b></button>
         <button class="pz pz-fire"><b>FIRE</b></button>
@@ -92,8 +108,31 @@ export function createPadLayout(root, { press }) {
         for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, up);
     };
     // GAS doubles as FIRE on foot and OK in menus; BRAKE doubles as BACK in menus; WEAPON is the horn in a car
-    hold('.pz-gas', 'gas', () => !mode.play && press('accept'));
-    hold('.pz-brake', 'brake', () => !mode.play && press('back'));
+    // (on the city map they are the zoom pedals instead: no accept / back pulses)
+    hold('.pz-gas', 'gas', () => !mode.play && !mode.map && press('accept'));
+    hold('.pz-brake', 'brake', () => !mode.play && !mode.map && press('back'));
+    // menu D-pad: held levels folded into the stick axes by the client
+    for (const el of root.querySelectorAll('.pz-dpad button')) {
+        const [x, y] = el.dataset.d.split(',').map(Number);
+        el.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            try {
+                el.setPointerCapture(e.pointerId);
+            } catch {
+                // synthetic pointer: still works while it stays over the button
+            }
+            el.classList.add('on');
+            vibrate(8);
+            touch.dx = x || touch.dx;
+            touch.dy = y || touch.dy;
+        });
+        const off = () => {
+            el.classList.remove('on');
+            if (x) touch.dx = 0;
+            if (y) touch.dy = 0;
+        };
+        for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, off);
+    }
     hold('.pz-hb', 'handbrake');
     hold('.pz-fire', 'fire');
     hold('.pz-weapon', 'weapon', () => mode.play && !mode.car && press('next'));
@@ -110,6 +149,8 @@ export function createPadLayout(root, { press }) {
         telemetry(t) {
             mode.car = !!t.car;
             mode.play = t.s === 'play';
+            mode.map = t.s === 'map';
+            root.classList.toggle('map', mode.map);
             root.classList.toggle('in-car', mode.car);
             root.classList.toggle('menu', !mode.play);
             $('#pd-cash').textContent = '$' + Number(t.c ?? 0).toLocaleString('en-US');

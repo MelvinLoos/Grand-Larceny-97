@@ -96,3 +96,71 @@ test('driving input hides the touch overlay; a touch brings it back', async ({ b
     await expect(page.locator('#touch-controls')).toBeVisible();
     await ctx.close();
 });
+
+// Holds a button for a number of animation frames without releasing it (analog map pan / zoom).
+async function hold(page, index, frames) {
+    await page.evaluate(
+        async ([i, n]) => {
+            window.__press(i, true);
+            await new Promise((done) => {
+                const step = () => (--n > 0 ? requestAnimationFrame(step) : done());
+                requestAnimationFrame(step);
+            });
+            window.__press(i, false);
+        },
+        [index, frames]
+    );
+}
+
+test('the city map pans, zooms, recenters and closes from a gamepad and the keyboard', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#btn-start-game')).toBeFocused({ timeout: 60_000 });
+    await tap(page, 0);
+    await expect(page.locator('#hud')).toHaveClass(/(^|\s)on(\s|$)/);
+
+    await tap(page, 8); // Back / Select: open the map
+    await expect(page.locator('#map-overlay')).toBeVisible();
+    const view = () => page.evaluate(() => window.__gl.getMapView());
+    const v0 = await view();
+
+    // zoom in first, so there is room to pan on any viewport
+    await hold(page, 7, 40); // RT
+    const v1 = await view();
+    expect(v1.zoom).toBeGreaterThan(v0.zoom);
+
+    await hold(page, 15, 40); // D-pad right pans
+    const v2 = await view();
+    expect(v2.cx).toBeGreaterThan(v1.cx);
+    await hold(page, 12, 40); // D-pad up
+    expect((await view()).cy).toBeLessThan(v2.cy);
+
+    await page.keyboard.down('ArrowLeft'); // keyboard pans too
+    await page.waitForTimeout(400);
+    await page.keyboard.up('ArrowLeft');
+    expect((await view()).cx).toBeLessThan(v2.cx);
+
+    const off = async () => {
+        const [v, p] = await Promise.all([
+            view(),
+            page.evaluate(() => ({ x: window.__gl.state.player.x, y: window.__gl.state.player.y }))
+        ]);
+        return Math.hypot(v.cx - p.x, v.cy - p.y);
+    };
+    const before = await off();
+    await tap(page, 0); // A recenters (the camera flies back to the player)
+    await expect.poll(off).toBeLessThan(Math.min(40, before - 1));
+
+    await tap(page, 1); // B closes
+    await expect(page.locator('#map-overlay')).toBeHidden();
+});
+
+test('the pause menu D-pad actually moves focus', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#btn-start-game')).toBeFocused({ timeout: 60_000 });
+    await tap(page, 0);
+    await tap(page, 9); // Start: pause
+    await expect(page.locator('#manual')).toBeVisible();
+    await expect(page.locator('#btn-resume')).toBeFocused();
+    await tap(page, 13); // D-pad down
+    await expect(page.locator('#btn-resume')).not.toBeFocused();
+});

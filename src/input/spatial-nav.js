@@ -39,6 +39,40 @@ export function pickNext(rects, from, dir) {
     return best ?? from;
 }
 
+/**
+ * Grid navigation: the controls are grouped into visual rows (same vertical band), each row ordered left to right.
+ * Left / Right step along the row and stop at its ends; Up / Down jump to the adjacent row and land on the control
+ * whose centre is nearest horizontally. Predictable on any button grid, unlike the free geometric pickNext.
+ * Same input / output shape as pickNext.
+ */
+export function pickGrid(rects, from, dir) {
+    if (!rects.length) return null;
+    const cur = rects.find((r) => r.id === from);
+    if (!cur) return rects[0].id;
+    const cx = (r) => r.x + r.w / 2;
+    const cy = (r) => r.y + r.h / 2;
+    const rows = [];
+    for (const r of [...rects].sort((a, b) => cy(a) - cy(b))) {
+        const row = rows.find((g) => Math.abs(cy(r) - g.cy) <= Math.min(r.h, g.h) / 2);
+        if (row) {
+            row.items.push(r);
+            row.cy = row.items.reduce((s, i) => s + cy(i), 0) / row.items.length;
+            row.h = Math.min(row.h, r.h);
+        } else rows.push({ cy: cy(r), h: r.h, items: [r] });
+    }
+    for (const g of rows) g.items.sort((a, b) => cx(a) - cx(b));
+    rows.sort((a, b) => a.cy - b.cy);
+    const ri = rows.findIndex((g) => g.items.includes(cur));
+    if (dir === 'ArrowLeft' || dir === 'ArrowRight') {
+        const items = rows[ri].items;
+        const next = items[items.indexOf(cur) + (dir === 'ArrowRight' ? 1 : -1)];
+        return next ? next.id : from;
+    }
+    const target = rows[ri + (dir === 'ArrowDown' ? 1 : dir === 'ArrowUp' ? -1 : 0)];
+    if (!target || target === rows[ri]) return from;
+    return target.items.reduce((best, r) => (Math.abs(cx(r) - cx(cur)) < Math.abs(cx(best) - cx(cur)) ? r : best)).id;
+}
+
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 // The container menu navigation applies to right now, or null (live game, map and briefings handle their own keys)
@@ -53,8 +87,23 @@ function activeRoot(getGame, isDialogueOpen) {
 
 function candidates(root) {
     return [...root.querySelectorAll(FOCUSABLE)].filter(
-        (el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length > 0
+        (el) =>
+            el instanceof HTMLElement && // the inline SVG icons inside buttons also carry a tabindex: not targets
+            !el.disabled &&
+            !el.closest('[hidden]') &&
+            el.getClientRects().length > 0
     );
+}
+
+/** Scrolls the first visible scrollable pane inside `root` (the GUIDE text) by ~60% of its height. */
+export function scrollPane(root, sign) {
+    for (const el of root.querySelectorAll('*')) {
+        if (el.scrollHeight <= el.clientHeight + 1 || !el.getClientRects().length || el.closest('[hidden]')) continue;
+        if (!/^(auto|scroll)$/.test(getComputedStyle(el).overflowY)) continue;
+        el.scrollBy({ top: sign * el.clientHeight * 0.6, behavior: 'smooth' });
+        return true;
+    }
+    return false;
 }
 
 /** Moves focus one step. Returns true when a menu consumed the key. */
@@ -65,8 +114,9 @@ export function moveFocus(root, dir) {
         return { id: i, x: r.left, y: r.top, w: r.width, h: r.height };
     });
     const from = els.indexOf(document.activeElement);
-    const id = pickNext(rects, from < 0 ? null : from, dir);
-    if (id !== null && els[id]) els[id].focus({ preventScroll: false });
+    const id = pickGrid(rects, from < 0 ? null : from, dir);
+    if (id !== null && els[id] && id !== from) els[id].focus({ preventScroll: false });
+    else if (dir === 'ArrowUp' || dir === 'ArrowDown') scrollPane(root, dir === 'ArrowDown' ? 1 : -1); // nothing further: read on
     return true;
 }
 
@@ -86,11 +136,12 @@ export function installSpatialNav(getGame, isDialogueOpen) {
             if (!(e.code in DIRS)) return;
             const root = activeRoot(getGame, isDialogueOpen);
             if (!root) return;
-            // The manual's tab strip already owns Left/Right (see ui.js); text fields keep their cursor keys
+            // Text fields keep their cursor keys
             const t = e.target;
-            if (t instanceof HTMLElement && (t.closest('.manual-tabs') || /^(INPUT|TEXTAREA)$/.test(t.tagName))) {
+            if (t instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(t.tagName)) {
                 if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') return;
             }
+            document.documentElement.dataset.nav = 'keys';
             e.preventDefault();
             e.stopPropagation(); // the title / manual routers in ui.js must not also see the arrow
             moveFocus(root, e.code);
@@ -98,3 +149,7 @@ export function installSpatialNav(getGame, isDialogueOpen) {
         true
     );
 }
+
+// A pointer takes over again: back to the browser's own focus-ring rules
+if (typeof window !== 'undefined')
+    window.addEventListener('pointerdown', () => delete document.documentElement.dataset.nav, true);

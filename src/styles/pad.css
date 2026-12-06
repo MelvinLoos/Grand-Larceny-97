@@ -210,3 +210,53 @@ body.pad-client > *:not(#pad-root):not(script) {
 #pad-root.menu .l-play-foot {
     display: none;
 }
+
+/* menu D-pad: replaces the floating stick on title / pause / briefing screens (not on the map, where the stick pans) */
+.pz-dpad {
+    display: none;
+}
+#pad-root.menu:not(.map) .pz-dpad {
+    position: absolute;
+    left: var(--gap);
+    bottom: var(--gap);
+    z-index: 2;
+    display: grid;
+    grid-template: '. u .' 1fr 'l . r' 1fr '. d .' 1fr / 1fr 1fr 1fr;
+    width: min(46%, 62vh);
+    aspect-ratio: 1;
+    gap: var(--gap);
+}
+.pz-dpad .pz {
+    position: static;
+    font-size: clamp(18px, 6vmin, 40px);
+}
+.pd-up {
+    grid-area: u;
+}
+.pd-left {
+    grid-area: l;
+}
+.pd-right {
+    grid-area: r;
+}
+.pd-down {
+    grid-area: d;
+}
+#pad-root.menu:not(.map) #pad-stick-zone {
+    display: none;
+}
+#pad-root.menu .pz-hb,
+#pad-root.menu .pz-fire,
+#pad-root.menu .pz-weapon {
+    visibility: hidden;
+}
+/* city map: the pedals are zoom */
+#pad-root .l-map {
+    display: none;
+}
+#pad-root.map .l-map {
+    display: inline;
+}
+#pad-root.map .l-menu {
+    display: none;
+}

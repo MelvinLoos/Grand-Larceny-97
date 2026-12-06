@@ -83,6 +83,7 @@ export function createHostLink(
                 }
                 s.gas = last.gas;
                 s.brake = last.brake;
+                s.zoom = last.gas - last.brake;
                 s.fire = last.fire;
                 s.handbrake = last.handbrake;
                 const k = s.buttons;

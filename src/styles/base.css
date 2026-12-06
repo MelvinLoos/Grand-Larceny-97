@@ -98,6 +98,12 @@ button {
     outline-offset: 3px;
     border-radius: 8px;
 }
+/* Browsers without :focus-visible (older TV / WebKit) never draw a ring for key-driven focus: spatial-nav flags it */
+html[data-nav='keys'] :is(button, a, input, select, textarea):focus {
+    outline: 3px solid var(--cobalt);
+    outline-offset: 3px;
+    border-radius: 8px;
+}
 .icon {
     width: 1em;
     height: 1em;
