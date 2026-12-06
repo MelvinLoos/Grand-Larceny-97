@@ -17,7 +17,8 @@
         "test:run": "vitest run",
         "test:e2e": "playwright test",
         "missions:graph": "node scripts/missions-graph.mjs",
-        "missions:graph:check": "node scripts/missions-graph.mjs --check"
+        "missions:graph:check": "node scripts/missions-graph.mjs --check",
+        "ui:shots": "node scripts/ui-shots.mjs"
     },
     "engines": {
         "node": ">=24"
