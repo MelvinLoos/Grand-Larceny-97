@@ -1,6 +1,8 @@
+import { watchTier } from './platform/tier.js';
 import './styles/base.css';
 import './styles/box.css';
 import './styles/hud.css';
+import './styles/layout.css';
 import './styles/dialogue.css';
 import './styles/touch.css';
 import './styles/manual.css';
@@ -18,7 +20,7 @@ import { LANDMARKS, buildCity } from './city.js';
 import { populateWorld } from './entities.js';
 import { bakeFoliage, plantFoliage } from './foliage.js';
 import { bakeVehicles } from './vehicles.js';
-import { showPager, updateHUD } from './hud.js';
+import { onDistrict, showPager, showRadio, updateHUD } from './hud.js';
 import * as missions from './sim/missions/index.js';
 import { canvas } from './canvas.js';
 import * as state from './state.js';
@@ -136,6 +138,7 @@ function gameLoop(timestamp) {
 // --- BOOTSTRAP (module scripts run after the document is parsed) ---
 let pixi = null; // the Pixi renderer (its own chunk, loaded at boot)
 async function init() {
+    watchTier();
     const tod = parseFloat(new URLSearchParams(location.search).get('tod'));
     const rain = parseFloat(new URLSearchParams(location.search).get('rain'));
     if (Number.isFinite(rain)) weather.override = rain; // ?rain=1 pins the rain strength
@@ -191,6 +194,7 @@ if (import.meta.env.DEV) {
         lawforce,
         emergency,
         missions,
+        hud: { showPager, showRadio, onDistrict }, // layout e2e drives the real transient HUD states
         // Scripted poking for playtests
         setWanted(n) {
             state.player.wanted = n;

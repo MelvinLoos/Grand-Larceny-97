@@ -28,46 +28,7 @@ body.cast #touch-controls {
     display: none; /* replaced by the ghost pedals */
 }
 
-/* 10-foot HUD. Animated elements use the independent `scale` property so their own transforms keep working. */
-body.cast .st-status,
-body.tv10ft .st-status {
-    transform: rotate(-0.6deg) scale(var(--hud-k));
-    transform-origin: top left;
-}
-body.cast .st-right,
-body.tv10ft .st-right {
-    transform: scale(var(--hud-k));
-    transform-origin: top right;
-}
-/* The radar keeps the layout's own slot (compact touch layouts place it under the score) and grows in place on Cast;
-   on a TV host the desktop layout is resized outright so it clears the scaled score block. */
-body.cast #radar {
-    transform: scale(var(--hud-k));
-    transform-origin: top right;
-}
-body.tv10ft #radar {
-    width: calc(150px * var(--hud-k));
-    height: calc(150px * var(--hud-k));
-    top: calc(138px * var(--hud-k) + var(--safe-t));
-}
-body.tv10ft #radar-hint {
-    top: calc(132px * var(--hud-k) + var(--safe-t));
-}
-body.cast #pager-box,
-body.tv10ft #pager-box {
-    scale: var(--hud-k);
-    transform-origin: top center;
-}
-body.cast #radio,
-body.tv10ft #radio {
-    scale: var(--hud-k);
-    transform-origin: bottom center;
-}
-body.cast #district-label,
-body.tv10ft #district-label {
-    scale: var(--hud-k);
-    transform-origin: bottom right;
-}
+/* 10-foot HUD: the slots zoom as a whole (layout.css); overlays outside the grid scale in place. */
 body.cast #big-banner,
 body.tv10ft #big-banner {
     scale: var(--hud-k);

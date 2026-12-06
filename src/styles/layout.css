@@ -1,0 +1,402 @@
+/* ---------- HUD SLOT GRID ----------
+   Every HUD piece lives in one named edge slot; a slot is a flex stack, so a new piece queues under its neighbours
+   instead of guessing coordinates. The centre row is never assigned: the play area stays clear.
+   Layout tiers come from <html data-tier> (src/platform/tier.js), the one place the breakpoints are defined:
+   phone-p (portrait phones), phone-l (short landscape), desk, tv (10-foot TV host). Cast keeps its viewport tier and
+   zooms the slots by --hud-k. Overlays (#big-banner, #damage-flash, #touch-controls) stay absolutely positioned. */
+#hud {
+    --edge: 12px;
+    --radar-size: 150px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+        'tl tc tr'
+        'tl tc rd'
+        '.  .  .'
+        'bc bc bc';
+    gap: 8px 12px;
+    padding: calc(var(--edge) + var(--safe-t)) calc(var(--edge) + var(--safe-r)) calc(var(--edge) + var(--safe-b))
+        calc(var(--edge) + var(--safe-l));
+}
+.hud-slot {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+.hud-slot[data-slot='tl'] {
+    grid-area: tl;
+    align-items: flex-start;
+    align-self: start;
+}
+.hud-slot[data-slot='tc'] {
+    grid-area: tc;
+    align-items: center;
+    align-self: start;
+}
+.hud-slot[data-slot='tr'] {
+    grid-area: tr;
+    align-items: flex-end;
+}
+.hud-slot[data-slot='rd'] {
+    grid-area: rd;
+    align-items: flex-end;
+}
+.hud-slot[data-slot='bc'] {
+    grid-area: bc;
+    align-items: center;
+    justify-content: flex-end;
+}
+.radar-wrap {
+    position: relative;
+}
+
+/* Transient pieces leave the flow while hidden, so a resting slot holds only what is on screen. */
+#pager-box:not(.show),
+#district-label:not(.show),
+#radio:not(.show) {
+    position: absolute;
+    left: 50%;
+    translate: -50% 0;
+}
+#pager-box:not(.show) {
+    top: 0;
+}
+#district-label:not(.show),
+#radio:not(.show) {
+    bottom: 0;
+}
+#rotate-hint[hidden] {
+    display: none;
+}
+#hud-mission-timer {
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+}
+#mission-text {
+    min-width: 0;
+}
+
+/* ---------- PHONE PORTRAIT ----------
+   Status left, cash and pause right; under them the pager / job / radio stack beside the radar. */
+[data-tier='phone-p'] #hud {
+    --radar-size: 88px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+        'tl tr'
+        'tc rd'
+        '.  .'
+        'bc bc';
+}
+[data-tier='phone-p'] .hud-slot[data-slot='tc'] {
+    align-items: stretch;
+}
+[data-tier='phone-p'] body.touch-ui .hud-slot[data-slot='bc'] {
+    margin-bottom: calc(var(--actions-h, 162px) + 12px);
+}
+[data-tier='phone-p'] .st-status {
+    padding: 8px 10px 6px;
+    gap: 5px;
+}
+[data-tier='phone-p'] .meter-row {
+    gap: 6px;
+}
+[data-tier='phone-p'] .m-hp {
+    width: 70px;
+}
+[data-tier='phone-p'] .m-ar {
+    width: 30px;
+}
+[data-tier='phone-p'] .m-br {
+    width: 90px;
+}
+[data-tier='phone-p'] #btn-weapon {
+    font-size: 15px;
+}
+[data-tier='phone-p'] #hud-weapon-ammo {
+    padding-left: 6px;
+}
+[data-tier='phone-p'] .st-right {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+}
+[data-tier='phone-p'] .st-score {
+    padding: 3px 5px 3px 10px;
+    gap: 6px;
+}
+[data-tier='phone-p'] #hud-clock {
+    padding: 0 4px;
+    font-size: 11px;
+}
+[data-tier='phone-p'] #hud-score {
+    font-size: 21px;
+}
+[data-tier='phone-p'] #hud-multiplier {
+    min-width: 26px;
+    height: 26px;
+    font-size: 12px;
+}
+[data-tier='phone-p'] .hud-btns,
+[data-tier='phone-l'] .hud-btns {
+    display: flex;
+    gap: 6px;
+}
+[data-tier='phone-p'] .hud-btn,
+[data-tier='phone-l'] .hud-btn {
+    width: 44px;
+    height: 44px;
+    font-size: 18px;
+}
+[data-tier='phone-p'] #pager-message {
+    flex: 1;
+    font-size: 17px;
+}
+[data-tier='phone-p'] #hud-mission-timer,
+[data-tier='phone-l'] #hud-mission-timer {
+    font-size: 15px;
+}
+[data-tier='phone-p'] #radio.mini,
+[data-tier='phone-l'] #radio.mini,
+[data-tier='phone-p'] #hud.paging #radio,
+[data-tier='phone-l'] #hud.paging #radio {
+    opacity: 0;
+}
+[data-tier='phone-p'] #hud.radio-on #hud-mission-timer,
+[data-tier='phone-l'] #hud.radio-on #hud-mission-timer {
+    display: none;
+}
+[data-tier='phone-p'] #district-label,
+[data-tier='phone-l'] #district-label {
+    font-size: 22px;
+}
+
+/* Narrow desk (tablets in portrait): the centre column would be squeezed between status and cash, so the pager / job
+   stack drops under the status panel beside the radar, like a portrait phone. */
+@media (max-width: 900px) {
+    [data-tier='desk'] #hud {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            'tl tr'
+            'tc rd'
+            '.  .'
+            'bc bc';
+    }
+    [data-tier='desk'] .hud-slot[data-slot='tc'] {
+        align-items: flex-start;
+    }
+}
+
+/* Fold to the stub: on phones the pager and the job strip keep to two lines and one line; a tap opens them in full. */
+[data-tier='phone-p'] #pager-message,
+[data-tier='phone-l'] #pager-message {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+}
+[data-tier='phone-p'] #pager-box.show,
+[data-tier='phone-l'] #pager-box.show,
+[data-tier='phone-p'] #hud-mission-timer,
+[data-tier='phone-l'] #hud-mission-timer {
+    pointer-events: auto;
+    cursor: pointer;
+}
+[data-tier='phone-p'] #mission-text,
+[data-tier='phone-l'] #mission-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#pager-box.open #pager-message {
+    -webkit-line-clamp: unset;
+    line-clamp: none;
+}
+#hud-mission-timer.open #mission-text {
+    white-space: normal;
+}
+
+/* ---------- PHONE LANDSCAPE ----------
+   A slim status strip and the cash on top; the pager / job stack and the radar under it; district + radio bottom-centre
+   between the stick and the action keys. */
+[data-tier='phone-l'] #hud {
+    --radar-size: 96px;
+    grid-template-areas:
+        'tl . tr'
+        'tc tc rd'
+        '.  .  .'
+        'bc bc bc';
+}
+[data-tier='phone-l'] .st-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 46px;
+    padding: 0 10px;
+    border-radius: 10px;
+}
+[data-tier='phone-l'] .st-status .lbl,
+[data-tier='phone-l'] #hud-weapon-name,
+[data-tier='phone-l'] #hud-tires-lbl,
+[data-tier='phone-l'] #hud-bomb-lbl,
+[data-tier='phone-l'] #hud-clock-wx {
+    display: none;
+}
+[data-tier='phone-l'] .meter-row {
+    gap: 5px;
+}
+[data-tier='phone-l'] .m-hp {
+    width: 70px;
+}
+[data-tier='phone-l'] .m-ar {
+    width: 32px;
+}
+[data-tier='phone-l'] .m-br {
+    width: 56px;
+}
+[data-tier='phone-l'] #hud-wanted {
+    font-size: 17px;
+}
+[data-tier='phone-l'] #btn-weapon {
+    margin: 0;
+    padding: 4px 6px;
+    font-size: 16px;
+}
+[data-tier='phone-l'] #hud-tires,
+[data-tier='phone-l'] #hud-bomb {
+    margin: 0;
+}
+[data-tier='phone-l'] .st-score {
+    padding: 2px 6px 2px 10px;
+    gap: 6px;
+}
+[data-tier='phone-l'] #hud-clock {
+    padding: 0 4px;
+    gap: 4px;
+    font-size: 10px;
+}
+[data-tier='phone-l'] #hud-clock-glyph {
+    display: inline;
+}
+[data-tier='phone-l'] #hud-lights {
+    font-size: 9px;
+    padding: 0 2px;
+}
+[data-tier='phone-l'] #hud-score {
+    font-size: 24px;
+}
+[data-tier='phone-l'] #hud-multiplier {
+    min-width: 28px;
+    height: 28px;
+    font-size: 13px;
+}
+[data-tier='phone-l'] .st-right {
+    align-items: center;
+}
+[data-tier='phone-l'] #pager-box {
+    padding: 6px 8px 6px 10px;
+}
+[data-tier='phone-l'] #pager-message {
+    font-size: 16px;
+}
+[data-tier='phone-l'] #radio {
+    padding: 6px 12px;
+}
+[data-tier='phone-l'] .actions {
+    grid-template-columns: repeat(2, 60px);
+    gap: 8px;
+}
+[data-tier='phone-l'] .act {
+    height: 60px;
+    font-size: 21px;
+}
+[data-tier='phone-l'] .act span {
+    font-size: 11px;
+}
+
+/* Phones and narrow tablets: the clock drops under the cash instead of widening the row. */
+[data-tier='phone-p'] .st-score,
+[data-tier='phone-l'] .st-score {
+    flex-wrap: wrap;
+    row-gap: 3px;
+}
+[data-tier='phone-p'] #hud-clock,
+[data-tier='phone-l'] #hud-clock {
+    flex-basis: 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+}
+@media (max-width: 620px) {
+    [data-tier='desk'] .st-score {
+        flex-wrap: wrap;
+        row-gap: 3px;
+    }
+    [data-tier='desk'] #hud-clock {
+        flex-basis: 100%;
+        justify-content: flex-end;
+        margin-left: 0;
+    }
+}
+/* Narrow landscape phones (667px and below): trim the strip so status and cash never collide. */
+@media (max-width: 760px) {
+    [data-tier='phone-l'] .st-status {
+        gap: 7px;
+        padding: 0 8px;
+    }
+    [data-tier='phone-l'] .m-hp {
+        width: 50px;
+    }
+    [data-tier='phone-l'] .m-ar {
+        width: 24px;
+    }
+    [data-tier='phone-l'] #hud-wanted {
+        font-size: 14px;
+        gap: 2px;
+    }
+    [data-tier='phone-l'] #btn-weapon {
+        padding: 4px 3px;
+        font-size: 14px;
+    }
+    [data-tier='phone-l'] #hud-score {
+        font-size: 19px;
+    }
+    [data-tier='phone-l'] #hud-multiplier {
+        min-width: 24px;
+        height: 24px;
+        font-size: 12px;
+    }
+    [data-tier='phone-l'] .st-score {
+        gap: 4px;
+        padding-left: 7px;
+    }
+}
+/* Very narrow portrait phones: a 7-figure score must still leave room beside the status panel. */
+@media (max-width: 420px) {
+    [data-tier='phone-p'] .st-status {
+        padding: 7px 8px 5px;
+    }
+    [data-tier='phone-p'] .st-score {
+        padding: 2px 4px 2px 7px;
+        gap: 4px;
+    }
+    [data-tier='phone-p'] #hud-score {
+        font-size: 19px;
+    }
+    [data-tier='phone-p'] #hud-multiplier {
+        min-width: 22px;
+        height: 22px;
+        font-size: 11px;
+    }
+}
+
+/* ---------- TV + CAST ----------
+   10-foot scale: each slot is zoomed as a whole, so the grid tracks grow with it and slots can never overlap.
+   (Only the city map reads rects with getBoundingClientRect; nothing inside a HUD slot does.) */
+body.cast .hud-slot,
+body.tv10ft .hud-slot {
+    zoom: var(--hud-k);
+}
