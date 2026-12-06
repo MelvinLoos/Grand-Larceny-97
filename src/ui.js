@@ -25,6 +25,7 @@ import {
     startCastSession
 } from './platform/display.js';
 import { getGhost, nextGhost, setGhost } from './platform/settings.js';
+import { applyTier } from './platform/tier.js';
 import { setSteerRelative, setSteerSmoothing } from './input/sources.js';
 import { closeTvMenu, isTvMenuOpen, setupPairingUI } from './net/pairing-ui.js';
 import { installRemoteKeys } from './input/remote-keys.js';
@@ -67,16 +68,24 @@ export function handleResize() {
     // Cast: the phone screen is already close to the player's eyes, so scale the HUD with the frame, not a fixed TV factor
     if (game.cast) document.body.style.setProperty('--hud-k', Math.min(1.35, Math.max(1, view.h / 360)).toFixed(2));
     else document.body.style.removeProperty('--hud-k');
+    applyTier();
     measureHud();
     if (game.mapOpen) resizeCityMap(); // keep the fullscreen map's camera clamped to the new viewport
 }
 
-// Frames the player in the strip the top HUD leaves clear (touch layouts only) and publishes the status box height to CSS
+// Frames the player in the strip the top HUD leaves clear (touch layouts only) and publishes to CSS the action keys'
+// height (--actions-h) and how far down the resting top slots reach (--top-clear, used by the job banner).
 export function measureHud() {
     const st = document.querySelector('.st-status');
     const hud = document.getElementById('hud');
     if (!st || !hud) return;
-    hud.style.setProperty('--status-h', st.offsetHeight + 'px');
+    const top = hud.getBoundingClientRect().top;
+    let clear = 0;
+    for (const s of hud.querySelectorAll(
+        '.hud-slot[data-slot="tl"], .hud-slot[data-slot="tr"], .hud-slot[data-slot="rd"]'
+    ))
+        clear = Math.max(clear, s.getBoundingClientRect().bottom - top);
+    hud.style.setProperty('--top-clear', Math.round(clear) + 'px');
     hud.style.setProperty(
         '--actions-h',
         (document.querySelector('#touch-controls .actions')?.offsetHeight || 0) + 'px'
@@ -85,7 +94,7 @@ export function measureHud() {
         view.insetTop = view.shiftY = 0;
         return;
     }
-    view.insetTop = st.offsetTop + st.offsetHeight;
+    view.insetTop = st.getBoundingClientRect().bottom - top;
     const portrait = view.h > view.w;
     const pad = portrait ? (document.querySelector('#touch-controls .actions')?.offsetHeight || 0) * 0.5 : 0;
     view.shiftY = Math.max(-0.1 * view.h, Math.min(0.1 * view.h, (view.insetTop - pad) / 2));
@@ -161,6 +170,7 @@ export function hornTap() {
 // TV Cast mode (phone mirrored to a TV). `persist`: the player chose it (the URL / stored value already decided at boot).
 export function setCastMode(on, persist = false) {
     applyDisplayMode(game, { cast: on, tv: game.tv });
+    applyTier();
     if (persist) setCast(on);
     if (on) {
         setupCastPad();

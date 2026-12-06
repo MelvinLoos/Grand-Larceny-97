@@ -6,19 +6,42 @@ import { worldClock } from './sim/worldclock.js';
 import { game, mission, player } from './state.js';
 import { observe, recordRun } from './records.js';
 
+const PAGER_MS = 5200;
+function hidePager() {
+    const box = document.getElementById('pager-box');
+    box.classList.remove('show', 'open');
+    document.getElementById('hud').classList.remove('paging');
+}
+
+// Phones fold the pager to two lines and the job strip to one (layout.css); a tap opens either in full, and an opened
+// page stays up for another full read.
+let foldBound = false;
+function bindFolds() {
+    if (foldBound) return;
+    foldBound = true;
+    document.getElementById('pager-box').addEventListener('click', (e) => {
+        const box = /** @type {HTMLElement} */ (e.currentTarget);
+        if (!box.classList.contains('show')) return;
+        box.classList.toggle('open');
+        if (game.pagerTimeout) clearTimeout(game.pagerTimeout);
+        game.pagerTimeout = setTimeout(hidePager, PAGER_MS);
+    });
+    document.getElementById('hud-mission-timer').addEventListener('click', (e) => {
+        /** @type {HTMLElement} */ (e.currentTarget).classList.toggle('open');
+    });
+}
+
 export function showPager(msg) {
+    bindFolds();
     const box = document.getElementById('pager-box');
     document.getElementById('pager-message').textContent = msg;
-    box.classList.remove('show');
+    box.classList.remove('show', 'open');
     void box.offsetWidth;
     box.classList.add('show');
     document.getElementById('hud').classList.add('paging');
     audio.pager();
     if (game.pagerTimeout) clearTimeout(game.pagerTimeout);
-    game.pagerTimeout = setTimeout(() => {
-        box.classList.remove('show');
-        document.getElementById('hud').classList.remove('paging');
-    }, 5200);
+    game.pagerTimeout = setTimeout(hidePager, PAGER_MS);
 }
 
 export function showBigBanner(title, sub = '', color = '#ffd400', variant = '') {
@@ -236,6 +259,7 @@ export function updateHUD() {
     $('hud-bomb').classList.toggle('armed', !!(car && car.bombArmed));
     $('touch-bomb').hidden = !(car && car.hasBomb && !car.bombArmed);
     $('touch-hook').hidden = !car?.spec.towHook;
+    bindFolds();
     $('hud-mission-timer').hidden = !mission.active;
     if (mission.active) $('mission-text').textContent = mission.objective || mission.title;
     $('hud-mission-timer').classList.toggle('kill', mission.kind === 'kill');
