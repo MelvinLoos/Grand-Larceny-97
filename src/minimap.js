@@ -16,7 +16,7 @@ import { DISTRICTS, groundAt } from './districts.js';
 import { HAZARD, INK, PAPER, ROUTE, WATER } from './palette.js';
 import { RIVER, isChannel } from './river.js';
 import { QUAYS, barge } from './sim/barge.js';
-import { bays, bldgMeta, game, mapGrid, mission, payphones, player } from './state.js';
+import { bays, bldgMeta, game, mapGrid, mission, pad as gamepad, payphones, player } from './state.js';
 import { APRON, apron, isHighwayTile, isParkingApron } from './world/grid.js';
 import { isRoadTileType } from './world/lanes.js';
 import { isArterialRoad } from './world/roadclass.js';
@@ -615,6 +615,71 @@ export function pinchMapView(v, prevA, prevB, a, b) {
     const wy = (m1.y - v.vh / 2) / v.zoom + v.cy;
     return clampMapView({ ...v, zoom: z, cx: wx - (m2.x - v.vw / 2) / z, cy: wy - (m2.y - v.vh / 2) / z });
 }
+
+// Keyboard / pad driven camera: held pan + zoom axes, frame-rate independent.
+const MAP_PAN_SPEED = 700; // screen px per second at full deflection
+const MAP_ZOOM_RATE = 1.1; // e-folds per second at full deflection
+
+/** One frame of held-input camera movement. `input`: px/py pan and zoom, each -1..1 (+zoom = in). Returns the clamped view. */
+export function stepMapInput(v, { px = 0, py = 0, zoom = 0 }, dt) {
+    let out = v;
+    if (zoom) out = zoomMapAt(out, out.vw / 2, out.vh / 2, Math.exp(zoom * MAP_ZOOM_RATE * dt));
+    if (px || py) out = panMapView(out, -px * MAP_PAN_SPEED * dt, -py * MAP_PAN_SPEED * dt);
+    return out;
+}
+
+const MAP_AXIS_KEYS = {
+    ArrowLeft: [-1, 0, 0],
+    KeyA: [-1, 0, 0],
+    ArrowRight: [1, 0, 0],
+    KeyD: [1, 0, 0],
+    ArrowUp: [0, -1, 0],
+    KeyW: [0, -1, 0],
+    ArrowDown: [0, 1, 0],
+    KeyS: [0, 1, 0],
+    PageUp: [0, 0, 1],
+    KeyE: [0, 0, 1],
+    PageDown: [0, 0, -1],
+    KeyQ: [0, 0, -1]
+};
+const mapKeysHeld = new Set();
+
+/** Keyboard on the open map. Returns true when the key was consumed. */
+export function mapKeyDown(code) {
+    if (code in MAP_AXIS_KEYS) {
+        mapKeysHeld.add(code);
+        mapFly = null;
+        return true;
+    }
+    if (code === 'Enter' || code === 'Space' || code === 'KeyC') {
+        recenterCityMap();
+        return true;
+    }
+    if (code === 'KeyL') {
+        toggleMapLegend();
+        return true;
+    }
+    return false;
+}
+
+export function mapKeyUp(code) {
+    mapKeysHeld.delete(code);
+}
+
+function heldMapInput() {
+    let px = 0;
+    let py = 0;
+    let zoom = 0;
+    for (const c of mapKeysHeld) {
+        const [x, y, z] = MAP_AXIS_KEYS[c];
+        px += x;
+        py += y;
+        zoom += z;
+    }
+    const c1 = (n) => Math.max(-1, Math.min(1, n));
+    return { px: c1(px + gamepad.panX), py: c1(py + gamepad.panY), zoom: c1(zoom + gamepad.zoom) };
+}
+
 function stampMapCanvas(cv, vw, vh) {
     const { w, h, dpr } = mapCanvasPixels(vw, vh, window.devicePixelRatio || 1);
     if (cv.width !== w || cv.height !== h) {
@@ -638,6 +703,11 @@ function drawCityMap(now) {
     const dt = Math.min(0.05, Math.max(0, (now - mapLastT) / 1000)) || 1 / 60;
     mapLastT = now;
 
+    const held = heldMapInput();
+    if (held.px || held.py || held.zoom) {
+        mapFly = null;
+        mapView = stepMapInput(mapView, held, dt);
+    }
     if (mapFly) {
         const k = 1 - Math.exp(-9 * dt);
         mapView.cx += (mapFly.x - mapView.cx) * k;
@@ -811,6 +881,9 @@ function onMapWheel(e) {
     mapFly = null;
 }
 
+/** Current camera (read-only copy; dev hook + e2e). */
+export const getMapView = () => ({ ...mapView });
+
 export function recenterCityMap() {
     mapFly = { x: player.x, y: player.y };
 }
@@ -893,6 +966,7 @@ export function openCityMap() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     mapView = computeInitialMapView(vw, vh, player.x, player.y);
+    mapKeysHeld.clear();
     mapPointers.clear();
     mapPair = null;
     mapFly = null;
@@ -909,6 +983,7 @@ export function closeCityMap() {
     if (!game.mapOpen) return;
     game.mapOpen = false;
     cancelAnimationFrame(mapRaf);
+    mapKeysHeld.clear();
     mapPointers.clear();
     mapPair = null;
     mapFly = null;

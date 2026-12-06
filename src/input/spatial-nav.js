@@ -57,6 +57,17 @@ function candidates(root) {
     );
 }
 
+/** Scrolls the first visible scrollable pane inside `root` (the GUIDE text) by ~60% of its height. */
+export function scrollPane(root, sign) {
+    for (const el of root.querySelectorAll('*')) {
+        if (el.scrollHeight <= el.clientHeight + 1 || !el.getClientRects().length || el.closest('[hidden]')) continue;
+        if (!/^(auto|scroll)$/.test(getComputedStyle(el).overflowY)) continue;
+        el.scrollBy({ top: sign * el.clientHeight * 0.6, behavior: 'smooth' });
+        return true;
+    }
+    return false;
+}
+
 /** Moves focus one step. Returns true when a menu consumed the key. */
 export function moveFocus(root, dir) {
     const els = candidates(root);
@@ -66,7 +77,8 @@ export function moveFocus(root, dir) {
     });
     const from = els.indexOf(document.activeElement);
     const id = pickNext(rects, from < 0 ? null : from, dir);
-    if (id !== null && els[id]) els[id].focus({ preventScroll: false });
+    if (id !== null && els[id] && id !== from) els[id].focus({ preventScroll: false });
+    else if (dir === 'ArrowUp' || dir === 'ArrowDown') scrollPane(root, dir === 'ArrowDown' ? 1 : -1); // nothing further: read on
     return true;
 }
 
@@ -91,6 +103,7 @@ export function installSpatialNav(getGame, isDialogueOpen) {
             if (t instanceof HTMLElement && (t.closest('.manual-tabs') || /^(INPUT|TEXTAREA)$/.test(t.tagName))) {
                 if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') return;
             }
+            document.documentElement.dataset.nav = 'keys';
             e.preventDefault();
             e.stopPropagation(); // the title / manual routers in ui.js must not also see the arrow
             moveFocus(root, e.code);
@@ -98,3 +111,7 @@ export function installSpatialNav(getGame, isDialogueOpen) {
         true
     );
 }
+
+// A pointer takes over again: back to the browser's own focus-ring rules
+if (typeof window !== 'undefined')
+    window.addEventListener('pointerdown', () => delete document.documentElement.dataset.nav, true);

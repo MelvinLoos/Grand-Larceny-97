@@ -120,3 +120,24 @@ describe('pad state helpers', () => {
         expect(v).toBeGreaterThan(0.99);
     });
 });
+
+describe('city-map zoom axis', () => {
+    const pad = (over) => ({
+        mapping: 'standard',
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+        ...over
+    });
+    it('is the trigger difference, and ignores A / X', () => {
+        const b = pad().buttons;
+        b[7] = { pressed: true, value: 1 };
+        expect(mapGamepad(pad({ buttons: b })).zoom).toBe(1);
+        const c = pad().buttons;
+        c[6] = { pressed: true, value: 0.5 };
+        expect(mapGamepad(pad({ buttons: c })).zoom).toBe(-0.5);
+        const d = pad().buttons;
+        d[0] = { pressed: true, value: 1 };
+        d[2] = { pressed: true, value: 1 };
+        expect(mapGamepad(pad({ buttons: d })).zoom).toBe(0);
+    });
+});

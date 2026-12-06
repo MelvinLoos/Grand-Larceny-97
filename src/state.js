@@ -15,6 +15,9 @@ export const pad = {
     steer: 0, // -1..1
     gas: 0, // 0..1
     brake: 0, // 0..1
+    zoom: 0, // -1..1 city-map zoom axis (triggers / phone pedals)
+    panX: 0, // -1..1 city-map pan (stick, else D-pad)
+    panY: 0,
     mx: 0, // movement direction (unit) + magnitude
     my: 0,
     mmag: 0,

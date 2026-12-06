@@ -38,6 +38,7 @@ import { update } from './update.js';
 import { pollInputs, readSteerPreference } from './input/sources.js';
 import { tvTierStep } from './platform/display.js';
 import { parseMode } from './platform/mode.js';
+import { getMapView } from './minimap.js';
 
 const boxWindow = document.getElementById('box-window');
 
@@ -184,6 +185,7 @@ init();
 // Dev-only console hook for poking at the world (stripped from production builds)
 if (import.meta.env.DEV) {
     window.__gl = {
+        getMapView,
         city,
         river,
         stunts,

@@ -1,7 +1,7 @@
 import { triggerContextAction } from '../interiors-update.js';
 import { isDialogueOpen } from '../dialogue/index.js';
 import { setRumbleTarget } from '../haptics.js';
-import { closeCityMap, openCityMap } from '../minimap.js';
+import { closeCityMap, openCityMap, recenterCityMap } from '../minimap.js';
 import { getPads, rumble } from '../platform/caps.js';
 import { game, pad, player } from '../state.js';
 import { cycleRadio, cycleWeapon, hornTap, openManual } from '../ui.js';
@@ -68,6 +68,13 @@ function press(code) {
 
 // Menu / title / map / briefing: pad buttons become keys
 function navigate(k, rising, now) {
+    if (game.mapOpen) {
+        // The map reads the analog pan / zoom axes itself (pad.panX/panY/zoom), so no synthetic arrows here
+        navDir = null;
+        if (rising.accept || rising.enter) recenterCityMap();
+        if (rising.back || rising.map || rising.pause) closeCityMap();
+        return;
+    }
     const dir = k.up ? 'ArrowUp' : k.down ? 'ArrowDown' : k.left ? 'ArrowLeft' : k.right ? 'ArrowRight' : null;
     if (dir && (dir !== navDir || now >= navNext)) {
         navNext = now + (dir === navDir ? NAV_REPEAT_MS : NAV_FIRST_MS);
@@ -77,8 +84,10 @@ function navigate(k, rising, now) {
 
     if (rising.accept && !activateFocused(() => game, isDialogueOpen)) press('Enter');
     if (rising.back) press('Escape');
-    if (rising.pause) press(game.state === 'title' ? 'Enter' : 'Escape');
-    if (rising.map && game.mapOpen) closeCityMap();
+    if (rising.pause) {
+        if (game.state !== 'title') press('Escape');
+        else if (!activateFocused(() => game, isDialogueOpen)) press('Enter'); // Start acts like A on the focused button
+    }
 }
 
 // Live game: pad buttons fire the same actions as the keyboard
@@ -118,6 +127,10 @@ export function pollInputs(dt, now = performance.now()) {
     pad.aimAngle = pad.aimOn ? Math.atan2(m.ry, m.rx) : pad.aimAngle;
     pad.fire = m.fire;
     pad.handbrake = m.handbrake;
+    pad.zoom = m.zoom;
+    const held = (a, b) => (m.buttons[a] ? 1 : 0) - (m.buttons[b] ? 1 : 0);
+    pad.panX = m.mmag > 0 && m.mx !== 0 ? m.mx * m.mmag : held('right', 'left');
+    pad.panY = m.mmag > 0 && m.my !== 0 ? m.my * m.mmag : held('down', 'up');
 
     const rising = {};
     for (const key in m.buttons) rising[key] = m.buttons[key] && !prev[key];

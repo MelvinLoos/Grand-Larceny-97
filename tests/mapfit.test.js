@@ -8,6 +8,7 @@ import {
     mapZoomLimits,
     panMapView,
     pinchMapView,
+    stepMapInput,
     zoomMapAt
 } from '../src/minimap.js';
 
@@ -148,5 +149,42 @@ describe('fullscreen map camera math', () => {
         const margin = WORLD_SIZE * 0.05;
         expect(wide.cy - 390 / (2 * wide.zoom)).toBeGreaterThanOrEqual(-margin - 1e-6);
         expect(wide.cy + 390 / (2 * wide.zoom)).toBeLessThanOrEqual(WORLD_SIZE + margin + 1e-6);
+    });
+});
+
+describe('stepMapInput (keyboard / pad camera)', () => {
+    const start = computeInitialMapView(1440, 900, WORLD_SIZE / 2, WORLD_SIZE / 2);
+    const zoomed = zoomMapAt(start, 720, 450, 2.5);
+
+    it('does nothing with neutral input', () => {
+        expect(stepMapInput(zoomed, { px: 0, py: 0, zoom: 0 }, 0.016)).toBe(zoomed);
+    });
+
+    it('pans in the pressed direction and stays clamped', () => {
+        const right = stepMapInput(zoomed, { px: 1, py: 0, zoom: 0 }, 0.1);
+        expect(right.cx).toBeGreaterThan(zoomed.cx);
+        expect(right.cy).toBe(zoomed.cy);
+        const up = stepMapInput(zoomed, { px: 0, py: -1, zoom: 0 }, 0.1);
+        expect(up.cy).toBeLessThan(zoomed.cy);
+        let v = zoomed;
+        for (let i = 0; i < 600; i++) v = stepMapInput(v, { px: 1, py: 1, zoom: 0 }, 0.05);
+        expect(v).toEqual(clampMapView(v));
+    });
+
+    it('pans slower in world units when zoomed in (constant screen speed)', () => {
+        const a = stepMapInput(start, { px: 1, py: 0, zoom: 0 }, 0.1);
+        const b = stepMapInput(zoomed, { px: 1, py: 0, zoom: 0 }, 0.1);
+        expect(b.cx - zoomed.cx).toBeLessThan(a.cx - start.cx);
+    });
+
+    it('zooms in and out within the limits', () => {
+        expect(stepMapInput(zoomed, { px: 0, py: 0, zoom: 1 }, 0.1).zoom).toBeGreaterThan(zoomed.zoom);
+        expect(stepMapInput(zoomed, { px: 0, py: 0, zoom: -1 }, 0.1).zoom).toBeLessThan(zoomed.zoom);
+        const { min, max } = mapZoomLimits(1440, 900);
+        let v = zoomed;
+        for (let i = 0; i < 400; i++) v = stepMapInput(v, { px: 0, py: 0, zoom: 1 }, 0.05);
+        expect(v.zoom).toBeCloseTo(max);
+        for (let i = 0; i < 800; i++) v = stepMapInput(v, { px: 0, py: 0, zoom: -1 }, 0.05);
+        expect(v.zoom).toBeCloseTo(min);
     });
 });

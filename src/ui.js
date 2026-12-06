@@ -10,7 +10,15 @@ import { simClock } from './sim/clock.js';
 import { game, keys, mouse, pad, player, view, camera } from './state.js';
 import { dialogueKey, initDialogue, isDialogueOpen } from './dialogue/index.js';
 import { clearStory, loadStory } from './dialogue/persist.js';
-import { closeCityMap, openCityMap, resizeCityMap, setupCityMap, stepCityMapZoom } from './minimap.js';
+import {
+    closeCityMap,
+    mapKeyDown,
+    mapKeyUp,
+    openCityMap,
+    resizeCityMap,
+    setupCityMap,
+    stepCityMapZoom
+} from './minimap.js';
 import { toggleTelemetry } from './telemetry.js';
 import { footZoomTarget } from './camera-zoom.js';
 import { beginRun, loadRecords, persist, refreshSurfaces } from './records.js';
@@ -368,7 +376,7 @@ export function setupEvents() {
             } else if (e.code === 'Escape' || e.code === 'KeyM' || e.code === 'KeyP') {
                 e.preventDefault();
                 closeCityMap();
-            }
+            } else if (mapKeyDown(e.code)) e.preventDefault();
             return;
         }
         if (game.state === 'title') {
@@ -418,6 +426,7 @@ export function setupEvents() {
 
     window.addEventListener('keyup', (e) => {
         keys[e.code] = false;
+        mapKeyUp(e.code);
     });
 
     canvas.addEventListener('mousemove', (e) => {

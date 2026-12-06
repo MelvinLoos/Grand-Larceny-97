@@ -24,6 +24,7 @@ export function createPadState() {
         steer: 0, // -1..1, car-relative
         gas: 0, // 0..1
         brake: 0, // 0..1
+        zoom: 0, // -1..1: triggers / phone pedals only (the city map's zoom axis; A and X do not count)
         mx: 0, // movement direction (unit) with magnitude mmag, for on-foot / point-to-go
         my: 0,
         mmag: 0,
@@ -46,6 +47,7 @@ export function mergePads(list) {
         if (Math.abs(p.steer) > Math.abs(out.steer)) out.steer = p.steer;
         out.gas = Math.max(out.gas, p.gas);
         out.brake = Math.max(out.brake, p.brake);
+        if (Math.abs(p.zoom) > Math.abs(out.zoom)) out.zoom = p.zoom;
         if (p.mmag > out.mmag) {
             out.mx = p.mx;
             out.my = p.my;

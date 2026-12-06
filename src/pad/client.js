@@ -97,13 +97,22 @@ export function bootPad(code) {
             }
         }
         const live = (v) => play && v;
+        // City map: the pedals are zoom in / out (a bridged gamepad contributes its triggers only)
+        const map = layout.mode.map;
+        const zin = map ? (t.gas ? 1 : Math.max(0, g.zoom)) : 0;
+        const zout = map ? (t.brake ? 1 : Math.max(0, -g.zoom)) : 0;
+        if (!play) {
+            // the on-screen menu D-pad
+            lx = pick(lx, t.dx);
+            ly = pick(ly, t.dy);
+        }
         link?.set({
             lx,
             ly,
             rx: bridged ? g.rx * g.rmag : 0,
             ry: bridged ? g.ry * g.rmag : 0,
-            gas: live(inCar && (t.gas ? 1 : g.gas)) || 0,
-            brake: live(t.brake ? 1 : g.brake) || 0,
+            gas: map ? zin : live(inCar && (t.gas ? 1 : g.gas)) || 0,
+            brake: map ? zout : live(t.brake ? 1 : g.brake) || 0,
             handbrake: !!live(t.handbrake || g.handbrake),
             fire: !!live(t.fire || (!inCar && t.gas) || g.fire),
             horn: !!live((inCar && t.weapon) || g.buttons.horn),
