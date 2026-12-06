@@ -499,13 +499,6 @@ export function setupEvents() {
     document.getElementById('btn-resume-x')?.addEventListener('click', closeManual);
     document.getElementById('tab-game')?.addEventListener('click', () => setManualTab('game'));
     document.getElementById('tab-guide')?.addEventListener('click', () => setManualTab('guide'));
-    document.querySelector('.manual-tabs')?.addEventListener('keydown', (e) => {
-        if (manualEl.hidden || (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight')) return;
-        e.preventDefault();
-        const next = document.getElementById('tab-game')?.classList.contains('is-on') ? 'guide' : 'game';
-        setManualTab(next);
-        document.getElementById(MANUAL_TABS[next].tab)?.focus();
-    });
     // Hybrid touch laptops: the GUIDE tab can still reveal the keyboard table.
     document.getElementById('btn-show-keys')?.addEventListener('click', () => {
         document.getElementById('manual-card')?.classList.toggle('show-keys');
