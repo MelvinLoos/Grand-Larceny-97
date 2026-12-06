@@ -5,7 +5,7 @@
     position: fixed;
     inset: 0;
     z-index: 30;
-    --dlg-accent: var(--hazard);
+    --dlg-accent: var(--tangerine);
 }
 #dialogue[hidden] {
     display: none;
@@ -13,40 +13,30 @@
 .dlg-shade {
     position: absolute;
     inset: 0;
-    background: radial-gradient(ellipse at 50% 62%, rgba(13, 13, 12, 0.45), rgba(13, 13, 12, 0.78));
-    backdrop-filter: blur(1px);
+    background: rgba(22, 20, 28, 0.62);
 }
 .dlg-frame {
     position: absolute;
-    left: calc(12px + var(--safe-l));
-    right: calc(12px + var(--safe-r));
-    bottom: calc(12px + var(--safe-b));
+    left: calc(16px + var(--safe-l));
+    right: calc(16px + var(--safe-r));
+    bottom: calc(16px + var(--safe-b));
     /* The frame grows with its content (the reply bars set the height) instead of scrolling them inside a fixed box. */
     height: auto;
     min-height: clamp(168px, 26vh, 240px);
-    max-height: calc(100dvh - 24px - var(--safe-t) - var(--safe-b));
+    max-height: calc(100dvh - 32px - var(--safe-t) - var(--safe-b));
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 16px;
     align-items: stretch;
     padding: 14px 18px 14px 14px;
-    background: var(--paper);
+    background: var(--cream);
     color: var(--ink);
-    border: 3px solid var(--ink);
     border-radius: 12px;
-    box-shadow: 0 12px 30px rgba(20, 19, 15, 0.55);
-    transform: rotate(-0.4deg);
+    box-shadow:
+        0 0 0 3px var(--cobalt),
+        0 0 0 5px var(--ink);
     overflow: hidden;
     outline: none;
-}
-/* CRT scanlines over the paper: subtle, non-interactive */
-.dlg-frame::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    background: repeating-linear-gradient(0deg, rgba(20, 19, 15, 0.09) 0 1px, transparent 1px 3px);
-    mix-blend-mode: multiply;
 }
 .dlg-portrait {
     margin: 0;
@@ -54,19 +44,17 @@
     display: grid;
     grid-template-rows: auto auto;
     align-self: start;
-    gap: 6px;
+    gap: 8px;
     justify-items: center;
-    background: var(--paper-2);
-    border: 2px solid var(--ink);
+    background: var(--dlg-accent);
+    border: 3px solid var(--ink);
     border-radius: 8px;
     padding: 8px;
-    transform: rotate(-1.5deg);
-    box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.22);
     animation: dlgRise 0.24s var(--ease-out);
 }
 @keyframes dlgRise {
     from {
-        transform: translateY(18px) rotate(-1.5deg);
+        transform: translateY(18px);
         opacity: 0;
     }
 }
@@ -75,8 +63,8 @@
     width: 128px;
     height: 128px;
     image-rendering: pixelated;
-    background: #cfc6aa;
-    border: 2px solid var(--ink);
+    background: var(--paper-2);
+    border: 3px solid var(--ink);
     border-radius: 4px;
 }
 .dlg-portrait figcaption {
@@ -87,15 +75,15 @@
 }
 #dlg-name {
     font-family: var(--display);
-    font-style: italic;
     font-weight: 900;
+    font-stretch: 112%;
     font-size: 15px;
     letter-spacing: 0.02em;
     text-transform: uppercase;
-    background: var(--dlg-accent);
-    color: var(--ink);
+    background: var(--ink);
+    color: var(--cream);
     border-radius: 4px;
-    padding: 1px 8px;
+    padding: 2px 8px;
     max-width: 132px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -103,10 +91,11 @@
 }
 #dlg-role {
     font-family: var(--text);
+    font-weight: 700;
     font-size: 12px;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: var(--paper-ink);
+    color: var(--ink);
 }
 .dlg-body {
     display: flex;
@@ -136,66 +125,70 @@
 }
 .dlg-choice {
     display: grid;
-    grid-template-columns: 26px 1fr auto;
+    grid-template-columns: 30px 1fr auto;
     align-items: center;
     gap: 10px;
     width: 100%;
-    padding: 8px 10px;
+    padding: 6px 10px 6px 6px;
     font-family: var(--text);
+    font-weight: 700;
     font-size: clamp(18px, 2.3vh, 21px);
     letter-spacing: 0.03em;
     text-transform: uppercase;
     text-align: left;
     color: var(--ink);
-    background: var(--paper-2);
-    border: 2px solid var(--ink);
-    border-radius: 6px;
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    border-radius: 999px;
     cursor: pointer;
 }
 .dlg-choice .dlg-num {
     display: grid;
     place-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 4px;
-    background: var(--ink);
-    color: var(--paper);
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--tangerine);
+    color: var(--ink);
+    box-shadow: inset 0 -3px 0 var(--tangerine-lo);
     font-family: var(--display);
     font-weight: 900;
-    font-size: 13px;
+    font-size: 14px;
 }
 .dlg-choice .dlg-hint {
     font-size: 13px;
-    color: var(--paper-ink);
+    color: var(--cobalt);
     letter-spacing: 0.06em;
 }
 .dlg-choice.on {
     background: var(--ink);
-    color: var(--paper);
+    color: var(--cream);
 }
 .dlg-choice.on .dlg-num {
-    background: var(--dlg-accent);
+    background: var(--mint);
+    box-shadow: inset 0 -3px 0 var(--mint-lo);
     color: var(--ink);
 }
 .dlg-choice.on .dlg-hint {
-    color: var(--paper-2);
+    color: var(--mint);
 }
 .dlg-choice:focus-visible {
-    outline: 3px solid var(--dlg-accent);
-    outline-offset: 1px;
+    outline: 3px solid var(--mint);
+    outline-offset: 2px;
 }
 .dlg-foot {
     display: flex;
     justify-content: space-between;
     align-items: center;
     font-family: var(--text);
+    font-weight: 700;
     font-size: 13px;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: var(--paper-ink);
+    color: var(--cobalt);
 }
 #dlg-next {
-    color: var(--route);
+    color: var(--tangerine-lo);
     animation: dlgBlink 1s steps(2) infinite;
 }
 @keyframes dlgBlink {
@@ -223,11 +216,11 @@ body.dialogue-modal #hud {
     display: flex;
     align-items: baseline;
     gap: 8px;
-    padding: 6px 10px;
-    background: rgba(13, 13, 12, 0.9);
-    border-left: 4px solid var(--bark-accent, var(--water));
-    border-radius: 4px;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+    padding: 5px 10px 5px 5px;
+    background: var(--ink);
+    border-radius: 8px;
+    box-shadow: 0 0 0 2px var(--bark-accent, var(--mint));
+    margin: 2px;
     animation: barkIn 0.2s var(--ease-out);
 }
 @keyframes barkIn {
@@ -238,30 +231,34 @@ body.dialogue-modal #hud {
 }
 .bark-who {
     font-family: var(--display);
-    font-style: italic;
     font-weight: 900;
+    font-stretch: 112%;
     font-size: 12px;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: var(--bark-accent, var(--water));
+    background: var(--bark-accent, var(--mint));
+    color: var(--ink);
+    border-radius: 4px;
+    padding: 1px 6px;
     white-space: nowrap;
 }
 .bark-text {
     font-family: var(--text);
+    font-weight: 700;
     font-size: 17px;
     line-height: 1.15;
     letter-spacing: 0.03em;
     text-transform: uppercase;
-    color: var(--silver-hi);
+    color: var(--cream);
 }
 .bark[data-mood='angry'] .bark-text {
-    color: #ffb3a8;
+    color: #ffb9a0;
 }
 .bark[data-mood='panicked'] .bark-text {
-    color: var(--hazard);
+    color: var(--mint);
 }
 .bark[data-mood='smirk'] .bark-text {
-    color: var(--silver);
+    color: var(--paper-2);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -320,7 +317,6 @@ body.dialogue-modal #hud {
         grid-template-rows: none;
         grid-template-columns: auto 1fr;
         align-items: center;
-        transform: none;
     }
     .dlg-portrait figcaption {
         justify-items: start;
@@ -329,4 +325,44 @@ body.dialogue-modal #hud {
         width: 72px;
         height: 72px;
     }
+}
+
+/* Phone landscape: the frame must leave the street visible. Portrait chip on the left, text and replies on the right,
+   never more than ~62% of the screen. */
+[data-tier='phone-l'] .dlg-frame {
+    grid-template-columns: 96px 1fr;
+    gap: 10px;
+    padding: 8px 12px 8px 8px;
+    min-height: 0;
+    max-height: 62dvh;
+    bottom: calc(10px + var(--safe-b));
+}
+[data-tier='phone-l'] .dlg-portrait {
+    width: 96px;
+    padding: 5px;
+    gap: 4px;
+}
+[data-tier='phone-l'] #dlg-portrait {
+    width: 80px;
+    height: 80px;
+}
+[data-tier='phone-l'] #dlg-name {
+    font-size: 11px;
+    max-width: 86px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.1;
+}
+[data-tier='phone-l'] #dlg-role {
+    display: none;
+}
+[data-tier='phone-l'] .dlg-text {
+    font-size: 16px;
+}
+[data-tier='phone-l'] .dlg-choices {
+    gap: 4px;
+}
+[data-tier='phone-l'] .dlg-choice {
+    font-size: 15px;
+    padding: 3px 8px 3px 4px;
 }

@@ -35,7 +35,7 @@ export function drawSpeaker(contact, mood) {
     if (!e.root || !contact) return;
     if (e.name) e.name.textContent = contact.name;
     if (e.role) e.role.textContent = contact.role || 'CONTACT';
-    e.root.style.setProperty('--dlg-accent', contact.color || '#ffd400');
+    e.root.style.setProperty('--dlg-accent', contact.color || '#ff6b2c');
     const card = e.portrait?.closest('.dlg-portrait');
     if (card) card.dataset.mood = mood || 'neutral';
     drawPortrait(e.portrait, contact, mood || 'neutral');
@@ -90,7 +90,7 @@ export function pushBark(contact, mood, text) {
     const row = document.createElement('div');
     row.className = 'bark';
     row.dataset.mood = mood || 'neutral';
-    row.style.setProperty('--bark-accent', (contact && contact.color) || '#35c8e0');
+    row.style.setProperty('--bark-accent', (contact && contact.color) || '#63e2b4');
     const who = document.createElement('span');
     who.className = 'bark-who';
     who.textContent = (contact && contact.name) || 'RADIO';

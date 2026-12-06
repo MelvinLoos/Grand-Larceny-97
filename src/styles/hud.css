@@ -531,15 +531,17 @@ body.touch-ui #radar-hint {
 /* Top-left records pill: compact, safe-area aware, never blocks a pan */
 .map-head {
     position: absolute;
-    top: calc(10px + var(--safe-t));
-    left: calc(10px + var(--safe-l));
+    top: calc(12px + var(--safe-t));
+    left: calc(12px + var(--safe-l));
     z-index: 2;
     max-width: calc(100vw - 220px - var(--safe-l) - var(--safe-r));
     padding: 5px 11px;
-    background: var(--box);
-    border: 2px solid var(--hazard);
+    background: var(--cream);
     border-radius: 8px;
-    color: var(--paper);
+    box-shadow:
+        0 0 0 3px var(--cobalt),
+        0 0 0 5px var(--ink);
+    color: var(--ink);
     font-weight: 700;
     font-size: 13px;
     letter-spacing: 0.05em;
@@ -547,54 +549,57 @@ body.touch-ui #radar-hint {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+    font-variant-numeric: tabular-nums;
     pointer-events: none;
 }
 .map-head b {
-    color: var(--hazard);
+    color: var(--cobalt);
 }
 .map-controls {
     position: absolute;
-    top: calc(10px + var(--safe-t));
-    right: calc(10px + var(--safe-r));
+    top: calc(12px + var(--safe-t));
+    right: calc(12px + var(--safe-r));
     z-index: 3;
     display: flex;
-    gap: 8px;
+    gap: 12px;
 }
 .map-btn {
     width: 44px;
     height: 44px;
     display: grid;
     place-items: center;
-    border-radius: 10px;
-    background: var(--paper);
+    border-radius: 50%;
+    background: var(--cream);
     color: var(--ink);
-    border: 2px solid var(--ink);
     font-size: 20px;
     font-weight: 700;
     line-height: 1;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+    box-shadow:
+        inset 0 -4px 0 var(--paper-2),
+        0 0 0 3px var(--cobalt),
+        0 0 0 5px var(--ink);
     touch-action: manipulation;
 }
 .map-btn:hover {
-    background: var(--hazard);
+    background: var(--tangerine);
 }
 .map-btn.map-close {
-    background: var(--hazard);
+    background: var(--tangerine);
 }
 /* Floating collapsible legend card, bottom-left over the map */
 .map-legend-card {
     position: absolute;
-    left: calc(10px + var(--safe-l));
-    bottom: calc(10px + var(--safe-b));
+    left: calc(12px + var(--safe-l));
+    bottom: calc(12px + var(--safe-b));
     z-index: 3;
     width: max-content;
-    max-width: min(360px, calc(100vw - 24px - var(--safe-l) - var(--safe-r)));
-    background: rgba(20, 19, 15, 0.9);
-    border: 2px solid var(--paper);
+    max-width: min(360px, calc(100vw - 28px - var(--safe-l) - var(--safe-r)));
+    background: var(--cream);
     border-radius: 10px;
-    color: var(--paper);
-    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+    color: var(--ink);
+    box-shadow:
+        0 0 0 3px var(--cobalt),
+        0 0 0 5px var(--ink);
     overflow: hidden;
 }
 .map-legend-head {
@@ -605,13 +610,13 @@ body.touch-ui #radar-hint {
     width: 100%;
     min-height: 40px;
     padding: 0 12px;
-    color: var(--paper);
+    color: var(--ink);
     font: 700 13px var(--text);
     letter-spacing: 0.1em;
     text-transform: uppercase;
 }
 .map-legend-chev {
-    color: var(--hazard);
+    color: var(--cobalt);
     font-size: 15px;
     transition: transform 0.18s var(--ease-out);
 }
@@ -660,18 +665,6 @@ body.touch-ui #radar-hint {
     }
 }
 
-/* Title-screen record line (inside the box front) */
-.records {
-    margin-top: 14px;
-    font-weight: 700;
-    font-size: 16px;
-    letter-spacing: 0.05em;
-    color: var(--silver);
-    text-transform: uppercase;
-}
-.records b {
-    color: var(--hazard);
-}
 /* Pause/menu record line (legacy fallback: the 2-tab menu uses the four .ms-cell values) */
 .manual-records {
     margin: 0;
@@ -679,24 +672,22 @@ body.touch-ui #radar-hint {
     font-weight: 700;
     font-size: 14px;
     letter-spacing: 0.05em;
-    color: var(--silver);
+    color: var(--ink);
     text-transform: uppercase;
 }
 .manual-records b {
-    color: var(--hazard);
+    color: var(--cobalt);
 }
 /* Wasted/Busted: a punched NEW HIGH SCORE! stamp on the banner sub */
 #big-banner-sub.newhigh {
-    background: #1f7a3a;
-    color: #eafff0;
-    box-shadow:
-        inset 0 0 0 2px #3fbf5f,
-        0 6px 18px rgba(0, 0, 0, 0.45);
+    background: var(--mint);
+    color: var(--ink);
+    box-shadow: 0 0 0 3px var(--ink);
     animation: newHighStamp 0.5s var(--ease-out);
 }
 @keyframes newHighStamp {
     from {
-        transform: scale(1.25) rotate(-3deg);
+        transform: scale(1.25);
         opacity: 0;
     }
 }
