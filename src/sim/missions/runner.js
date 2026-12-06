@@ -148,7 +148,9 @@ export function startMission(id, { retry = false } = {}) {
     prepareStage(resumeStage);
 
     const graph = resume && def.retry.intro ? def.retry.intro : def.briefing;
-    if (graph && !storySeen(graph)) {
+    // A fresh start always briefs the player (the world resets on every page load, even though the seen-set persists);
+    // only a retry resume skips an intro it has already played.
+    if (graph && (!resume || !storySeen(graph))) {
         mission.phase = 'briefing';
         openDialogue(graph, { missionId: id });
     } else {
