@@ -12,5 +12,14 @@ try {
     // sandboxed frame: boot the game
 }
 const { pad } = parseMode({ search, hash });
-if (pad) import('./pad/client.js').then((m) => m.bootPad(pad));
-else import('./main.js');
+// Two statements, never one `pad ? import(a) : import(b)` expression: the production build folds that into a single
+// preload call carrying only main.js's dependencies, so a phone loaded the game's CSS and never pad.css.
+async function boot() {
+    if (pad) {
+        const m = await import('./pad/client.js');
+        m.bootPad(pad);
+        return;
+    }
+    await import('./main.js');
+}
+boot();
