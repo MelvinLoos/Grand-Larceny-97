@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-25T15:37:53+00:00",
+  "generatedAt": "2026-12-06T01:46:05+00:00",
   "title": "Design System: GRAND LARCENY '97",
   "extensions": {
     "colorMeta": {
@@ -333,6 +333,21 @@
         "siblings": [
           "#99958b",
           "#bcb8ae"
+        ]
+      },
+      "phone-cyan": {
+        "role": "secondary",
+        "displayName": "Phone Cyan",
+        "canonical": "oklch(76.8% 0.122 211)",
+        "tonalRamp": [
+          "#001520",
+          "#00374b",
+          "#005970",
+          "#007d94",
+          "#00a2ba",
+          "#69c4d5",
+          "#b5e0e9",
+          "#e7f5f8"
         ]
       }
     },
