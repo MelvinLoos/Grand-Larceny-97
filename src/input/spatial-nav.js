@@ -87,7 +87,11 @@ function activeRoot(getGame, isDialogueOpen) {
 
 function candidates(root) {
     return [...root.querySelectorAll(FOCUSABLE)].filter(
-        (el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length > 0
+        (el) =>
+            el instanceof HTMLElement && // the inline SVG icons inside buttons also carry a tabindex: not targets
+            !el.disabled &&
+            !el.closest('[hidden]') &&
+            el.getClientRects().length > 0
     );
 }
 
