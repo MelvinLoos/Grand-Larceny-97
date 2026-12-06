@@ -20,7 +20,7 @@ import { LANDMARKS, buildCity } from './city.js';
 import { populateWorld } from './entities.js';
 import { bakeFoliage, plantFoliage } from './foliage.js';
 import { bakeVehicles } from './vehicles.js';
-import { onDistrict, showPager, showRadio, updateHUD } from './hud.js';
+import { onDistrict, showBigBanner, showPager, showRadio, updateHUD } from './hud.js';
 import * as missions from './sim/missions/index.js';
 import { canvas } from './canvas.js';
 import * as state from './state.js';
@@ -194,7 +194,7 @@ if (import.meta.env.DEV) {
         lawforce,
         emergency,
         missions,
-        hud: { showPager, showRadio, onDistrict }, // layout e2e drives the real transient HUD states
+        hud: { showPager, showRadio, onDistrict, showBigBanner }, // layout e2e drives the real transient HUD states
         // Scripted poking for playtests
         setWanted(n) {
             state.player.wanted = n;
