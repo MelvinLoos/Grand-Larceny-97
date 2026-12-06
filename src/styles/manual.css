@@ -5,28 +5,30 @@
     z-index: 60;
     display: grid;
     place-items: center;
-    padding: max(12px, var(--safe-t)) max(12px, var(--safe-r)) max(12px, var(--safe-b)) max(12px, var(--safe-l));
-    background: rgba(13, 13, 12, 0.78);
+    padding: max(16px, var(--safe-t)) max(16px, var(--safe-r)) max(16px, var(--safe-b)) max(16px, var(--safe-l));
+    background: rgba(22, 20, 28, 0.62);
     overflow: hidden;
     overscroll-behavior: contain;
 }
 .manual-card {
     width: min(720px, 100%);
-    max-height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 32px);
     display: flex;
     flex-direction: column;
     min-height: 0;
     overflow: hidden;
-    border-radius: 8px;
-    background: var(--paper);
+    border-radius: 14px;
+    background: var(--cream);
     color: var(--ink);
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    box-shadow:
+        0 0 0 3px var(--cobalt),
+        0 0 0 5px var(--ink);
     animation: openManual 0.45s var(--ease-out);
 }
 @keyframes openManual {
     from {
         opacity: 0;
-        transform: translateY(18px) rotate(-0.6deg);
+        transform: translateY(18px);
     }
 }
 .manual-head {
@@ -34,14 +36,16 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 10px;
-    border-bottom: 2px solid var(--ink);
+    padding: 10px 12px;
+    background: var(--cobalt);
+    color: var(--cream);
 }
 .manual-title {
     margin: 0;
-    font: italic 900 18px/1 var(--display);
+    font: 900 20px/1 var(--display);
+    font-stretch: 118%;
     text-transform: uppercase;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
 }
 .manual-tabs {
     display: flex;
@@ -49,27 +53,30 @@
     margin-left: auto;
 }
 .manual-tab {
-    height: 34px;
-    padding: 0 14px;
-    border: 2px solid var(--ink);
-    border-radius: 6px;
-    font: 700 13px var(--text);
-    letter-spacing: 0.08em;
+    height: 36px;
+    padding: 0 16px;
+    border: 3px solid var(--cream);
+    border-radius: 999px;
+    color: var(--cream);
+    font: 700 14px var(--text);
+    letter-spacing: 0.1em;
     text-transform: uppercase;
 }
 .manual-tab.is-on {
-    background: var(--ink);
-    color: var(--paper);
+    background: var(--cream);
+    color: var(--ink);
 }
 .manual-x {
-    width: 34px;
-    height: 34px;
+    width: 38px;
+    height: 38px;
     display: grid;
     place-items: center;
-    border: 2px solid var(--ink);
-    border-radius: 6px;
-    background: var(--hazard);
+    border-radius: 50%;
+    background: var(--tangerine);
     color: var(--ink);
+    box-shadow:
+        inset 0 -4px 0 var(--tangerine-lo),
+        0 0 0 3px var(--cream);
     font-size: 16px;
     font-weight: 700;
 }
@@ -94,28 +101,29 @@
 }
 .manual-stats {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px 14px;
+    padding-bottom: 12px;
+    border-bottom: 3px solid var(--ink);
 }
 .ms-cell {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-    background: #fbf8ef;
-    border: 1.5px solid var(--ink);
-    border-radius: 6px;
-    padding: 6px 9px;
+    display: grid;
+    justify-items: start;
+    gap: 2px;
+    background: none;
+    border: 0;
+    padding: 0;
     min-width: 0;
 }
 .ms-cell span {
-    font: 700 11px var(--text);
-    letter-spacing: 0.1em;
+    font: 700 12px var(--text);
+    letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: var(--paper-ink);
+    color: var(--cobalt);
 }
 .ms-cell b {
-    font: 700 20px/1 var(--display);
+    font: 900 24px/1 var(--display);
+    font-stretch: 112%;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -126,13 +134,13 @@
 }
 .m-btn {
     min-height: 58px;
-    padding: 0 10px;
-    border: 2px solid var(--ink);
-    border-radius: 8px;
-    background: #fbf8ef;
+    padding: 0 12px;
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+    background: var(--cream);
     color: var(--ink);
-    font: 700 14px var(--text);
-    letter-spacing: 0.05em;
+    font: 700 15px var(--text);
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     display: flex;
     align-items: center;
@@ -141,13 +149,13 @@
     touch-action: manipulation;
 }
 .m-btn:hover {
-    background: #fffdf6;
+    background: var(--paper-2);
 }
 .m-btn.primary {
-    background: var(--hazard);
+    background: var(--tangerine);
 }
 .m-btn.primary:hover {
-    background: #ffe14d;
+    background: var(--tangerine-hi);
 }
 .m-btn.danger {
     color: #a12a1c;
@@ -155,6 +163,10 @@
 }
 .m-btn .icon {
     font-size: 18px;
+}
+.m-btn:active {
+    background: var(--ink);
+    color: var(--cream);
 }
 .m-btn[hidden] {
     display: none;
@@ -171,6 +183,7 @@
     font: 700 12px var(--text);
     letter-spacing: 0.12em;
     text-transform: uppercase;
+    color: var(--cobalt);
 }
 .guide-touch ul,
 .guide-tips {
@@ -225,18 +238,18 @@ kbd {
     padding: 0 5px;
     display: inline-grid;
     place-items: center;
-    background: #fbf8ef;
+    background: var(--cream);
     color: var(--ink);
-    border: 1.5px solid var(--ink);
-    border-bottom-width: 3px;
-    border-radius: 5px;
+    border: 2px solid var(--ink);
+    border-bottom-width: 4px;
+    border-radius: 6px;
 }
 /* Scoped: an unscoped .link-btn here also repainted the title screen's links (box.css) dark on dark */
 .manual-card .link-btn {
     font: 700 13px var(--text);
-    color: var(--ink);
+    color: var(--cobalt);
     text-decoration: underline;
-    text-decoration-color: var(--hazard);
+    text-decoration-color: var(--tangerine);
     text-decoration-thickness: 2px;
     text-underline-offset: 4px;
     padding: 4px 0;
@@ -275,71 +288,60 @@ body.touch-ui .manual-card.show-keys #btn-show-keys {
     opacity: 0.5;
     font-variant-numeric: tabular-nums;
 }
-/* Roomy screens: four record cells across; the card stays compact */
-@media (min-width: 640px) {
-    .manual-stats {
-        grid-template-columns: repeat(4, 1fr);
-    }
+/* Phone portrait: two columns of records */
+[data-tier='phone-p'] .manual-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-/* Mobile landscape: stats left, 2x2 actions right, whole modal ~180px tall and never scrolls */
-@media (max-height: 500px) and (orientation: landscape) {
-    #manual {
-        padding: 8px;
-    }
-    .manual-card {
-        width: min(760px, 100%);
-        max-height: calc(100dvh - 16px);
-    }
-    .manual-head {
-        padding: 4px 8px;
-    }
-    .manual-title {
-        font-size: 15px;
-    }
-    .manual-tab {
-        height: 28px;
-        padding: 0 10px;
-        font-size: 12px;
-    }
-    .manual-x {
-        width: 28px;
-        height: 28px;
-        font-size: 14px;
-    }
-    .manual-game-pane {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        align-items: stretch;
-        gap: 8px;
-        padding: 8px;
-        overflow: hidden;
-    }
-    .manual-stats {
-        grid-template-columns: 1fr 1fr;
-        gap: 5px;
-    }
-    .ms-cell {
-        padding: 4px 7px;
-    }
-    .ms-cell b {
-        font-size: 17px;
-    }
-    .manual-actions {
-        gap: 6px;
-    }
-    .m-btn {
-        min-height: 48px;
-        padding: 0 6px;
-        font-size: 11px;
-        gap: 5px;
-    }
-    .manual-guide-pane {
-        padding: 8px 10px;
-    }
-    .keys-grid {
-        gap: 3px 12px;
-    }
-    .build-line {
-        display: none;
-    }
+/* Phone landscape: records in one row, eight actions in four columns; the whole card never scrolls. */
+[data-tier='phone-l'] #manual {
+    padding: 8px max(10px, var(--safe-r)) 8px max(10px, var(--safe-l));
+}
+[data-tier='phone-l'] .manual-card {
+    width: min(820px, 100%);
+    max-height: calc(100dvh - 16px);
+}
+[data-tier='phone-l'] .manual-head {
+    padding: 5px 10px;
+}
+[data-tier='phone-l'] .manual-title {
+    font-size: 16px;
+}
+[data-tier='phone-l'] .manual-tab {
+    height: 30px;
+    padding: 0 12px;
+    font-size: 12px;
+}
+[data-tier='phone-l'] .manual-x {
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
+}
+[data-tier='phone-l'] .manual-game-pane {
+    gap: 8px;
+    padding: 8px 12px;
+}
+[data-tier='phone-l'] .manual-stats {
+    padding-bottom: 8px;
+}
+[data-tier='phone-l'] .ms-cell b {
+    font-size: 19px;
+}
+[data-tier='phone-l'] .manual-actions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+}
+[data-tier='phone-l'] .m-btn {
+    min-height: 44px;
+    padding: 0 6px;
+    font-size: 12px;
+    gap: 5px;
+}
+[data-tier='phone-l'] .manual-guide-pane {
+    padding: 8px 12px;
+}
+[data-tier='phone-l'] .keys-grid {
+    gap: 3px 12px;
+}
+[data-tier='phone-l'] .build-line {
+    display: none;
 }

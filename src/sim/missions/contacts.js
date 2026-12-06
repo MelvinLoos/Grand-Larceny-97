@@ -9,7 +9,7 @@ export const CONTACTS = {
         id: 'mama-volta',
         name: 'MAMA VOLTA',
         role: 'HARBOR MATRIARCH',
-        color: '#ffd400',
+        color: '#ff6b2c',
         portrait: 'mama-volta',
         moods: MOODS,
         voice: { f0: 132, f1: 118, vowel: [520, 940], gain: 0.055, every: 2, rate: 1.08 }
@@ -18,7 +18,7 @@ export const CONTACTS = {
         id: 'the-dentist',
         name: 'THE DENTIST',
         role: 'FIXER',
-        color: '#35c8e0',
+        color: '#63e2b4',
         portrait: 'the-dentist',
         moods: MOODS,
         voice: { f0: 108, f1: 96, vowel: [430, 1650], gain: 0.06, every: 3, rate: 0.95 }

@@ -73,3 +73,18 @@ test('opens a modal briefing, picks a reply and resumes the sim', async ({ page 
 
     expect(problems).toEqual([]);
 });
+
+// Regression: a save that already marks the briefing seen (every page load after the first play-through) used to skip the
+// dialogue and start the job silently, with no payout or heat chosen.
+test('opens the briefing even when a saved story marks it seen', async ({ page }) => {
+    await page.addInitScript(() => {
+        localStorage.setItem('gl97_story_v1', JSON.stringify({ seenNodes: { 'act1.pinkslip.intro': 1 } }));
+    });
+    await page.goto('/');
+    await expect(page.locator('#btn-start-game')).toBeFocused({ timeout: 60_000 });
+    await page.locator('#btn-start-game').click();
+    await expect(page.locator('#hud')).toHaveClass(/(^|\s)on(\s|$)/);
+    expect(await page.evaluate(() => window.__gl.missions.startMission('act1.pinkslip'))).toBe(true);
+    await expect(page.locator('#dialogue')).toBeVisible();
+    await expect(page.locator('#dlg-name')).toHaveText(/MAMA VOLTA/);
+});

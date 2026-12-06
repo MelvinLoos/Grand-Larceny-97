@@ -81,7 +81,7 @@ body {
     font-variant-numeric: tabular-nums;
 }
 ::selection {
-    background: var(--hazard);
+    background: var(--tangerine);
     color: var(--ink);
 }
 button {
@@ -94,7 +94,7 @@ button {
     touch-action: manipulation; /* no double-tap zoom on iOS */
 }
 :focus-visible {
-    outline: 3px solid var(--hazard);
+    outline: 3px solid var(--cobalt);
     outline-offset: 3px;
     border-radius: 8px;
 }

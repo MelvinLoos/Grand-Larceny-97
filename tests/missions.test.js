@@ -138,6 +138,15 @@ describe('mission runner lifecycle', () => {
         expect(mission.id).toBe('act1.hookline');
     });
 
+    it('always opens the briefing on a fresh start, even when a persisted save marks it seen', async () => {
+        const { missions, mission, story } = await open();
+        story.seenNodes['act1.pinkslip.intro'] = 1; // what loadStory() restores after a page reload
+        missions.startMission('act1.pinkslip');
+        expect(mission.phase).toBe('briefing');
+        expect(missions.dlg.active).toBe(true);
+        expect(missions.dlg.graphId).toBe('act1.pinkslip.intro');
+    });
+
     it('skips a seen briefing on retry and resumes at the failed stage', async () => {
         const { sim, missions, mission, player, story } = await open();
         missions.startMission('act1.pinkslip');

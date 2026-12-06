@@ -112,7 +112,16 @@ export class Lighting {
     }
     resize(w, h) {
         this.rt.resize(Math.ceil(w / DIV), Math.ceil(h / DIV));
-        this.glowRT.resize(w, h, view.dpr);
+        if (this.glowRT.source.resolution === view.dpr) {
+            this.glowRT.resize(w, h);
+            return;
+        }
+        // A resolution change (Cast / TV drop the DPR cap, a HiDPI display attaches) cannot be resized in place: the target
+        // keeps drawing with its old projection, so every lit window and lamp head lands offset and the pools wash out.
+        const old = this.glowRT;
+        this.glowRT = RenderTexture.create({ width: w, height: h, resolution: view.dpr });
+        this.glowMap.texture = this.glowRT;
+        old.destroy(true);
     }
     begin() {
         lights.clear();
