@@ -16,6 +16,7 @@
         "test": "vitest",
         "test:run": "vitest run",
         "test:e2e": "playwright test",
+        "test:e2e:build": "playwright test -c playwright.build.config.js",
         "missions:graph": "node scripts/missions-graph.mjs",
         "missions:graph:check": "node scripts/missions-graph.mjs --check",
         "ui:shots": "node scripts/ui-shots.mjs"
