@@ -127,32 +127,31 @@
     transition: opacity 0.3s;
 }
 
-/* The cars break the frame: the coupe out of the lower-right of the screen, the cruiser on its tail lower-left. */
+/* The cars break the frame. They are the game's own top-down sprites (never redrawn), pixel-sharp, rotated to drive out of
+   the screen's lower-right corner with a cruiser on their tail. Rotation lives in --rot so the exit can use `translate`. */
 .box-car {
     position: absolute;
     pointer-events: none;
+    image-rendering: pixelated;
+    height: auto;
+    transform: rotate(var(--rot));
+    transform-origin: 50% 50%;
+    filter: drop-shadow(8px 14px 7px rgba(22, 20, 28, 0.4));
     transition:
-        transform 0.7s var(--ease-out),
+        translate 0.7s var(--ease-out),
         opacity 0.3s;
 }
 .coupe {
-    --car-stripe: var(--mint);
-    right: 1.5%;
-    bottom: calc(var(--kick-h) - 8px);
-    width: clamp(260px, 41vw, 640px);
-    transform: rotate(-6deg);
-    transform-origin: 50% 100%;
-}
-.smoke {
-    right: -2%;
-    bottom: calc(var(--kick-h) + 2px);
-    width: clamp(120px, 20vw, 320px);
+    --rot: 118deg;
+    right: 5.5%;
+    bottom: calc(var(--kick-h) - 40px);
+    width: clamp(78px, 13.3vw, 192px);
 }
 .cruiser {
-    left: 2.8%;
-    bottom: calc(var(--kick-h) + 11%);
-    width: clamp(160px, 25vw, 400px);
-    transform: rotate(4deg);
+    --rot: 112deg;
+    left: 6%;
+    bottom: calc(var(--kick-h) + 9%);
+    width: clamp(70px, 11.7vw, 168px);
 }
 
 /* Kick plate: the ink strip the game's controls sit on. */
@@ -337,16 +336,14 @@
     font-size: 21px;
 }
 [data-tier='phone-p'] .cruiser {
-    display: none;
+    left: 2%;
+    bottom: calc(var(--kick-h) + 2px);
+    width: 18vw;
 }
 [data-tier='phone-p'] .coupe {
-    right: -4%;
-    bottom: calc(var(--kick-h) - 6px);
-    width: 66vw;
-}
-[data-tier='phone-p'] .smoke {
-    right: -8%;
-    width: 34vw;
+    right: 3%;
+    bottom: calc(var(--kick-h) - 24px);
+    width: 24vw;
 }
 [data-tier='phone-p'] .box-skyline {
     height: 16vh;
@@ -411,14 +408,13 @@
     width: 50px;
     font-size: 19px;
 }
-[data-tier='phone-l'] .cruiser,
-[data-tier='phone-l'] .smoke {
+[data-tier='phone-l'] .cruiser {
     display: none;
 }
 [data-tier='phone-l'] .coupe {
-    right: calc(var(--col) - 40px);
-    bottom: 3%;
-    width: 24vw;
+    right: calc(var(--col) - 26px);
+    bottom: 2%;
+    width: 12vw;
 }
 [data-tier='phone-l'] .box-skyline {
     display: none;
@@ -475,17 +471,17 @@
 #box.opening .box-art,
 #box.opening .logo,
 #box.opening .roundel,
-#box.opening .smoke {
+#box.opening .box-car {
     opacity: 0;
 }
 #box.opening .logo {
     transform: translateY(-40px);
 }
 #box.opening .coupe {
-    transform: translateX(70vw) rotate(-10deg);
+    translate: 50vw 40vh;
 }
 #box.opening .cruiser {
-    transform: translateX(-70vw) rotate(2deg);
+    translate: 20vw 50vh;
 }
 #box.opening .kick {
     transform: translateY(100%);

@@ -135,41 +135,6 @@
                 <path d="M8 10h8v11H8zM10 10V6.5h4V10" />
                 <path d="M16 5h1.5M19.5 3.5v.01M19.5 6.5v.01M21.5 5v.01" />
             </symbol>
-            <symbol id="sa-coupe" viewBox="0 0 600 180">
-                <path
-                    fill="var(--ink)"
-                    d="M18 124 36 94Q58 84 122 80L188 46Q204 38 232 38H356Q384 38 400 52L452 80Q540 84 574 96L588 120V142H18Z"
-                />
-                <path fill="var(--cream)" d="M206 54 234 50H298V78H176ZM312 50H356Q376 52 388 62L408 78H312Z" />
-                <rect x="40" y="98" width="530" height="10" fill="var(--car-stripe, var(--tangerine))" />
-                <circle cx="132" cy="142" r="36" fill="var(--ink)" />
-                <circle cx="132" cy="142" r="15" fill="var(--cream)" />
-                <circle cx="470" cy="142" r="36" fill="var(--ink)" />
-                <circle cx="470" cy="142" r="15" fill="var(--cream)" />
-            </symbol>
-            <symbol id="sa-cruiser" viewBox="0 0 600 200">
-                <path
-                    fill="var(--ink)"
-                    d="M20 140 30 108Q50 98 120 96L178 60Q192 52 214 52H380Q400 52 414 64L462 96Q548 100 576 112L584 138V160H20Z"
-                />
-                <rect x="250" y="30" width="56" height="22" fill="var(--tangerine)" />
-                <rect x="306" y="30" width="56" height="22" fill="var(--cobalt)" />
-                <path fill="var(--cream)" d="M192 68 218 64H292V94H166ZM306 64H380Q396 66 404 74L424 94H306Z" />
-                <rect x="30" y="112" width="550" height="22" fill="var(--cream)" />
-                <circle cx="138" cy="160" r="36" fill="var(--ink)" />
-                <circle cx="138" cy="160" r="15" fill="var(--cream)" />
-                <circle cx="476" cy="160" r="36" fill="var(--ink)" />
-                <circle cx="476" cy="160" r="15" fill="var(--cream)" />
-            </symbol>
-            <symbol id="sa-smoke" viewBox="0 0 300 160">
-                <g fill="var(--cream)">
-                    <circle cx="60" cy="100" r="58" />
-                    <circle cx="140" cy="70" r="66" />
-                    <circle cx="220" cy="104" r="52" />
-                    <circle cx="110" cy="128" r="40" />
-                    <circle cx="270" cy="128" r="30" />
-                </g>
-            </symbol>
             <symbol id="sa-skyline" viewBox="0 0 800 260" preserveAspectRatio="none">
                 <path
                     fill="var(--cobalt)"
@@ -380,9 +345,14 @@
             </div>
             <h1 class="logo"><span class="l1">Grand</span> <span class="l2">Larceny</span></h1>
             <span class="roundel" aria-hidden="true">'97</span>
-            <svg class="box-car cruiser" viewBox="0 0 600 200" aria-hidden="true"><use href="#sa-cruiser" /></svg>
-            <svg class="box-car smoke" viewBox="0 0 300 160" aria-hidden="true"><use href="#sa-smoke" /></svg>
-            <svg class="box-car coupe" viewBox="0 0 600 180" aria-hidden="true"><use href="#sa-coupe" /></svg>
+            <img
+                class="box-car cruiser"
+                src="./src/assets/sprites/vehicles/police.png"
+                alt=""
+                width="64"
+                height="128"
+            />
+            <img class="box-car coupe" src="./src/assets/sprites/vehicles/sports.png" alt="" width="64" height="128" />
             <div class="kick">
                 <p class="tagline">Steal cars. Cause havoc. Blame the '90s.</p>
                 <div class="box-actions">
