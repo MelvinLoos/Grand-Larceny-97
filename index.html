@@ -135,6 +135,12 @@
                 <path d="M8 10h8v11H8zM10 10V6.5h4V10" />
                 <path d="M16 5h1.5M19.5 3.5v.01M19.5 6.5v.01M21.5 5v.01" />
             </symbol>
+            <symbol id="sa-skyline" viewBox="0 0 800 260" preserveAspectRatio="none">
+                <path
+                    fill="var(--cobalt)"
+                    d="M0 260V150H60V96H110V150H150V40H230V150H270V120H330V70H360V30H384V70H420V150H470V100H540V150H580V60H660V150H700V118H760V150H800V260Z"
+                />
+            </symbol>
         </svg>
 
         <main id="canvas-wrapper">
@@ -142,98 +148,127 @@
 
             <!-- In-game HUD: stickers on the box -->
             <div id="hud">
-                <div class="st-status slap">
-                    <div class="meter-row">
-                        <svg class="icon solid hp" aria-hidden="true"><use href="#i-cross" /></svg>
-                        <div class="meter m-hp" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100">
-                            <div id="hud-health-bar" style="width: 100%"></div>
-                        </div>
-                        <svg class="icon solid ar" aria-hidden="true"><use href="#i-shield" /></svg>
-                        <div class="meter m-ar" role="meter" aria-label="Armor">
-                            <div id="hud-armor-bar" style="width: 0%"></div>
-                        </div>
-                    </div>
-                    <div class="meter-row breath-row" hidden>
-                        <span class="lbl">Breath</span>
-                        <div class="meter m-br" role="meter" aria-label="Breath" aria-valuemin="0" aria-valuemax="100">
-                            <div id="hud-breath" style="width: 100%"></div>
-                        </div>
-                    </div>
-                    <div class="heat-row">
-                        <span class="lbl">Heat</span>
-                        <div id="hud-wanted" aria-label="Wanted level 0 of 4"></div>
-                    </div>
-                    <div
-                        id="hud-tires"
-                        hidden
-                        title="Blown tires: top speed and grip are down. Spray-B-Gone fits new ones"
-                    >
-                        <svg class="icon" aria-hidden="true"><use href="#i-tire" /></svg>
-                        <span id="hud-tires-lbl">FLAT TIRE</span>
-                    </div>
-                    <div id="hud-bomb" hidden title="Car bomb fitted: press B to arm">
-                        <svg class="icon" aria-hidden="true"><use href="#i-bomb" /></svg>
-                        <span id="hud-bomb-lbl">CAR BOMB · B</span>
-                    </div>
-                    <button id="btn-weapon" title="Switch weapon (Q, 1–8 or mouse wheel)">
-                        <svg class="icon" aria-hidden="true"><use id="hud-weapon-icon" href="#i-pistol" /></svg>
-                        <span id="hud-weapon-name">PISTOL</span>
-                        <span id="hud-weapon-ammo">36</span>
-                    </button>
-                </div>
-
-                <div class="st-right slap">
-                    <div class="score-col">
-                        <div class="st-score">
-                            <span id="hud-score" aria-label="Cash">$0</span>
-                            <span id="hud-cash-delta" aria-hidden="true"></span>
-                            <div id="hud-clock" role="status" aria-live="off" title="16:30 - CLEAR">
-                                <span id="hud-clock-time">16:30</span>
-                                <span id="hud-clock-wx">CLEAR</span>
-                                <span id="hud-clock-glyph" aria-hidden="true">*</span>
-                                <span id="hud-lights" hidden>LIGHTS OFF</span>
+                <div class="hud-slot" data-slot="tl">
+                    <div class="st-status slap">
+                        <div class="meter-row">
+                            <svg class="icon solid hp" aria-hidden="true"><use href="#i-cross" /></svg>
+                            <div
+                                class="meter m-hp"
+                                role="meter"
+                                aria-label="Health"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                            >
+                                <div id="hud-health-bar" style="width: 100%"></div>
                             </div>
-                            <div class="st-score-pts" id="pts-drawer" aria-live="off">
-                                <span id="hud-pts">0 PTS</span>
-                                <span id="hud-multiplier" title="Score multiplier">×1</span>
+                            <svg class="icon solid ar" aria-hidden="true"><use href="#i-shield" /></svg>
+                            <div class="meter m-ar" role="meter" aria-label="Armor">
+                                <div id="hud-armor-bar" style="width: 0%"></div>
                             </div>
                         </div>
-                        <div id="hud-mission-timer" hidden>
-                            <span class="lbl">Job</span><span id="mission-text"></span
-                            ><span id="mission-time" hidden></span>
+                        <div class="meter-row breath-row" hidden>
+                            <span class="lbl">Breath</span>
+                            <div
+                                class="meter m-br"
+                                role="meter"
+                                aria-label="Breath"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                            >
+                                <div id="hud-breath" style="width: 100%"></div>
+                            </div>
                         </div>
-                    </div>
-                    <div class="hud-btns">
-                        <button
-                            id="btn-help"
-                            class="hud-btn"
-                            title="Pause and read the manual (Esc)"
-                            aria-label="Pause"
+                        <div class="heat-row">
+                            <span class="lbl">Heat</span>
+                            <div id="hud-wanted" aria-label="Wanted level 0 of 4"></div>
+                        </div>
+                        <div
+                            id="hud-tires"
+                            hidden
+                            title="Blown tires: top speed and grip are down. Spray-B-Gone fits new ones"
                         >
-                            <svg class="icon solid" aria-hidden="true"><use href="#i-pause" /></svg>
+                            <svg class="icon" aria-hidden="true"><use href="#i-tire" /></svg>
+                            <span id="hud-tires-lbl">FLAT TIRE</span>
+                        </div>
+                        <div id="hud-bomb" hidden title="Car bomb fitted: press B to arm">
+                            <svg class="icon" aria-hidden="true"><use href="#i-bomb" /></svg>
+                            <span id="hud-bomb-lbl">CAR BOMB · B</span>
+                        </div>
+                        <button id="btn-weapon" title="Switch weapon (Q, 1–8 or mouse wheel)">
+                            <svg class="icon" aria-hidden="true"><use id="hud-weapon-icon" href="#i-pistol" /></svg>
+                            <span id="hud-weapon-name">PISTOL</span>
+                            <span id="hud-weapon-ammo">36</span>
                         </button>
                     </div>
                 </div>
-
-                <div id="pager-box" role="status" aria-live="polite">
-                    <span class="pager-brand">PAGE</span>
-                    <span class="pager-led"></span>
-                    <div id="pager-message"></div>
+                <div class="hud-slot" data-slot="tc">
+                    <div id="pager-box" role="status" aria-live="polite">
+                        <span class="pager-brand">PAGE</span>
+                        <span class="pager-led"></span>
+                        <div id="pager-message"></div>
+                    </div>
+                    <div id="hud-mission-timer" hidden>
+                        <span class="lbl">Job</span><span id="mission-text"></span
+                        ><span id="mission-time" hidden></span>
+                    </div>
+                    <div id="rotate-hint" hidden role="status">
+                        <svg class="icon" aria-hidden="true"><use href="#i-rotate" /></svg>
+                        <span>Turn your phone sideways for a wider view</span>
+                        <button id="btn-rotate-x" aria-label="Dismiss">
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M6 6l12 12M18 6L6 18" />
+                            </svg>
+                        </button>
+                    </div>
                 </div>
-
-                <canvas
-                    id="radar"
-                    width="300"
-                    height="300"
-                    aria-label="Radar. Click or press M for the city map"
-                ></canvas>
-                <span id="radar-hint" aria-hidden="true">M</span>
-                <div id="district-label" aria-live="polite"></div>
-
-                <div id="radio" aria-live="polite">
-                    <div id="radio-freq">98.7<small>FM</small></div>
-                    <div id="radio-name">CRASH FM</div>
-                    <div id="radio-tag">All guitars. No brakes.</div>
+                <div class="hud-slot" data-slot="tr">
+                    <div class="st-right slap">
+                        <div class="score-col">
+                            <div class="st-score">
+                                <span id="hud-score" aria-label="Cash">$0</span>
+                                <span id="hud-cash-delta" aria-hidden="true"></span>
+                                <div id="hud-clock" role="status" aria-live="off" title="16:30 - CLEAR">
+                                    <span id="hud-clock-time">16:30</span>
+                                    <span id="hud-clock-wx">CLEAR</span>
+                                    <span id="hud-clock-glyph" aria-hidden="true">*</span>
+                                    <span id="hud-lights" hidden>LIGHTS OFF</span>
+                                </div>
+                                <div class="st-score-pts" id="pts-drawer" aria-live="off">
+                                    <span id="hud-pts">0 PTS</span>
+                                    <span id="hud-multiplier" title="Score multiplier">×1</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="hud-btns">
+                            <button
+                                id="btn-help"
+                                class="hud-btn"
+                                title="Pause and read the manual (Esc)"
+                                aria-label="Pause"
+                            >
+                                <svg class="icon solid" aria-hidden="true"><use href="#i-pause" /></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="hud-slot" data-slot="rd">
+                    <div class="radar-wrap">
+                        <canvas
+                            id="radar"
+                            width="300"
+                            height="300"
+                            aria-label="Radar. Click or press M for the city map"
+                        ></canvas>
+                        <span id="radar-hint" aria-hidden="true">M</span>
+                    </div>
+                </div>
+                <div class="hud-slot" data-slot="bc">
+                    <div id="district-label" aria-live="polite"></div>
+                    <div id="radio" aria-live="polite">
+                        <div id="radio-freq">98.7<small>FM</small></div>
+                        <div id="radio-name">CRASH FM</div>
+                        <div id="radio-tag">All guitars. No brakes.</div>
+                    </div>
                 </div>
 
                 <div id="damage-flash" aria-hidden="true"></div>
@@ -241,14 +276,6 @@
                 <div id="big-banner" aria-live="assertive">
                     <div id="big-banner-title"></div>
                     <div id="big-banner-sub"></div>
-                </div>
-
-                <div id="rotate-hint" hidden role="status">
-                    <svg class="icon" aria-hidden="true"><use href="#i-rotate" /></svg>
-                    <span>Turn your phone sideways for a wider view</span>
-                    <button id="btn-rotate-x" aria-label="Dismiss">
-                        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                    </button>
                 </div>
 
                 <div id="touch-controls">
@@ -313,62 +340,36 @@
         <!-- Title screen: the box front -->
         <section id="box" aria-label="Title screen">
             <div id="box-window"></div>
-            <div class="box-copy">
-                <h1 class="logo">
-                    <span class="l1">Grand</span><span class="l2">Larceny</span><span class="roundel">'97</span>
-                </h1>
+            <div class="box-art" aria-hidden="true">
+                <svg class="box-skyline" preserveAspectRatio="none"><use href="#sa-skyline" /></svg>
+            </div>
+            <h1 class="logo"><span class="l1">Grand</span> <span class="l2">Larceny</span></h1>
+            <span class="roundel" aria-hidden="true">'97</span>
+            <img
+                class="box-car cruiser"
+                src="./src/assets/sprites/vehicles/police.png"
+                alt=""
+                width="64"
+                height="128"
+            />
+            <img class="box-car coupe" src="./src/assets/sprites/vehicles/sports.png" alt="" width="64" height="128" />
+            <div class="kick">
                 <p class="tagline">Steal cars. Cause havoc. Blame the '90s.</p>
-                <ul class="blurbs">
-                    <li>
-                        <span
-                            ><b>7 rides to steal</b>, from the humble Bumbler to a battle tank nobody is guarding.</span
-                        >
-                    </li>
-                    <li>
-                        <span><b>Ringing payphones</b> and a buzzing pager hand out three very dirty jobs.</span>
-                    </li>
-                    <li>
-                        <span><b>Car radio</b> with stations nobody asked for, one per ride.</span>
-                    </li>
-                    <li>
-                        <span><b>Four-badge heat.</b> One Spray-B-Gone away from innocent.</span>
-                    </li>
-                </ul>
-                <dl class="sysreq">
-                    <dt>System requirements</dt>
-                    <dd>Any browser from this century</dd>
-                    <dd>Keyboard, or a touchscreen and two thumbs</dd>
-                    <dd>0 MB hard disk space</dd>
-                    <dd>Sound card optional, horn strongly recommended</dd>
-                </dl>
                 <div class="box-actions">
-                    <button class="link-btn" id="btn-open-manual">Read the manual</button>
-                    <button class="link-btn" id="btn-tv">TV &amp; controllers</button>
+                    <button class="link-btn" id="btn-open-manual">How to play</button>
+                    <button class="link-btn" id="btn-tv">TV &amp; pads</button>
                 </div>
                 <div class="records" id="records-title"></div>
-            </div>
-            <button id="btn-start-game" aria-label="Play">
-                <svg viewBox="0 0 100 100" aria-hidden="true">
-                    <polygon
-                        class="st-face"
-                        points="50.0,0.0 57.6,6.7 67.1,3.0 72.0,11.9 82.1,11.7 83.7,21.7 93.3,25.0 91.3,35.0 99.2,41.3 94.0,50.0 99.2,58.7 91.3,65.0 93.3,75.0 83.7,78.3 82.1,88.3 72.0,88.1 67.1,97.0 57.6,93.3 50.0,100.0 42.4,93.3 32.9,97.0 28.0,88.1 17.9,88.3 16.3,78.3 6.7,75.0 8.7,65.0 0.8,58.7 6.0,50.0 0.8,41.3 8.7,35.0 6.7,25.0 16.3,21.7 17.9,11.7 28.0,11.9 32.9,3.0 42.4,6.7"
-                    />
-                </svg>
-                <span
-                    ><span
+                <button id="btn-start-game" aria-label="Play">
+                    <span class="cap" aria-hidden="true">1P</span>
+                    <span class="start-text"
                         ><span class="st-big">PLAY</span><span class="st-small" id="start-hint">PRESS ENTER</span></span
-                    ></span
-                >
-            </button>
-            <div class="box-strip">
-                <span class="ed">BROWSER EDITION</span><span class="dot"></span> <span>1 player</span
-                ><span class="dot hide-sm"></span> <span class="hide-sm">Keyboard or touch</span
-                ><span class="dot hide-sm"></span>
-                <span class="hide-sm">No CD required</span>
-                <span class="build" id="build-stamp">build %BUILD%</span>
-                <span class="fine"
-                    >A parody homage to '90s top-down crime games. Not affiliated with any publisher.</span
-                >
+                    >
+                </button>
+                <p class="fine">
+                    <span class="build" id="build-stamp">build %BUILD%</span> A parody homage to '90s top-down crime
+                    games. Not affiliated with any publisher.
+                </p>
             </div>
         </section>
 

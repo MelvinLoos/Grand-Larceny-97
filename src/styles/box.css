@@ -1,22 +1,36 @@
-/* ---------- BOX FRONT (title screen) ---------- */
+/* ---------- TITLE SCREEN: SIDE ART, BREAK THE FRAME ----------
+   The title is a cabinet's side panel: flat tangerine laminate with a printed sunburst, the live city in a screen cut into
+   it (cobalt T-molding, ink keyline), and the getaway car bursting out of the frame with a cruiser on its tail. An ink
+   kick plate along the bottom carries the tagline, the links and the 1P START pushbutton.
+   Layout is tier-driven (<html data-tier>, src/platform/tier.js): this file is the desk layout (and the TV), the two phone
+   tiers below override it. --wl/--wr/--wt/--wb are the screen's insets; the window, the art's cut-out and the roundel all
+   read them, so there is one source for where the screen is. */
 #box {
+    --wl: 20.8%;
+    --wr: 20.8%;
+    --wt: 22%;
+    --wb: calc(var(--kick-h) + 5%);
+    --kick-h: clamp(112px, 16.6vh, 168px);
+    --molding: 14px;
+    --keyline: 6px;
     position: fixed;
     inset: 0;
     z-index: 50;
+    color: var(--ink);
 }
+
+/* The screen: a hole in the laminate onto the live canvas. The huge shadow IS the laminate ground. */
 #box-window {
     position: absolute;
-    left: 41%;
-    top: 6.5%;
-    right: 3%;
-    bottom: calc(64px + 7%);
-    border-radius: 22px;
+    left: var(--wl);
+    right: var(--wr);
+    top: var(--wt);
+    bottom: var(--wb);
+    border-radius: 30px;
     box-shadow:
-        0 0 0 2px #2a2c2f,
-        0 0 0 5px var(--silver-lo),
-        0 0 0 7px var(--silver),
-        0 0 0 9px #2a2c2f,
-        0 0 0 200vmax var(--box);
+        0 0 0 var(--molding) var(--cobalt),
+        0 0 0 calc(var(--molding) + var(--keyline)) var(--ink),
+        0 0 0 200vmax var(--tangerine);
     transition:
         top 0.75s var(--ease-out),
         left 0.75s var(--ease-out),
@@ -25,259 +39,428 @@
         border-radius 0.75s var(--ease-out);
     pointer-events: none;
 }
-#box-window::after {
-    /* cellophane catching the light: one band, top-left corner only */
-    content: '';
+
+/* Printed art over the ground: a sunburst and the Neon Bay skyline, cut away around the screen and its molding. */
+.box-art {
+    --hole: calc(var(--molding) + var(--keyline));
     position: absolute;
     inset: 0;
-    border-radius: inherit;
     pointer-events: none;
-    background: linear-gradient(118deg, rgba(255, 255, 255, 0.16) 0 9%, rgba(255, 255, 255, 0) 9.4% 100%);
-    transition: opacity 0.3s;
+    background: repeating-conic-gradient(from 0deg at 50% 46%, var(--tangerine) 0 9deg, var(--tangerine-hi) 9deg 18deg);
+    clip-path: polygon(
+        evenodd,
+        0 0,
+        0 100%,
+        100% 100%,
+        100% 0,
+        0 0,
+        calc(var(--wl) - var(--hole)) calc(var(--wt) - var(--hole)),
+        calc(var(--wl) - var(--hole)) calc(100% - var(--wb) + var(--hole)),
+        calc(100% - var(--wr) + var(--hole)) calc(100% - var(--wb) + var(--hole)),
+        calc(100% - var(--wr) + var(--hole)) calc(var(--wt) - var(--hole)),
+        calc(var(--wl) - var(--hole)) calc(var(--wt) - var(--hole))
+    );
+    transition: opacity 0.25s;
 }
-.box-copy {
+.box-skyline {
     position: absolute;
-    left: 4%;
-    top: 6.5%;
-    width: 35%;
-    display: flex;
-    flex-direction: column;
-    height: calc(100% - 64px - 13%);
-    transition:
-        opacity 0.35s,
-        transform 0.5s var(--ease-out);
+    left: 0;
+    right: 0;
+    bottom: var(--kick-h);
+    width: 100%;
+    height: clamp(90px, 24vh, 240px);
 }
+
+/* Logo: one line, ink and cream, set tight. Cream carries an ink outline so it holds against the tangerine. */
 .logo {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: clamp(14px, 4.4vh, 44px);
     margin: 0;
-    position: relative;
+    padding: 0 calc(var(--safe-l) + 12px) 0 calc(var(--safe-r) + 12px);
+    text-align: center;
     font-family: var(--display);
-    font-style: italic;
     font-weight: 900;
     font-stretch: 125%;
-    line-height: 0.86;
-    letter-spacing: -0.02em;
-    color: var(--silver-hi);
+    font-size: clamp(34px, 7.2vw, 108px);
+    line-height: 0.82;
+    letter-spacing: -0.03em;
     text-transform: uppercase;
-    text-shadow:
-        1px 1px 0 #a3a7ad,
-        2px 2px 0 #8b9097,
-        3px 3px 0 #6d7178,
-        4px 4px 0 #4c5056,
-        5px 5px 0 #33363a,
-        6px 6px 0 #1d1f22,
-        7px 10px 18px rgba(0, 0, 0, 0.6);
+    white-space: nowrap;
+    transition:
+        opacity 0.3s,
+        transform 0.5s var(--ease-out);
 }
 .logo .l1 {
-    display: block;
-    font-size: clamp(40px, 4.6vw, 74px);
+    color: var(--ink);
 }
 .logo .l2 {
-    display: block;
-    font-size: clamp(44px, 5.3vw, 86px);
+    color: var(--cream);
+    -webkit-text-stroke: 0.07em var(--ink);
+    paint-order: stroke fill;
 }
+
+/* '97: a mint pushbutton on the screen's upper-right corner. */
 .roundel {
     position: absolute;
-    right: -6px;
-    top: -14px;
-    width: clamp(64px, 6vw, 92px);
+    right: calc(var(--wr) - clamp(28px, 3.9vw, 56px));
+    top: calc(var(--wt) - clamp(22px, 2.8vw, 40px));
+    width: clamp(60px, 8.3vw, 120px);
     aspect-ratio: 1;
+    display: grid;
+    place-items: center;
     border-radius: 50%;
-    background: var(--hazard);
+    background: var(--mint);
     color: var(--ink);
-    display: grid;
-    place-items: center;
-    transform: rotate(-9deg);
-    font-size: clamp(24px, 2.3vw, 36px);
-    text-shadow: none;
-    letter-spacing: -0.03em;
-    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
-}
-.tagline {
-    margin: 28px 0 0;
-    font-weight: 700;
-    font-size: clamp(20px, 1.7vw, 27px);
-    color: var(--paper);
-    line-height: 1.15;
-    max-width: 22ch;
-}
-.blurbs {
-    list-style: none;
-    margin: 30px 0 0;
-    padding: 0;
-    display: grid;
-    gap: 12px;
-    font-size: clamp(17px, 1.3vw, 21px);
-    line-height: 1.34;
-    color: var(--silver);
-    max-width: 34ch;
-}
-.blurbs li {
-    display: grid;
-    grid-template-columns: 12px 1fr;
-    gap: 12px;
-    align-items: baseline;
-}
-.blurbs li::before {
-    content: '';
-    width: 10px;
-    height: 10px;
-    background: var(--hazard);
-    transform: translateY(-1px) rotate(45deg);
-}
-.blurbs b {
-    color: var(--paper);
-    font-weight: 700;
-}
-.sysreq {
-    margin: 26px 0 0;
-    padding: 10px 14px 12px;
-    border: 1.5px solid var(--silver-lo);
-    border-radius: 4px;
-    max-width: 34ch;
-    font-size: 15px;
-    line-height: 1.35;
-    color: var(--silver);
-}
-.sysreq dt {
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    font-size: 13px;
-    color: var(--paper);
-    margin-bottom: 4px;
-}
-.sysreq dd {
-    margin: 0;
-}
-@media (max-height: 760px) {
-    .sysreq {
-        display: none;
-    }
-}
-.box-actions {
-    margin-top: auto;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 22px;
-}
-.link-btn {
-    font-weight: 700;
-    font-size: 19px;
-    color: var(--silver-hi);
-    text-decoration: underline;
-    text-decoration-color: var(--hazard);
-    text-decoration-thickness: 2px;
-    text-underline-offset: 6px;
-    padding: 6px 0;
-}
-.link-btn:hover {
-    color: var(--hazard);
-}
-
-#btn-start-game {
-    position: absolute;
-    right: calc(3% + 28px);
-    bottom: calc(64px + 7% - 78px);
-    width: 168px;
-    height: 168px;
-    transform: rotate(8deg);
-    transition:
-        transform 0.25s var(--ease-out),
-        opacity 0.3s;
-    filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.5));
-    z-index: 2;
-}
-#btn-start-game svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-}
-#btn-start-game .st-face {
-    fill: var(--hazard);
-    stroke: var(--ink);
-    stroke-width: 1.5;
-}
-#btn-start-game > span {
-    position: relative;
-    display: grid;
-    place-items: center;
-    height: 100%;
-    color: var(--ink);
-    text-align: center;
-    line-height: 0.95;
-}
-#btn-start-game .st-big {
     font-family: var(--display);
-    font-style: italic;
     font-weight: 900;
-    font-stretch: 120%;
-    font-size: 40px;
-    letter-spacing: -0.02em;
-    display: block;
-}
-#btn-start-game .st-small {
-    font-weight: 700;
-    font-size: 15px;
-    letter-spacing: 0.06em;
-    display: block;
-    margin-top: 4px;
-}
-#btn-start-game:hover {
-    transform: rotate(2deg) scale(1.05);
-}
-#btn-start-game:active {
-    transform: rotate(4deg) scale(0.96);
-}
-#btn-start-game:focus-visible {
-    outline: none;
-}
-#btn-start-game:focus-visible .st-face {
-    stroke-width: 4;
+    font-stretch: 125%;
+    font-size: clamp(22px, 3.2vw, 46px);
+    letter-spacing: -0.03em;
+    transform: rotate(8deg);
+    box-shadow:
+        inset 0 calc(-0.08 * clamp(60px, 8.3vw, 120px)) 0 var(--mint-lo),
+        0 0 0 5px var(--ink),
+        0 0 0 12px var(--cream),
+        0 0 0 17px var(--ink);
+    transition: opacity 0.3s;
 }
 
-.box-strip {
+/* The cars break the frame. They are the game's own top-down sprites (never redrawn), pixel-sharp, rotated to drive out of
+   the screen's lower-right corner with a cruiser on their tail. Rotation lives in --rot so the exit can use `translate`. */
+.box-car {
+    position: absolute;
+    pointer-events: none;
+    image-rendering: pixelated;
+    height: auto;
+    transform: rotate(var(--rot));
+    transform-origin: 50% 50%;
+    filter: drop-shadow(8px 14px 7px rgba(22, 20, 28, 0.4));
+    transition:
+        translate 0.7s var(--ease-out),
+        opacity 0.3s;
+}
+.coupe {
+    --rot: 118deg;
+    right: 5.5%;
+    bottom: calc(var(--kick-h) - 40px);
+    width: clamp(78px, 13.3vw, 192px);
+}
+.cruiser {
+    --rot: 112deg;
+    left: 6%;
+    bottom: calc(var(--kick-h) + 9%);
+    width: clamp(70px, 11.7vw, 168px);
+}
+
+/* Kick plate: the ink strip the game's controls sit on. */
+.kick {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
-    height: calc(64px + var(--safe-b));
-    padding: 0 4% var(--safe-b);
-    background: var(--hazard);
-    color: var(--ink);
-    display: flex;
+    height: calc(var(--kick-h) + var(--safe-b));
+    padding: 0 calc(4% + var(--safe-r)) var(--safe-b) calc(4% + var(--safe-l));
+    background: var(--ink);
+    color: var(--cream);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+        'tag links start'
+        'rec links start'
+        'fine fine start';
+    column-gap: clamp(16px, 3vw, 48px);
     align-items: center;
-    gap: 28px;
+    align-content: center;
+    transition: transform 0.6s var(--ease-out);
+}
+.tagline {
+    grid-area: tag;
+    margin: 0;
     font-weight: 700;
-    font-size: 17px;
+    font-size: clamp(20px, 2.2vw, 32px);
+    line-height: 1.08;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    transition: opacity 0.35s;
 }
-.box-strip .ed {
-    font-family: var(--display);
-    font-style: italic;
-    font-weight: 900;
-    font-stretch: 120%;
-    font-size: 21px;
-    letter-spacing: -0.01em;
+.box-actions {
+    grid-area: links;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
 }
-.box-strip .dot {
-    width: 6px;
-    height: 6px;
-    background: var(--ink);
-    border-radius: 50%;
+.records {
+    grid-area: rec;
+    margin-top: 4px;
+    font-weight: 700;
+    font-size: clamp(14px, 1.2vw, 18px);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
+    color: var(--cream);
 }
-.box-strip .fine {
-    margin-left: auto;
-    font-weight: 400;
-    text-transform: none;
-    letter-spacing: 0;
-    font-size: 15px;
-    color: #3d3508;
+.records b {
+    color: var(--mint);
+}
+.fine {
+    grid-area: fine;
+    margin: 4px 0 0;
+    font-size: 13px;
+    line-height: 1.2;
+    color: #b9b2a3;
+}
+.fine .build {
+    margin-right: 8px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+/* Pills: two-state, no soft hover. Pressed inverts. */
+#box .link-btn {
+    font-weight: 700;
+    font-size: clamp(17px, 1.5vw, 22px);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--cream);
+    text-decoration: none;
+    padding: 12px 20px;
+    min-height: 48px;
+    border: 3px solid var(--cream);
+    border-radius: 999px;
+    white-space: nowrap;
+}
+#box .link-btn:hover {
+    background: var(--cream);
+    color: var(--ink);
+}
+#box .link-btn:active {
+    background: var(--tangerine);
+    border-color: var(--tangerine);
+    color: var(--ink);
+}
+#box .link-btn:focus-visible {
+    outline: 3px solid var(--mint);
+    outline-offset: 3px;
 }
 
+/* 1P START: a round pushbutton with its label. */
+#btn-start-game {
+    grid-area: start;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--ring, 5px) * 1.6 + 12px);
+    padding: 8px 6px 8px calc(var(--ring, 5px) * 3.2);
+    color: var(--cream);
+    text-align: left;
+}
+#btn-start-game .cap {
+    flex: none;
+    width: clamp(72px, 7.6vw, 112px);
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--tangerine);
+    color: var(--ink);
+    font-family: var(--display);
+    font-weight: 900;
+    font-stretch: 125%;
+    font-size: clamp(24px, 2.6vw, 38px);
+    box-shadow:
+        inset 0 -9px 0 var(--tangerine-lo),
+        0 0 0 var(--ring, 5px) var(--ink),
+        0 0 0 calc(var(--ring, 5px) * 2.2) var(--cream),
+        0 0 0 calc(var(--ring, 5px) * 3.2) var(--ink);
+}
+#btn-start-game .start-text {
+    display: grid;
+    gap: 4px;
+}
+#btn-start-game .st-big {
+    font-family: var(--display);
+    font-weight: 900;
+    font-stretch: 120%;
+    font-size: clamp(26px, 3vw, 44px);
+    line-height: 0.9;
+    letter-spacing: -0.02em;
+}
+#btn-start-game .st-small {
+    font-weight: 700;
+    font-size: clamp(13px, 1.1vw, 16px);
+    letter-spacing: 0.14em;
+    color: var(--mint);
+}
+#btn-start-game:hover .cap {
+    background: var(--tangerine-hi);
+}
+#btn-start-game:active .cap {
+    transform: translateY(6px);
+    box-shadow:
+        inset 0 -3px 0 var(--tangerine-lo),
+        0 0 0 var(--ring, 5px) var(--ink),
+        0 0 0 calc(var(--ring, 5px) * 2.2) var(--cream),
+        0 0 0 calc(var(--ring, 5px) * 3.2) var(--ink);
+}
+#btn-start-game:focus-visible {
+    outline: none;
+}
+#btn-start-game:focus-visible .cap {
+    outline: 4px solid var(--mint);
+    outline-offset: calc(var(--ring, 5px) * 3.2 + 4px);
+}
+
+/* PHONE PORTRAIT: logo on two lines, the screen full width, one car, the kick plate stacks tagline, links and START. */
+[data-tier='phone-p'] #box {
+    --wl: 4%;
+    --wr: 4%;
+    --wt: clamp(124px, 17vh, 150px);
+    --kick-h: 236px;
+    --wb: calc(var(--kick-h) + 28px);
+    --molding: 10px;
+    --keyline: 5px;
+}
+[data-tier='phone-p'] .logo {
+    top: 18px;
+    font-size: clamp(38px, 14.2vw, 84px);
+    line-height: 0.84;
+    white-space: normal;
+}
+[data-tier='phone-p'] .logo .l1,
+[data-tier='phone-p'] .logo .l2 {
+    display: block;
+}
+[data-tier='phone-p'] .roundel {
+    right: calc(var(--wr) - 12px);
+    top: calc(var(--wt) - 6px);
+    width: 56px;
+    font-size: 21px;
+}
+[data-tier='phone-p'] .cruiser {
+    left: 2%;
+    bottom: calc(var(--kick-h) + 2px);
+    width: 18vw;
+}
+[data-tier='phone-p'] .coupe {
+    right: 3%;
+    bottom: calc(var(--kick-h) - 24px);
+    width: 24vw;
+}
+[data-tier='phone-p'] .box-skyline {
+    height: 16vh;
+}
+[data-tier='phone-p'] .kick {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+        'tag start'
+        'links start'
+        'rec rec'
+        'fine fine';
+    row-gap: 8px;
+    padding-top: 10px;
+}
+[data-tier='phone-p'] .tagline {
+    font-size: 20px;
+}
+[data-tier='phone-p'] #box .link-btn {
+    font-size: 16px;
+    padding: 10px 14px;
+}
+[data-tier='phone-p'] #btn-start-game {
+    flex-direction: column;
+    gap: 6px;
+    text-align: center;
+}
+[data-tier='phone-p'] #btn-start-game .cap {
+    width: 68px;
+}
+[data-tier='phone-p'] .records {
+    font-size: 13px;
+}
+[data-tier='phone-p'] .fine {
+    display: none;
+}
+[data-tier='phone-p'] .cap,
+[data-tier='phone-l'] .cap {
+    --ring: 3px;
+}
+
+/* PHONE LANDSCAPE: one-line logo on top, the screen fills the height, the kick plate becomes a column on the right. */
+[data-tier='phone-l'] #box {
+    --kick-h: 0px;
+    --col: clamp(190px, 25vw, 260px);
+    --wl: 3%;
+    --wr: calc(var(--col) + 14px);
+    --wt: 62px;
+    --wb: 7%;
+    --molding: 8px;
+    --keyline: 4px;
+}
+[data-tier='phone-l'] .logo {
+    right: var(--col);
+    top: 10px;
+    font-size: 40px;
+    text-align: left;
+    padding-left: calc(3% + var(--safe-l));
+}
+[data-tier='phone-l'] .roundel {
+    right: calc(var(--col) + 14px);
+    top: 6px;
+    width: 50px;
+    font-size: 19px;
+}
+[data-tier='phone-l'] .cruiser {
+    display: none;
+}
+[data-tier='phone-l'] .coupe {
+    right: calc(var(--col) - 26px);
+    bottom: 2%;
+    width: 12vw;
+}
+[data-tier='phone-l'] .box-skyline {
+    display: none;
+}
+[data-tier='phone-l'] .kick {
+    left: auto;
+    top: 0;
+    width: var(--col);
+    height: auto;
+    padding: calc(10px + var(--safe-t)) calc(10px + var(--safe-r)) calc(10px + var(--safe-b)) 14px;
+    grid-template-columns: 1fr;
+    grid-template-areas: 'start' 'links' 'rec';
+    justify-items: start;
+    align-content: center;
+    row-gap: 10px;
+}
+[data-tier='phone-l'] .tagline,
+[data-tier='phone-l'] .fine {
+    display: none;
+}
+[data-tier='phone-l'] .box-actions {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+}
+[data-tier='phone-l'] #box .link-btn {
+    font-size: 16px;
+    min-height: 44px;
+    padding: 8px 16px;
+}
+[data-tier='phone-l'] #btn-start-game .cap {
+    width: 60px;
+}
+[data-tier='phone-l'] #btn-start-game .st-big {
+    font-size: 26px;
+}
+[data-tier='phone-l'] #btn-start-game .st-small {
+    font-size: 11px;
+    white-space: nowrap;
+}
+[data-tier='phone-l'] .records {
+    font-size: 12px;
+    margin: 0;
+}
+
+/* Opening: the screen grows to full bleed while the cars drive off the edges and the kick plate drops away. */
 #box.opening #box-window {
     top: 0;
     left: 0;
@@ -285,28 +468,24 @@
     bottom: 0;
     border-radius: 0;
 }
-#box.opening #box-window::after {
+#box.opening .box-art,
+#box.opening .logo,
+#box.opening .roundel,
+#box.opening .box-car {
     opacity: 0;
 }
-#box.opening .box-copy {
-    opacity: 0;
-    transform: translateX(-40px);
+#box.opening .logo {
+    transform: translateY(-40px);
 }
-#box.opening .box-strip {
-    opacity: 0;
+#box.opening .coupe {
+    translate: 50vw 40vh;
 }
-#box.opening #btn-start-game {
-    opacity: 0;
-    transform: rotate(30deg) scale(0.6);
+#box.opening .cruiser {
+    translate: 20vw 50vh;
 }
-
-.box-strip .build {
-    margin-left: auto;
-    font-size: 11px;
-    font-weight: 600;
-    opacity: 0.55;
-    text-transform: none;
-    letter-spacing: 0.02em;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+#box.opening .kick {
+    transform: translateY(100%);
+}
+[data-tier='phone-l'] #box.opening .kick {
+    transform: translateX(100%);
 }

@@ -17,17 +17,11 @@
 #hud:not(.on) .slap {
     transform: scale(1.12) rotate(-3deg);
 }
-#hud.on .slap:nth-child(2) {
+#hud.on [data-slot='tr'] .slap {
     transition-delay: 0.08s;
-}
-#hud.on .slap:nth-child(3) {
-    transition-delay: 0.16s;
 }
 
 .st-status {
-    position: absolute;
-    left: calc(12px + var(--safe-l));
-    top: calc(12px + var(--safe-t));
     background: var(--paper);
     border: 2px solid var(--ink);
     border-radius: 12px;
@@ -180,9 +174,6 @@
 }
 
 .st-right {
-    position: absolute;
-    right: calc(12px + var(--safe-r));
-    top: calc(12px + var(--safe-t));
     display: flex;
     align-items: flex-start;
     gap: 8px;
@@ -355,8 +346,8 @@
     padding: 6px 10px;
     font-weight: 700;
     font-size: 17px;
-    max-width: min(380px, 52vw);
-    text-align: right;
+    max-width: min(380px, 100%);
+    text-align: left;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
     line-height: 1.15;
 }
@@ -404,10 +395,8 @@ body.touch-ui #btn-weapon {
 }
 
 #pager-box {
-    position: absolute;
-    left: 50%;
-    top: calc(12px + var(--safe-t));
-    transform: translate(-50%, -24px);
+    max-width: 100%;
+    transform: translateY(-24px);
     opacity: 0;
     transition:
         opacity 0.25s,
@@ -422,7 +411,7 @@ body.touch-ui #btn-weapon {
 }
 #pager-box.show {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: none;
 }
 .pager-led {
     width: 9px;
@@ -457,18 +446,16 @@ body.touch-ui #btn-weapon {
     font-size: 19px;
     letter-spacing: 0.03em;
     line-height: 1.15;
-    min-width: 260px;
-    max-width: min(560px, 72vw);
+    min-width: 0;
+    max-width: 560px;
     box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
     text-transform: uppercase;
 }
 
 #radar {
-    position: absolute;
-    right: calc(12px + var(--safe-r));
-    top: calc(138px + var(--safe-t));
-    width: 150px;
-    height: 150px;
+    display: block;
+    width: var(--radar-size, 150px);
+    height: var(--radar-size, 150px);
     border: 3px solid var(--ink);
     border-radius: 8px;
     background: var(--water);
@@ -482,8 +469,8 @@ body.touch-ui #btn-weapon {
 /* A tiny [M] corner badge on the radar: desktop-only keyboard discoverability */
 #radar-hint {
     position: absolute;
-    right: calc(9px + var(--safe-r));
-    top: calc(132px + var(--safe-t));
+    right: -3px;
+    top: -6px;
     z-index: 1;
     padding: 0 4px;
     font-family: var(--display);
@@ -716,10 +703,7 @@ body.touch-ui #radar-hint {
 }
 
 #district-label {
-    position: absolute;
-    right: calc(18px + var(--safe-r));
-    bottom: calc(22px + var(--safe-b));
-    transform: translateX(calc(100% + 40px));
+    transform: translateY(24px);
     opacity: 0;
     transition:
         opacity 0.2s,
@@ -749,14 +733,11 @@ body.touch-ui #radar-hint {
 }
 #district-label.show {
     opacity: 1;
-    transform: translateX(0);
+    transform: none;
 }
 
 #radio {
-    position: absolute;
-    left: 50%;
-    bottom: calc(18px + var(--safe-b));
-    transform: translate(-50%, 16px);
+    transform: translateY(16px);
     opacity: 0;
     transition:
         opacity 0.25s,
@@ -769,11 +750,11 @@ body.touch-ui #radar-hint {
     column-gap: 12px;
     align-items: center;
     box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
-    min-width: 260px;
+    min-width: min(260px, 100%);
 }
 #radio.show {
     opacity: 1;
-    transform: translate(-50%, 0);
+    transform: none;
     pointer-events: auto;
     cursor: pointer;
 }
@@ -876,7 +857,7 @@ body.touch-ui #radar-hint {
 /* Mission start: a smaller slam anchored high so the road ahead stays readable */
 #big-banner.job {
     place-content: start center;
-    padding-top: 14vh;
+    padding-top: calc(var(--top-clear, 14vh) + 24px);
 }
 #big-banner.job #big-banner-title {
     font-size: clamp(24px, 3.6vw, 46px);
@@ -922,12 +903,7 @@ body.touch-ui #radar-hint {
 
 /* One-time nudge to turn a portrait phone sideways */
 #rotate-hint {
-    position: absolute;
-    left: 50%;
-    bottom: calc(236px + var(--safe-b));
-    transform: translateX(-50%);
-    width: max-content;
-    max-width: calc(100% - 24px);
+    max-width: 100%;
     display: flex;
     align-items: center;
     gap: 10px;

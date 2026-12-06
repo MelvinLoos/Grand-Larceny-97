@@ -12,11 +12,9 @@ body.touch-ui #touch-controls {
     display: block;
 }
 /* Tablets and big phones: the radio readout floats above the buttons (compact layouts pin it to the top, see responsive.css) */
-@media (min-width: 521px) and (min-height: 501px) {
-    body.touch-ui #radio,
-    body.touch-ui #district-label {
-        bottom: calc(190px + var(--safe-b));
-    }
+/* Tablets: the bottom-centre slot (district + radio) sits above the action keys. */
+[data-tier='desk'] body.touch-ui .hud-slot[data-slot='bc'] {
+    margin-bottom: calc(var(--actions-h, 162px) + 12px);
 }
 /* Floating joystick: any drag in the zone puts the base under the thumb */
 #stick-zone {
