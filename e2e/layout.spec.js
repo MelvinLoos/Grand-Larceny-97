@@ -63,7 +63,7 @@ for (const c of CASES) {
             });
             await page.waitForTimeout(2900); // radio folds to mini after 2.5 s; on phones the job strip returns then
             await page.evaluate(() => window.__gl.hud.onDistrict(0)); // the sign stays up 2.5 s
-            await page.waitForTimeout(700); // slide-in settles (ease-out 0.45 s)
+            await shown(page, ['#district-label', '#hud-mission-timer']);
             const busy = await measure(page);
             if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: test.info().outputPath('job.png') });
             // State B, an incoming page (the job strip steps aside while paging).
@@ -73,7 +73,7 @@ for (const c of CASES) {
                 );
                 window.__gl.hud.onDistrict(3);
             });
-            await page.waitForTimeout(700);
+            await shown(page, ['#pager-box', '#district-label']);
             const paging = await measure(page);
             if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: test.info().outputPath('paging.png') });
 
@@ -87,6 +87,24 @@ for (const c of CASES) {
             }
         });
     });
+}
+
+/**
+ * Waits until every selector is fully faded in and its slide-in has settled. Frame-paced, not a fixed sleep: software GL
+ * on CI can take a second per frame at 1920x1080, so a timed wait races the transitions.
+ */
+async function shown(page, selectors) {
+    await page.waitForFunction(
+        (sels) =>
+            sels.every((s) => {
+                const el = document.querySelector(s);
+                if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+                const cs = getComputedStyle(el);
+                return cs.opacity === '1' && (cs.transform === 'none' || cs.transform === 'matrix(1, 0, 0, 1, 0, 0)');
+            }),
+        selectors,
+        { timeout: 15_000, polling: 'raf' }
+    );
 }
 
 /** Visible HUD piece rects, pairwise overlaps (>1px both ways) and anything leaving the viewport. */
