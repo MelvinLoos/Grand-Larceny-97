@@ -127,8 +127,9 @@
     transition: opacity 0.3s;
 }
 
-/* The cars break the frame. They are the game's own top-down sprites (never redrawn), pixel-sharp, rotated to drive out of
-   the screen's lower-right corner with a cruiser on their tail. Rotation lives in --rot so the exit can use `translate`. */
+/* The cars break the frame. Side-view pixel art on one shared pixel grid (art/*_sideview.png, reduced to the cruiser's
+   cell size), pixel-sharp, both facing left: the coupe bursts out of the screen's lower-left corner with the cruiser on
+   its tail. The tilt lives in --rot so the exit can use `translate`. */
 .box-car {
     position: absolute;
     pointer-events: none;
@@ -142,16 +143,16 @@
         opacity 0.3s;
 }
 .coupe {
-    --rot: 118deg;
-    right: 5.5%;
-    bottom: calc(var(--kick-h) - 40px);
-    width: clamp(78px, 13.3vw, 192px);
+    --rot: -2deg;
+    left: 4%;
+    bottom: calc(var(--kick-h) + 6px);
+    width: clamp(118px, 22vw, 354px);
 }
 .cruiser {
-    --rot: 112deg;
-    left: 6%;
-    bottom: calc(var(--kick-h) + 9%);
-    width: clamp(70px, 11.7vw, 168px);
+    --rot: 1deg;
+    right: 3%;
+    bottom: calc(var(--kick-h) + 6px);
+    width: clamp(94px, 17.5vw, 282px);
 }
 
 /* Kick plate: the ink strip the game's controls sit on. */
@@ -248,8 +249,9 @@
     grid-area: start;
     display: flex;
     align-items: center;
-    gap: calc(var(--ring, 5px) * 1.6 + 12px);
-    padding: 8px 6px 8px calc(var(--ring, 5px) * 3.2);
+    /* the mint focus ring sits ring*3.2 + 8px off the cap: the gap clears it so it never touches the label */
+    gap: calc(var(--ring, 5px) * 3.2 + 14px);
+    padding: 8px 6px 8px calc(var(--ring, 5px) * 3.2 + 8px);
     color: var(--cream);
     text-align: left;
 }
@@ -336,14 +338,14 @@
     font-size: 21px;
 }
 [data-tier='phone-p'] .cruiser {
-    left: 2%;
+    right: 2%;
     bottom: calc(var(--kick-h) + 2px);
-    width: 18vw;
+    width: 33vw;
 }
 [data-tier='phone-p'] .coupe {
-    right: 3%;
-    bottom: calc(var(--kick-h) - 24px);
-    width: 24vw;
+    left: 2%;
+    bottom: calc(var(--kick-h) + 2px);
+    width: 41vw;
 }
 [data-tier='phone-p'] .box-skyline {
     height: 16vh;
@@ -367,7 +369,7 @@
 }
 [data-tier='phone-p'] #btn-start-game {
     flex-direction: column;
-    gap: 6px;
+    gap: calc(var(--ring, 3px) * 3.2 + 12px);
     text-align: center;
 }
 [data-tier='phone-p'] #btn-start-game .cap {
@@ -414,7 +416,7 @@
 [data-tier='phone-l'] .coupe {
     right: calc(var(--col) - 26px);
     bottom: 2%;
-    width: 12vw;
+    width: 18vw;
 }
 [data-tier='phone-l'] .box-skyline {
     display: none;
@@ -478,10 +480,10 @@
     transform: translateY(-40px);
 }
 #box.opening .coupe {
-    translate: 50vw 40vh;
+    translate: -70vw 0;
 }
 #box.opening .cruiser {
-    translate: 20vw 50vh;
+    translate: -110vw 0;
 }
 #box.opening .kick {
     transform: translateY(100%);
