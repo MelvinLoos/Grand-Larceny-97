@@ -1,0 +1,91 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const MISSION = fileURLToPath(new URL('../src/data/missions/act1.pinkslip.json', import.meta.url));
+let original;
+
+// The save test really writes src/data; whatever happens, the file goes back byte for byte.
+test.beforeAll(() => {
+    original = readFileSync(MISSION);
+});
+test.afterAll(() => {
+    writeFileSync(MISSION, original);
+});
+
+async function openPinkslip(page) {
+    await page.goto('/');
+    const node = page.locator('.react-flow__node[data-id="act1.pinkslip"]');
+    await expect(node).toBeVisible();
+    await node.dblclick();
+    await expect(page.locator('.react-flow__node[data-id="steal"]')).toBeVisible();
+}
+
+test('shows the campaign graph, then a mission step DAG with a fixed ENTRY node', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/');
+    for (const id of ['act1.pinkslip', 'act1.hookline', 'act1.skyrun']) {
+        await expect(page.locator(`.react-flow__node[data-id="${id}"]`)).toBeVisible();
+    }
+    await expect(page.locator('.react-flow__edge')).toHaveCount(3); // pinkslip->hookline (requires + auto-chain), hookline->skyrun
+    await openPinkslip(page);
+    await expect(page.locator('.react-flow__node[data-id="__entry"]')).toContainText('ENTRY');
+    await expect(page.locator('.react-flow__node[data-id="deliver"]')).toContainText('deliver_vehicle');
+    await expect(page.getByTestId('error-count')).toHaveText('0');
+    expect(errors).toEqual([]);
+});
+
+test('edits a step objective, saves it to disk, and missions:graph:check still passes', async ({ page }) => {
+    await openPinkslip(page);
+    await page.locator('.react-flow__node[data-id="steal"]').click();
+    const objective = page.getByLabel('objective').first();
+    await objective.fill('STEAL THE PINK HELLCRAB (E2E EDIT)');
+    await expect(page.getByTestId('save')).toBeEnabled();
+    await page.getByTestId('save').click();
+    await expect(page.getByTestId('message')).toContainText('Saved 1 file');
+
+    const onDisk = JSON.parse(readFileSync(MISSION, 'utf8'));
+    expect(onDisk.steps.nodes.steal.objective).toBe('STEAL THE PINK HELLCRAB (E2E EDIT)');
+    const out = execFileSync('node', ['scripts/missions-graph.mjs', '--check'], { cwd: ROOT, encoding: 'utf8' });
+    expect(out).toContain('storyline: ok');
+});
+
+test('a live mission cannot use an unimplemented archetype; draft mode allows it and says why', async ({ page }) => {
+    await openPinkslip(page);
+    await page.locator('.react-flow__node[data-id="deliver"]').click();
+    await page.locator('.inspector').getByLabel('type').first().selectOption('escort');
+    // live + a Phase 4 archetype = a validation error, in the problems panel and outlined on the node
+    await expect(page.getByTestId('error-count')).not.toHaveText('0');
+    await expect(page.locator('.problems')).toContainText('unimplemented-step');
+    await expect(page.locator('.react-flow__node[data-id="deliver"] .node')).toHaveClass(/has-err/);
+    // deselect: the mission inspector (with the status toggle) takes over
+    await page.locator('.react-flow__pane').click({ position: { x: 5, y: 300 } });
+    await page.locator('.seg button', { hasText: 'draft' }).click();
+    await expect(page.getByTestId('error-count')).toHaveText('0');
+    await expect(page.locator('.seg button', { hasText: 'live' })).toBeDisabled();
+    await expect(page.locator('.blockers')).toContainText('Cannot go live yet');
+    await expect(page.locator('.blockers')).toContainText('escort');
+    // fixing the step re-enables live
+    await page.locator('.react-flow__node[data-id="deliver"]').click();
+    await page.locator('.inspector').getByLabel('type').first().selectOption('deliver_vehicle');
+    await page.locator('.react-flow__pane').click({ position: { x: 5, y: 300 } });
+    await expect(page.locator('.seg button', { hasText: 'live' })).toBeEnabled();
+});
+
+test('registry tabs: flags can be registered, NPCs and factions are inspectable', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Flags' }).click();
+    await expect(page.getByText('faction.volta')).toBeVisible();
+    await page.getByLabel('new flag key').fill('e2e.scratch');
+    await page.getByRole('button', { name: '+ add flag' }).click();
+    await expect(page.getByText('e2e.scratch')).toBeVisible();
+    await page.getByRole('button', { name: 'NPCs' }).click();
+    await expect(page.getByRole('heading', { name: 'mama-volta' })).toBeVisible();
+    await page.getByRole('button', { name: 'Factions' }).click();
+    await expect(page.locator('tbody tr', { hasText: 'dentist' }).locator('input').first()).toHaveValue('THE DENTIST');
+    // nothing was saved: the registry on disk is untouched
+    expect(readFileSync(new URL('../src/data/flags.json', import.meta.url), 'utf8')).not.toContain('e2e.scratch');
+});

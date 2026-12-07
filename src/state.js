@@ -111,8 +111,10 @@ export const mission = {
     active: false,
     id: null, // registry id, e.g. 'act1.pinkslip'
     phase: 'idle', // 'idle' | 'briefing' | 'active' | 'failed'
-    stage: 0, // index into the mission's stages
-    type: '', // stage kind, kept as the old `steal_deliver` / `assassinate` / `destroy_car` vocabulary for renderers
+    stage: 0, // position of the current step along the path taken (0 = first step; equals the step index for a linear mission)
+    step: null, // id of the current step
+    path: [], // step ids visited so far (a retry replays their spawns)
+    type: '', // step archetype ('deliver_vehicle', 'tow_vehicle', ...) for the renderers
     kind: '', // 'goto' (gold arrow) or 'kill' (red arrow)
     title: '', // HUD line (objective)
     objective: '',
@@ -125,13 +127,12 @@ export const mission = {
     deadline: 0, // absolute simClock time the stage expires
     alerted: false, // one-shot scripted heat already fired this stage
     completedCount: 0,
-    definition: null, // the mission definition object
-    stageDef: null, // the current stage object
+    definition: null, // the loaded mission (load.js buildCampaign)
+    stageDef: null, // the current step object
     params: {}, // dialogue-tunable knobs: heat, payout, tip
     pins: [], // cars the tier bubble must never dehydrate (in addition to targetEntity / missionCar)
     entities: {}, // tag -> car/ped this mission spawned
-    failReason: '',
-    retryStage: 0 // stage a retry resumes at
+    failReason: ''
 };
 
 // Storyline progress (headless). Persistence lives in the shell: src/dialogue/persist.js owns localStorage.
@@ -140,7 +141,8 @@ export const story = {
     rep: {}, // contact id -> standing
     completed: [], // mission ids, in completion order
     seenNodes: {}, // dialogue graph id -> 1 once fully played (fast retry skips it)
-    retry: null, // { id, stage } while a failed mission can be retried
+    retry: null, // { id, step, path } while a failed mission can be retried
+    pendingCalls: [], // queued follow-up phone calls (Phase 4); persisted, default [] for older saves
     lastResult: null, // 'completed' | 'failed'
     lastCompleted: null,
     startedAt: 0,

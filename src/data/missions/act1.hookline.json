@@ -1,0 +1,117 @@
+{
+    "schemaVersion": 1,
+    "id": "act1.hookline",
+    "title": "HOOK, LINE & SINKER",
+    "act": 1,
+    "status": "live",
+    "giverId": "cousin-ricky",
+    "unlockConditions": { "type": "all", "of": [{ "type": "mission_completed", "id": "act1.pinkslip" }] },
+    "startTrigger": { "type": "auto_chain", "after": "act1.pinkslip" },
+    "briefing": "intro",
+    "retryIntro": "retry",
+    "rewards": {
+        "cash": 15000,
+        "score": 15000,
+        "effects": [{ "type": "set_flag", "key": "faction.volta", "value": 1 }]
+    },
+    "steps": {
+        "entry": "tow",
+        "nodes": {
+            "tow": {
+                "type": "tow_vehicle",
+                "objective": "TOW THE STRONGBOX INTO THE HARBOR YARD!",
+                "marker": "goto",
+                "target": "van",
+                "truck": "truck",
+                "spawn": {
+                    "truck": {
+                        "entity": "vehicle",
+                        "model": "towtruck",
+                        "at": { "type": "landmark", "id": "harbor-drop" }
+                    },
+                    "van": {
+                        "entity": "vehicle",
+                        "model": "armored_van",
+                        "at": { "type": "landmark", "id": "hub:pier-4" },
+                        "towable": true
+                    }
+                },
+                "at": { "type": "landmark", "id": "harbor-drop" },
+                "radiusPx": 110,
+                "timerSec": 240,
+                "onStart": [
+                    {
+                        "type": "bark",
+                        "speaker": "cousin-ricky",
+                        "mood": "smirk",
+                        "text": "HOOK HER UP WITH T AND DRAG THE BOX INTO THE YARD."
+                    },
+                    { "type": "banner", "title": "NEW JOB: HOOK THE STRONGBOX", "sub": "GRAB THE WRECKER IN THE YARD" }
+                ],
+                "next": "survive"
+            },
+            "survive": {
+                "type": "reach_wanted",
+                "objective": "SHAKE THE HEAT OFF THE YARD!",
+                "marker": "kill",
+                "stars": 2,
+                "holdSec": 12,
+                "onStart": [
+                    { "type": "add_wanted", "amount": 2, "source": "scripted" },
+                    { "type": "pager", "text": "THE VAN CALLED IT IN! COPS ARE INBOUND - KEEP MOVING!" }
+                ],
+                "next": null
+            }
+        }
+    },
+    "dialogues": {
+        "intro": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "cousin-ricky",
+                    "mood": "panicked",
+                    "lines": [
+                        "THE STRONGBOX BROKE DOWN IN THE PIER 4 YARD. ARMORED. HEAVY. MINE.",
+                        "YOU TAKE THE WRECKER, YOU HOOK IT, YOU PARK IT IN THE YARD. EASY MONEY."
+                    ],
+                    "choices": [
+                        {
+                            "id": "take",
+                            "label": "I’LL TAKE IT",
+                            "hint": "YARD · 4 MINUTES",
+                            "effects": [{ "type": "mission_param", "key": "heat", "value": 0.5 }],
+                            "next": "go"
+                        },
+                        { "id": "ask", "label": "WHY IS IT STILL WARM?", "hint": "ASK QUESTIONS", "next": "ask" }
+                    ]
+                },
+                "ask": {
+                    "speaker": "cousin-ricky",
+                    "mood": "smirk",
+                    "lines": ["BECAUSE THE GUARDS ARE STILL IN IT. DON’T LET ’EM OUT."],
+                    "next": "go"
+                },
+                "go": {
+                    "speaker": "cousin-ricky",
+                    "mood": "neutral",
+                    "lines": ["T TO HOOK. H FOR THE HORN. TRY NOT TO NEED THE HORN."],
+                    "completes": true
+                }
+            }
+        },
+        "retry": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "cousin-ricky",
+                    "mood": "angry",
+                    "lines": ["THE WRECKER IS STILL IN THE YARD. HOOK. DRAG. PARK. GO."],
+                    "completes": true
+                }
+            }
+        }
+    }
+}

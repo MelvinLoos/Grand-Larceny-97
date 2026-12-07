@@ -2,7 +2,7 @@ import { hash01 } from '../loot.js';
 import { HAIR_COLORS, SKIN_TONES } from '../palette.js';
 
 // --- NPC BUST PORTRAITS ---
-// `src/assets/sprites/portraits/<contact>__<mood>.png` wins when the art exists. When it does not, a deterministic
+// `src/assets/sprites/portraits/<key>__<mood>.png` (key = the NPC's `portrait`, else its id) wins when the art exists. When it does not, a deterministic
 // procedural bust is drawn instead: same silhouette for the same contact, a different brow/mouth per mood. No
 // `simRand`, no `Math.random` — hash01(id, mood, k) is the only "noise", so the placeholder is identical every session.
 const URLS = import.meta.glob('../assets/sprites/portraits/*.png', { eager: true, query: '?url', import: 'default' });
@@ -86,7 +86,7 @@ export function drawPortrait(canvas, contact, mood) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     drawPlaceholder(ctx, contact, mood);
-    const url = portraitURL(contact.id, mood);
+    const url = portraitURL(contact.portrait ?? contact.id, mood);
     if (!url) return;
     const img = loadImage(url);
     if (!img) return;
