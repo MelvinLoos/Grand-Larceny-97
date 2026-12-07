@@ -197,6 +197,22 @@ export function clearHeat() {
     updateHUD();
 }
 
+// Scripted heat: exactly `stars` (0..4) wanted stars. 0 is a clean clear (same as a mission clear); anything else drops
+// probation and starts the unseen-cooling clock from zero, so the level holds until it decays normally.
+export function setWanted(stars) {
+    const n = Math.max(0, Math.min(4, Math.floor(Number(stars) || 0)));
+    if (n === 0) {
+        clearHeat();
+        return;
+    }
+    player.wanted = n;
+    player.probation = 0;
+    player.probationWanted = 0;
+    player.unseenTimer = 0;
+    audio.dispatch();
+    updateHUD();
+}
+
 // Every pursuer stands down and roadblocks dissolve, WITHOUT touching player.wanted: a safehouse rest calls off the
 // current chase but keeps whatever stars are left (the dispatcher refills to the new, lower tier after its cooldown).
 export function standDownPursuit() {

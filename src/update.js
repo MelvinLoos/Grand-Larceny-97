@@ -28,6 +28,7 @@ import {
     playerIsDown,
     triggerExplosion
 } from './combat.js';
+import { updateMissionPed } from './sim/missions/peds.js';
 import { collideCarFoliage, steerAroundTrunks, trunkBlocks, updateFoliage } from './foliage.js';
 import {
     CAR_HIT_SPEED,
@@ -1266,6 +1267,10 @@ export function update(dt) {
             continue;
         }
         if (p.store) continue; // shop crew: owned by updateInteriors (below), not the generic street AI
+        if (p.missionPed) {
+            updateMissionPed(p, dt); // placed on purpose (mission / NPC schedule): no street AI, no random culling
+            continue;
+        }
 
         // Knocked back by a water cannon blast
         if (p.kbx || p.kby) {

@@ -22,14 +22,18 @@ export const MARKERS = ['goto', 'kill', 'phone'];
 
 export const MISSION_STATUS = ['live', 'draft'];
 export const START_TRIGGERS = ['payphone', 'auto_chain', 'npc'];
-export const ENTITY_KINDS = ['vehicle'];
+export const ENTITY_KINDS = ['vehicle', 'ped'];
+/** A spawned ped's `model` is its role. `gangster` and `boss` fight back when `aiMode` is `hostile`. */
+export const PED_ROLES = ['civilian', 'gangster', 'boss', 'guard'];
+/** Ped behaviours: stand still, wander near the spawn, chase and shoot the player, walk a `route`, or trail the player. */
+export const PED_AI_MODES = ['stationary', 'wander', 'hostile', 'route', 'follow'];
 
 /** LocationRef variants. `implemented: false` = the runtime cannot resolve it yet, so a live mission may not use it. */
 export const LOCATION_TYPES = {
     landmark: { implemented: true },
     tile: { implemented: true },
     rect: { implemented: true },
-    npc: { implemented: false } // resolves through the NPC schedule (Phase 4)
+    npc: { implemented: true } // resolves through the NPC's schedule at the current hour (src/sim/npcs.js)
 };
 
 // Field kinds understood by the validator:
@@ -93,27 +97,39 @@ export const EFFECT_TYPES = {
             scale: { kind: 'bool', hint: 'Multiply by the mission heat knob' }
         }
     },
+    // Exact star level; 0 clears the heat and stands the pursuit down (clearHeat).
     set_wanted: {
-        implemented: false,
+        implemented: true,
         fields: { stars: { kind: 'int', req: true, min: 0, max: 4, unit: 'stars', hint: 'Wanted stars, 0-4' } }
     },
+    // A vehicle (model = vehicle model) or a ped (model = role, see PED_ROLES). With `atHour` the spawn waits for the clock to
+    // cross that hour (wrap-aware); a mission that fails, aborts or retries drops its pending spawns.
     spawn_entity: {
-        implemented: false, // Phase 4 (adds `atHour`)
+        implemented: true,
         fields: {
             handle: { kind: 'str', req: true },
             entity: { kind: 'enum', values: ENTITY_KINDS, req: true },
-            model: { kind: 'str', req: true },
+            model: { kind: 'str', req: true, hint: 'Vehicle model, or the ped role (civilian, gangster, boss, guard)' },
             at: { kind: 'loc', req: true },
             color: { kind: 'str' },
-            atHour: { kind: 'hour' }
+            angle: { kind: 'num', unit: 'rad' },
+            aiMode: {
+                kind: 'str',
+                hint: 'Vehicle: parked/traffic/... Ped: stationary, wander, hostile, route, follow'
+            },
+            route: { kind: 'json' },
+            towable: { kind: 'bool' },
+            atHour: { kind: 'hour', unit: 'h', hint: 'Spawn when the clock reaches this hour (0-23, wraps midnight)' }
         }
     },
+    // The call rings once the player is `afterDistanceTiles` away from where they stood when it was queued AND `minDelaySec` has
+    // passed AND no dialogue is open. `dialogueId` is a dialogue key of this mission, or a global dialogue id.
     queue_call: {
-        implemented: false, // Phase 4. `afterDistanceTiles` is measured from the player's tile snapped when queued.
+        implemented: true,
         fields: {
             callerId: { kind: 'npcId', req: true },
             dialogueId: { kind: 'str', req: true },
-            trigger: { kind: 'json', req: true }
+            trigger: { kind: 'json', req: true } // { afterDistanceTiles?: number (tiles), minDelaySec?: number (sec) }
         }
     },
     banner: {
@@ -151,7 +167,7 @@ export const STEP_COMMON_FIELDS = {
     objective: { kind: 'str' },
     marker: { kind: 'enum', values: MARKERS },
     target: { kind: 'handle' }, // the entity the marker follows / the step evaluates (default per archetype)
-    spawn: { kind: 'json' }, // handle -> { entity, model, at, color?, towable?, angle?, aiMode? }
+    spawn: { kind: 'json' }, // handle -> { entity, model, at, color?, towable?, angle?, aiMode?, route? }
     onStart: { kind: 'effects' },
     next: { kind: 'json' }, // stepId | [{ to, when? }] | null  (null = the mission is complete)
     onFail: { kind: 'json' }, // stepId | null; only followed when the step is `optional`
@@ -165,6 +181,23 @@ export const STEP_MODIFIERS = {
     maxWanted: { kind: 'int', min: 0, max: 4, unit: 'stars', hint: 'Wanted stars, 0-4' }, // the step fails when the wanted level rises above this
     requiredVehicle: { kind: 'str', hint: "'any' (in a vehicle), 'none' (on foot) or a vehicle model" }, // 'any' | 'none' | <vehicle model>: the step cannot complete until satisfied
     optional: { kind: 'bool' } // failing follows `onFail` (or `next`) instead of failing the mission
+};
+
+// Tether fields shared by the tailing archetypes.
+const FOLLOW_FIELDS = {
+    maxDistPx: {
+        kind: 'num',
+        min: 0,
+        unit: 'px',
+        hint: 'Lose them if you fall farther behind than this (default 600)'
+    },
+    minDistPx: {
+        kind: 'num',
+        min: 0,
+        unit: 'px',
+        hint: 'Spook them if you come closer than this; 0 = off (default 0)'
+    },
+    graceSec: { kind: 'num', min: 0, unit: 'sec', hint: 'How long a breach of either limit is forgiven (default 3)' }
 };
 
 /**
@@ -222,22 +255,83 @@ export const STEP_ARCHETYPES = {
     },
     lose_wanted: { implemented: true, fields: {} },
     custom: { implemented: true, fields: { handlerId: { kind: 'str', req: true } } },
-    // Phase 4 archetypes.
-    follow_npc: { implemented: false, fields: { npcId: { kind: 'npcId', req: true } } },
-    follow_vehicle: { implemented: false, fields: {} },
-    pickup_item: { implemented: false, fields: { at: { kind: 'loc', req: true }, item: { kind: 'str' } } },
-    gather_money: { implemented: false, fields: { amount: { kind: 'num', req: true } } },
-    escort: { implemented: false, fields: { npcId: { kind: 'npcId' }, at: { kind: 'loc', req: true } } },
-    clear_turf: { implemented: false, fields: { at: { kind: 'loc', req: true } } },
-    survive_area: {
-        implemented: false,
+    // Tail a ped (a spawned `target` handle, or the `npcId` standing at their scheduled spot). The ped walks to `at`; the step is
+    // done when it arrives. Fall more than `maxDistPx` behind, or come closer than `minDistPx` (spooked), for longer than
+    // `graceSec` and the step fails.
+    follow_npc: {
+        implemented: true,
+        fields: {
+            npcId: { kind: 'npcId' },
+            at: { kind: 'loc', req: true },
+            radiusPx: { kind: 'num', min: 0, unit: 'px', hint: 'Arrival radius around the destination, world pixels' },
+            ...FOLLOW_FIELDS
+        }
+    },
+    // Tail a vehicle (the `target` handle): stay inside the tether for `holdSec` seconds.
+    follow_vehicle: {
+        implemented: true,
+        fields: {
+            holdSec: { kind: 'num', min: 0, unit: 'sec', hint: 'Seconds to keep it in the tether (default 20)' },
+            ...FOLLOW_FIELDS
+        }
+    },
+    // Walk onto `at` (on foot) to collect `item`; the item is recorded on mission.params.items.
+    pickup_item: {
+        implemented: true,
         fields: {
             at: { kind: 'loc', req: true },
+            item: { kind: 'str' },
+            radiusPx: { kind: 'num', min: 0, unit: 'px', hint: 'Pickup radius, world pixels (default 40)' }
+        }
+    },
+    gather_money: {
+        implemented: true,
+        fields: {
+            amount: {
+                kind: 'num',
+                req: true,
+                min: 0,
+                unit: '$ earned',
+                hint: 'Cash EARNED during this step (the gain since it started), NOT your wallet balance'
+            }
+        }
+    },
+    // A ped (`target` handle, or the `npcId`) follows the player to `at`. It must reach it alive, and the player must stay
+    // within `maxDistPx` of it for no longer than `graceSec` at a time.
+    escort: {
+        implemented: true,
+        fields: {
+            npcId: { kind: 'npcId' },
+            at: { kind: 'loc', req: true },
+            radiusPx: { kind: 'num', min: 0, unit: 'px', hint: 'Arrival radius around the destination, world pixels' },
+            maxDistPx: FOLLOW_FIELDS.maxDistPx,
+            graceSec: FOLLOW_FIELDS.graceSec
+        }
+    },
+    // Kill every ped this step spawns; with no spawns, every hostile gangster inside `radiusPx` of `at`.
+    clear_turf: {
+        implemented: true,
+        fields: {
+            at: { kind: 'loc', req: true },
+            radiusPx: { kind: 'num', min: 0, unit: 'px', hint: 'Turf radius, world pixels (default 360)' }
+        }
+    },
+    // Stay inside `radiusPx` of `at` for `holdSec` seconds (leaving resets the clock).
+    survive_area: {
+        implemented: true,
+        fields: {
+            at: { kind: 'loc', req: true },
+            radiusPx: { kind: 'num', min: 0, unit: 'px', hint: 'Zone radius, world pixels (default 240)' },
             holdSec: { kind: 'num', min: 0, unit: 'sec', hint: 'Seconds to hold it' }
         }
     },
-    wait_until_time: { implemented: false, fields: { hour: { kind: 'hour', req: true } } },
-    answer_payphone: { implemented: false, fields: { at: { kind: 'loc', req: true } } }
+    // Done when the clock crosses `hour` (wrap-aware). If it is already past, that is the next day.
+    wait_until_time: { implemented: true, fields: { hour: { kind: 'hour', req: true, unit: 'h' } } },
+    // The booth at `at` rings; answering it (walk up on foot) completes the step, after `dialogue` when one is set.
+    answer_payphone: {
+        implemented: true,
+        fields: { at: { kind: 'loc', req: true }, dialogue: { kind: 'dialogueKey' } }
+    }
 };
 
 export const STEP_TYPES = Object.keys(STEP_ARCHETYPES);

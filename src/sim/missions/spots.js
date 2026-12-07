@@ -130,10 +130,16 @@ export function spotLabel(id) {
 
 /**
  * Resolve a LocationRef (src/data schema) to `{ x, y, level, z }` in world pixels, or null when it cannot be placed:
- * an unknown landmark, a world that is not built yet, or an `npc` ref (schedule lookup arrives in Phase 4).
+ * an unknown landmark, a world that is not built yet, or an `npc` ref for an unknown NPC.
+ *   npc -> wherever the NPC's schedule puts them at the current hour (src/sim/npcs.js)
  *   landmark -> resolveSpot(id)   tile -> centre of the tile   rect -> centre of the rect (tile units, inclusive)
  */
-export function resolveLocation(ref) {
+// `npc` refs resolve through the schedule. src/sim/npcs.js registers the lookup when the runtime loads; keeping it out of this
+// module's imports lets plain Node (scripts/missions-graph.mjs) load the spot table without the JSON campaign.
+/** @type {{ at: ((npcId: string) => any) | null }} */
+export const npcHook = { at: null };
+
+export function resolveLocation(ref, depth = 0) {
     if (!ref) return null;
     switch (ref.type) {
         case 'landmark':
@@ -142,6 +148,9 @@ export function resolveLocation(ref) {
             return { x: (ref.tx + 0.5) * TILE, y: (ref.ty + 0.5) * TILE, level: 0, z: 0 };
         case 'rect':
             return { x: ((ref.x0 + ref.x1 + 1) / 2) * TILE, y: ((ref.y0 + ref.y1 + 1) / 2) * TILE, level: 0, z: 0 };
+        case 'npc':
+            // the NPC's schedule at the current hour; a schedule that points at another npc ref is not followed more than twice
+            return depth < 2 && npcHook.at ? resolveLocation(npcHook.at(ref.id), depth + 1) : null;
         default:
             return null;
     }

@@ -6,7 +6,9 @@ import {
     STEP_ARCHETYPES,
     STEP_COMMON_FIELDS,
     STEP_MODIFIERS,
-    ENTITY_KINDS
+    ENTITY_KINDS,
+    PED_AI_MODES,
+    PED_ROLES
 } from '@game/sim/missions/schema.js';
 import {
     Check,
@@ -127,8 +129,16 @@ function SpawnEditor({ value, onChange }) {
                             options={ENTITY_KINDS}
                         />
                     </Field>
-                    <Field label="model" req>
-                        <TextInput value={spec.model} onChange={(model) => set(h, { ...spec, model })} />
+                    <Field label="model" req hint={spec.entity === 'ped' ? "A ped's model is its role" : undefined}>
+                        {spec.entity === 'ped' ? (
+                            <Select
+                                value={spec.model}
+                                onChange={(model) => set(h, { ...spec, model })}
+                                options={PED_ROLES}
+                            />
+                        ) : (
+                            <TextInput value={spec.model} onChange={(model) => set(h, { ...spec, model })} />
+                        )}
                     </Field>
                     <Field label="at" req wide>
                         <LocationEditor value={spec.at} onChange={(at) => set(h, { ...spec, at })} />
@@ -147,11 +157,23 @@ function SpawnEditor({ value, onChange }) {
                     <Field label="angle" unit="rad">
                         <NumInput value={spec.angle} onChange={(angle) => set(h, { ...spec, angle })} />
                     </Field>
-                    <Field label="aiMode">
-                        <TextInput
-                            value={spec.aiMode}
-                            onChange={(aiMode) => set(h, { ...spec, aiMode: aiMode || undefined })}
-                        />
+                    <Field
+                        label="aiMode"
+                        hint={spec.entity === 'ped' ? 'route needs a route (follow_npc gives it one)' : undefined}
+                    >
+                        {spec.entity === 'ped' ? (
+                            <Select
+                                value={spec.aiMode}
+                                onChange={(aiMode) => set(h, { ...spec, aiMode })}
+                                options={PED_AI_MODES}
+                                empty="(default)"
+                            />
+                        ) : (
+                            <TextInput
+                                value={spec.aiMode}
+                                onChange={(aiMode) => set(h, { ...spec, aiMode: aiMode || undefined })}
+                            />
+                        )}
                     </Field>
                 </div>
             ))}

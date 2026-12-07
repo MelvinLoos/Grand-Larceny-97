@@ -4,6 +4,8 @@ import {
     DIALOGUE_MODES,
     EFFECT_TYPES,
     ENTITY_KINDS,
+    PED_AI_MODES,
+    PED_ROLES,
     ID_RE,
     LOCATION_TYPES,
     MISSION_STATUS,
@@ -202,9 +204,20 @@ export function validateCampaign(raw, world) {
             if (e.type === 'mission_param' && e.value === undefined && e.delta === undefined) {
                 err('missing-field', p, 'mission_param needs "value" or "delta"');
             }
-            if (e.type === 'queue_call' && !allDialogueIds.has(e.dialogueId)) {
-                err('unknown-dialogue', `${p}/dialogueId`, `"${e.dialogueId}" is not a dialogue`);
+            if (e.type === 'queue_call') {
+                if (!allDialogueIds.has(e.dialogueId) && !M?.dialogues.has(e.dialogueId))
+                    err('unknown-dialogue', `${p}/dialogueId`, `"${e.dialogueId}" is not a dialogue`);
+                checkFields(
+                    e.trigger,
+                    {
+                        afterDistanceTiles: { kind: 'num', min: 0, unit: 'tiles' },
+                        minDelaySec: { kind: 'num', min: 0, unit: 'sec' }
+                    },
+                    `${p}/trigger`,
+                    []
+                );
             }
+            if (e.type === 'spawn_entity') checkSpawnSpec(e, p);
         });
     }
 
@@ -306,6 +319,17 @@ export function validateCampaign(raw, world) {
         const handles = new Set();
         for (const s of Object.values(nodes))
             for (const h of Object.keys(isObj(s.spawn) ? s.spawn : {})) handles.add(h);
+        // a spawn_entity effect (a step's onStart, a dialogue choice, a reward) also names a handle
+        const scan = (/** @type {any} */ v) => {
+            if (Array.isArray(v)) v.forEach(scan);
+            else if (isObj(v)) {
+                if (v.type === 'spawn_entity' && typeof v.handle === 'string') handles.add(v.handle);
+                Object.values(v).forEach(scan);
+            }
+        };
+        scan(nodes);
+        scan(dialogues);
+        scan(m.rewards);
         M = {
             id: fileId,
             live: (m.status ?? 'live') === 'live',
@@ -398,6 +422,8 @@ export function validateCampaign(raw, world) {
         if (s.type === 'custom' && !world.handlerIds.includes(s.handlerId)) {
             err('unknown-handler', `${path}/handlerId`, `no custom handler "${s.handlerId}"`);
         }
+        if ((s.type === 'follow_npc' || s.type === 'escort') && !s.npcId && !s.target)
+            err('missing-field', path, `${s.type} needs an "npcId" or a spawned "target" ped`);
         checkNext(s.next, `${path}/next`);
         if (s.onFail != null) {
             if (typeof s.onFail !== 'string' || !M?.steps.has(s.onFail))
@@ -433,13 +459,31 @@ export function validateCampaign(raw, world) {
                         color: { kind: 'str' },
                         towable: { kind: 'bool' },
                         angle: { kind: 'num' },
-                        aiMode: { kind: 'str' }
+                        aiMode: { kind: 'str' },
+                        route: { kind: 'json' },
+                        atHour: { kind: 'hour' }
                     },
                     p,
                     []
                 );
+                checkSpawnSpec(spec, p);
             }
         }
+    }
+
+    /** Ped specs: `model` is a role, `aiMode` one of PED_AI_MODES, `route` a list of locations. @param {any} spec @param {string} p */
+    function checkSpawnSpec(spec, p) {
+        if (spec.entity !== 'ped') return;
+        if (typeof spec.model === 'string' && !PED_ROLES.includes(spec.model))
+            err('bad-enum', `${p}/model`, `a ped's model is its role: ${PED_ROLES.join(', ')}`);
+        if (spec.aiMode !== undefined && !PED_AI_MODES.includes(spec.aiMode))
+            err('bad-enum', `${p}/aiMode`, `a ped's aiMode must be one of ${PED_AI_MODES.join(', ')}`);
+        if (spec.route !== undefined) {
+            if (!Array.isArray(spec.route)) err('bad-type', `${p}/route`, 'route must be a list of locations');
+            else spec.route.forEach((r, i) => checkLoc(r, `${p}/route/${i}`));
+        }
+        if (spec.aiMode === 'route' && !spec.route?.length)
+            warn('empty-route', `${p}/route`, 'a "route" ped with no route stands still (follow_npc gives it one)');
     }
 
     function checkStepGraph(/** @type {any} */ m, /** @type {string} */ base) {

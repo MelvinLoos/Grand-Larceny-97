@@ -82,7 +82,8 @@ function buildMission(f) {
             onFail: s.onFail ?? null,
             spawn: s.spawn ?? null
         };
-        if (s.type === 'talk_to_npc') step.dialogueId = dialogueGlobalId(id, s.dialogue);
+        if ((s.type === 'talk_to_npc' || s.type === 'answer_payphone') && s.dialogue)
+            step.dialogueId = dialogueGlobalId(id, s.dialogue);
         nodes[sid] = step;
     }
     const cash = f.rewards?.cash ?? 0;

@@ -30,7 +30,7 @@ export function triggerSpotId(def) {
 /** The location a contact (npc) trigger stands at: the trigger's own `at`, else the NPC's default location. */
 export function triggerLocation(def) {
     const t = def.startTrigger;
-    return t.at ?? (t.type === 'npc' ? (CONTACTS[t.npcId]?.defaultLocation ?? null) : null);
+    return t.at ?? (t.type === 'npc' ? { type: 'npc', id: t.npcId } : null);
 }
 
 /**
