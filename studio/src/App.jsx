@@ -12,7 +12,9 @@ import {
 import { FactionsView, FlagsView, NpcsView } from './Registries.jsx';
 import { ENTRY_ID, dialogueGraph, macroGraph, stepGraph } from './graph.js';
 import { addNext, addRequirement, freshId, removeNext, removeRequirement } from './ops.js';
+import { MapPanel } from './MapPanel.jsx';
 import { useStudio } from './store.jsx';
+import { useUi } from './ui.jsx';
 
 // ---- jump from a validator JSON pointer to the thing it points at ---------------------------------------------------
 function useJump() {
@@ -427,6 +429,42 @@ function NewMission() {
     );
 }
 
+function MapToggle() {
+    const ui = useUi();
+    return (
+        <button
+            className={ui.mapOpen ? 'tab on' : 'tab'}
+            data-testid="map-toggle"
+            onClick={() => ui.setMapOpen(!ui.mapOpen)}
+        >
+            Map
+        </button>
+    );
+}
+
+// 00-23: NPCs stand where their schedule puts them, missions whose time_window is shut dim, gated choices show a clock.
+function HourScrubber() {
+    const ui = useUi();
+    return (
+        <span className="scrub" data-testid="scrubber">
+            <label>
+                <input type="checkbox" checked={ui.hourOn} onChange={(e) => ui.setHourOn(e.target.checked)} /> hour
+            </label>
+            <input
+                type="range"
+                min={0}
+                max={23}
+                step={1}
+                value={ui.hour}
+                disabled={!ui.hourOn}
+                onChange={(e) => ui.setHour(Number(e.target.value))}
+                aria-label="hour of day"
+            />
+            <b>{String(ui.hour).padStart(2, '0')}:00</b>
+        </span>
+    );
+}
+
 export function App() {
     const s = useStudio();
     const { status, error, view, setView, dirtyKeys, saveAll, undo, redo, past, future, busy, reload } = s;
@@ -478,6 +516,8 @@ export function App() {
                     </select>
                 )}
                 <NewMission />
+                <MapToggle />
+                <HourScrubber />
                 <span className="spacer" />
                 <button onClick={undo} disabled={!past.length} title="Ctrl+Z">
                     Undo
@@ -512,6 +552,7 @@ export function App() {
                     </aside>
                 )}
             </main>
+            <MapPanel />
             <Problems />
             <ConflictDialog />
         </div>

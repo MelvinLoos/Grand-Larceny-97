@@ -551,3 +551,118 @@ th {
 .react-flow__edge.selected .react-flow__edge-path {
     stroke: var(--accent);
 }
+
+/* ---- Phase 3: map drawer, scrubber, portraits, field highlighting ---- */
+.mapdrawer {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    width: min(60vw, 900px);
+    height: 62vh;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    background: #12141c;
+    border: 1px solid #3a3f55;
+    box-shadow: 0 0 24px rgba(0, 0, 0, 0.6);
+}
+.map-bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 8px;
+    border-bottom: 1px solid #2a2e40;
+}
+.map-hint {
+    flex: 1;
+    font-size: 12px;
+    opacity: 0.8;
+}
+.map-scroll {
+    flex: 1;
+    overflow: auto;
+    background: #0b0c12;
+}
+.map-scroll canvas {
+    display: block;
+    image-rendering: pixelated;
+    cursor: crosshair;
+}
+.scrub {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 8px;
+    font-size: 12px;
+}
+.scrub input[type='range'] {
+    width: 120px;
+}
+.pickbtn {
+    margin-top: 4px;
+}
+.portrait {
+    image-rendering: pixelated;
+    border-radius: 4px;
+    background: #1b1e2b;
+    vertical-align: middle;
+}
+.dnode .node-head .portrait {
+    margin-right: 4px;
+}
+.portrait-pick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 8px 0;
+}
+.portrait-pick button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    font-size: 11px;
+    border: 2px solid transparent;
+}
+.portrait-pick button.on {
+    border-color: #ff2d95;
+}
+.portrait-moods {
+    display: flex;
+    gap: 12px;
+    margin: 8px 0;
+}
+.portrait-moods figure {
+    margin: 0;
+    text-align: center;
+    font-size: 11px;
+}
+.node.mission.dimmed {
+    opacity: 0.35;
+}
+.clock.shut {
+    opacity: 0.45;
+    text-decoration: line-through;
+}
+.field.has-err > .field-label {
+    color: #ff6b6b;
+}
+.field.has-err input,
+.field.has-err select,
+.field.has-err textarea {
+    outline: 1px solid #ff6b6b;
+}
+.field.has-warn > .field-label {
+    color: #ffd43b;
+}
+.issue-msg {
+    font-size: 11px;
+    display: block;
+}
+.issue-msg.error {
+    color: #ff8787;
+}
+.issue-msg.warning {
+    color: #ffd43b;
+}

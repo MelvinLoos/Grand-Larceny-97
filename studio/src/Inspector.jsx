@@ -14,6 +14,7 @@ import {
     EffectsEditor,
     Field,
     FieldsForm,
+    ScopedPanel,
     LocationEditor,
     NumInput,
     Select,
@@ -273,7 +274,7 @@ export function MissionInspector({ missionId }) {
     const upd = (fn) => edit((d) => fn(d.missions[missionId]));
     if (!m) return null;
     return (
-        <div className="panel">
+        <ScopedPanel base={`/missions/${missionId}`}>
             <h3>{m.id}</h3>
             <StatusToggle missionId={missionId} />
             <Field label="title" req>
@@ -350,7 +351,7 @@ export function MissionInspector({ missionId }) {
                     Delete mission
                 </button>
             </div>
-        </div>
+        </ScopedPanel>
     );
 }
 
@@ -391,7 +392,7 @@ export function StepInspector({ missionId, stepId }) {
         select({ kind: 'step', id: idDraft });
     };
     return (
-        <div className="panel">
+        <ScopedPanel base={`/missions/${missionId}/steps/nodes/${stepId}`}>
             <h3>step</h3>
             <Field label="id" hint="Renaming rewrites every edge that points here">
                 <input value={idDraft} onChange={(e) => setIdDraft(e.target.value)} onBlur={commitId} />
@@ -472,7 +473,7 @@ export function StepInspector({ missionId, stepId }) {
             >
                 Delete step
             </button>
-        </div>
+        </ScopedPanel>
     );
 }
 
@@ -595,7 +596,7 @@ export function DialogueNodeInspector({ missionId, dkey, nodeId }) {
         edit((x) => fn(x.missions[missionId].dialogues[dkey].nodes[nodeId], x.missions[missionId].dialogues[dkey]));
     const setChoice = (i, patch) => upd((x) => (x.choices[i] = { ...x.choices[i], ...patch }));
     return (
-        <div className="panel">
+        <ScopedPanel base={`/missions/${missionId}/dialogues/${dkey}/nodes/${nodeId}`}>
             <h3>node “{nodeId}”</h3>
             <div className="row">
                 <Field label="speaker" req>
@@ -713,7 +714,7 @@ export function DialogueNodeInspector({ missionId, dkey, nodeId }) {
                     Delete node
                 </button>
             </div>
-        </div>
+        </ScopedPanel>
     );
 }
 
