@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Portrait } from './Portrait.jsx';
 import { Check, Field, LocationEditor, NumInput, Select, TextInput } from './forms.jsx';
 import { useStudio } from './store.jsx';
 import { MOODS } from '@game/sim/missions/schema.js';
@@ -129,6 +130,36 @@ export function NpcsView() {
                             empty={`(use id “${id}”)`}
                         />
                     </Field>
+                    <div className="portrait-pick" data-testid="portrait-picker">
+                        <button
+                            type="button"
+                            className={!n.portrait ? 'on' : ''}
+                            title={`Use the id “${id}” (procedural bust unless art exists for it)`}
+                            onClick={() => upd((x) => (x.portrait = null))}
+                        >
+                            <Portrait npc={{ ...n, id, portrait: null }} mood="neutral" size={56} />
+                            <span>default</span>
+                        </button>
+                        {Object.keys(meta.portraitKeys).map((k) => (
+                            <button
+                                type="button"
+                                key={k}
+                                className={n.portrait === k ? 'on' : ''}
+                                onClick={() => upd((x) => (x.portrait = k))}
+                            >
+                                <Portrait npc={{ ...n, id, portrait: k }} mood="neutral" size={56} />
+                                <span>{k}</span>
+                            </button>
+                        ))}
+                    </div>
+                    <div className="portrait-moods">
+                        {MOODS.map((m) => (
+                            <figure key={m}>
+                                <Portrait npc={{ ...n, id }} mood={m} size={64} />
+                                <figcaption>{m}</figcaption>
+                            </figure>
+                        ))}
+                    </div>
                     <Field label="moods" wide>
                         <div className="row">
                             {MOODS.map((m) => (

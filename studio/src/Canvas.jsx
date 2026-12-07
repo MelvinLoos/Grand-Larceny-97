@@ -10,6 +10,10 @@ import {
     useNodesState
 } from '@xyflow/react';
 
+import { Portrait } from './Portrait.jsx';
+import { useUi } from './ui.jsx';
+import { passesHour } from './world.js';
+
 // --- NODE COMPONENTS + THE SHARED FLOW WRAPPER ---
 
 const Badges = ({ errors, warnings }) => (
@@ -30,9 +34,12 @@ const Badges = ({ errors, warnings }) => (
 function MissionNode({ data, selected }) {
     const m = data.mission;
     const draft = m.status === 'draft';
+    const { hour, hourOn } = useUi();
+    const closed = hourOn && !passesHour(m.unlockConditions, hour);
     return (
         <div
-            className={`node mission${selected ? ' sel' : ''}${data.errors ? ' has-err' : ''}${draft ? ' is-draft' : ''}`}
+            className={`node mission${selected ? ' sel' : ''}${data.errors ? ' has-err' : ''}${draft ? ' is-draft' : ''}${closed ? ' dimmed' : ''}`}
+            title={closed ? `Not available at ${String(hour).padStart(2, '0')}:00 (time_window)` : undefined}
         >
             <Handle type="target" position={Position.Left} />
             <div className="node-head">
@@ -88,13 +95,30 @@ function StepNode({ data, selected }) {
     );
 }
 
+const timeLeaves = (c) =>
+    !c ? [] : c.type === 'time_window' ? [c] : [...(c.of ?? []).flatMap(timeLeaves), ...timeLeaves(c.cond)];
+
+// A gated choice: a clock badge when the gate involves the time of day (open/shut at the scrubbed hour), else a flag gate.
+function ChoiceGate({ when }) {
+    const { hour, hourOn } = useUi();
+    const t = timeLeaves(when);
+    if (!t.length) return <span title="flag/respect gated">⚑ </span>;
+    const label = t.map((w) => `${w.startHour}–${w.endHour}h`).join(', ');
+    const open = hourOn ? passesHour(when, hour) : null;
+    return (
+        <span className={`clock${open === false ? ' shut' : ''}`} title={`Only at ${label}`}>
+            ⏱ {label}{' '}
+        </span>
+    );
+}
+
 function DialogueNode({ data, selected }) {
     const n = data.node;
     return (
         <div className={`node dnode${selected ? ' sel' : ''}${data.errors ? ' has-err' : ''}`}>
             <Handle type="target" position={Position.Left} />
             <div className="node-head">
-                <span className="dot" style={{ background: data.npc?.color ?? '#888' }} />
+                <Portrait npc={data.npc} id={n.speaker} mood={n.mood ?? 'neutral'} size={36} />
                 <b>{data.npc?.name ?? n.speaker}</b>
                 <span className="mood">{n.mood ?? ''}</span>
                 {data.isEntry && <span className="chip live">entry</span>}
@@ -106,7 +130,7 @@ function DialogueNode({ data, selected }) {
             </div>
             {(n.choices ?? []).map((c) => (
                 <div className="choice" key={c.id}>
-                    {c.when && <span title="time/flag gated">⏱ </span>}
+                    {c.when && <ChoiceGate when={c.when} />}
                     {c.label}
                     <Handle type="source" position={Position.Right} id={`c:${c.id}`} />
                 </div>

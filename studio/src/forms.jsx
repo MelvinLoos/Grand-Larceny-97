@@ -6,7 +6,16 @@ import {
     MARKERS,
     MOODS
 } from '@game/sim/missions/schema.js';
+import { createContext, useContext } from 'react';
 import { useStudio } from './store.jsx';
+import { useUi } from './ui.jsx';
+
+// Inspectors wrap their form in <IssueScope base="/missions/x/steps/nodes/y">; a <Field> whose label names a child of
+// that pointer turns red and lists the validator messages, so an issue points at the field and not only at the node.
+const ScopeCtx = createContext(null);
+export function IssueScope({ base, children }) {
+    return <ScopeCtx.Provider value={base}>{children}</ScopeCtx.Provider>;
+}
 
 // --- SCHEMA-DRIVEN FORM PIECES ---
 // Every control is generated from the descriptor tables in src/sim/missions/schema.js, so a new field or archetype shows
@@ -14,8 +23,19 @@ import { useStudio } from './store.jsx';
 // its label, which is how the pixel/tile/star distinctions stay visible while authoring.
 
 export function Field({ label, unit, hint, req, children, wide }) {
+    const base = useContext(ScopeCtx);
+    const { issues } = useStudio();
+    let hits = [];
+    if (base && /^[A-Za-z_][\w.]*$/.test(label)) {
+        const p = `${base}/${label.replace(/\./g, '/')}`;
+        hits = issues.filter((i) => i.path === p || i.path.startsWith(`${p}/`));
+    }
+    const worst = hits.some((i) => i.severity === 'error') ? 'err' : hits.length ? 'warn' : '';
     return (
-        <label className={`field${wide ? ' wide' : ''}`}>
+        <label
+            className={`field${wide ? ' wide' : ''}${worst ? ` has-${worst}` : ''}`}
+            title={hits.map((i) => i.message).join('\n') || undefined}
+        >
             <span className="field-label">
                 {label}
                 {req && <b className="req"> *</b>}
@@ -23,9 +43,20 @@ export function Field({ label, unit, hint, req, children, wide }) {
             </span>
             {children}
             {hint && <span className="hint">{hint}</span>}
+            {hits.map((i, k) => (
+                <span key={k} className={`issue-msg ${i.severity}`}>
+                    {i.message}
+                </span>
+            ))}
         </label>
     );
 }
+
+export const ScopedPanel = ({ base, children }) => (
+    <IssueScope base={base}>
+        <div className="panel">{children}</div>
+    </IssueScope>
+);
 
 export const TextInput = ({ value, onChange, ...p }) => (
     <input value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...p} />
@@ -85,6 +116,7 @@ export function useRefs(missionId) {
 export function LocationEditor({ value, onChange }) {
     const { meta } = useStudio();
     const { npcIds } = useRefs(null);
+    const ui = useUi();
     const v = value ?? { type: 'landmark', id: '' };
     const set = (patch) => onChange({ ...v, ...patch });
     const switchType = (type) => {
@@ -131,6 +163,16 @@ export function LocationEditor({ value, onChange }) {
             )}
             {v.type === 'npc' && (
                 <Select value={v.id} onChange={(id) => set({ id })} options={npcIds} empty="(pick an NPC)" />
+            )}
+            {v.type !== 'npc' && (
+                <button
+                    type="button"
+                    className="pickbtn"
+                    data-testid="pick-on-map"
+                    onClick={() => ui.requestPick(v.type, onChange)}
+                >
+                    Pick on map
+                </button>
             )}
         </div>
     );

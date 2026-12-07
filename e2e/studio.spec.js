@@ -89,3 +89,48 @@ test('registry tabs: flags can be registered, NPCs and factions are inspectable'
     // nothing was saved: the registry on disk is untouched
     expect(readFileSync(new URL('../src/data/flags.json', import.meta.url), 'utf8')).not.toContain('e2e.scratch');
 });
+
+test('map picker: Pick on map rewrites a step location; the scrubber and portraits render', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await openPinkslip(page);
+    await page.locator('.react-flow__node[data-id="deliver"]').click();
+    await page.getByTestId('pick-on-map').first().click();
+    const map = page.getByTestId('map-canvas');
+    await expect(map).toBeVisible({ timeout: 30_000 });
+    // the baked city is not blank
+    const painted = await map.evaluate((c) => {
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let n = 0;
+        for (let i = 0; i < d.length; i += 4 * 97) if (d[i + 3] && (d[i] || d[i + 1] || d[i + 2])) n++;
+        return n;
+    });
+    expect(painted).toBeGreaterThan(100);
+    // Alt+click = raw tile (no landmark snap)
+    const box = await map.boundingBox();
+    await page.keyboard.down('Alt');
+    await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.25);
+    await page.keyboard.up('Alt');
+    await expect(page.getByTestId('save')).toContainText('(1)');
+    await expect(page.locator('.loc select').first()).toHaveValue('tile');
+    // undo restores the original reference
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByTestId('save')).not.toContainText('(');
+    // scrubber
+    await page.getByTestId('scrubber').locator('input[type=checkbox]').check();
+    await page.getByTestId('scrubber').locator('input[type=range]').fill('22');
+    await expect(page.getByTestId('scrubber')).toContainText('22:00');
+    // dialogue nodes carry a portrait canvas
+    await page.getByRole('button', { name: 'Dialogues' }).click();
+    await expect(page.locator('.react-flow__node .portrait').first()).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test('a validator issue turns the exact inspector field red', async ({ page }) => {
+    await openPinkslip(page);
+    await page.locator('.react-flow__node[data-id="deliver"]').click();
+    await page.locator('.loc select').nth(1).selectOption('');
+    await expect(page.locator('.field.has-err').first()).toContainText('at');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.locator('.field.has-err')).toHaveCount(0);
+});
