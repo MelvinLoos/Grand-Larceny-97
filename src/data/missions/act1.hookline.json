@@ -5,31 +5,14 @@
     "act": 1,
     "status": "live",
     "giverId": "cousin-ricky",
-    "unlockConditions": {
-        "type": "all",
-        "of": [
-            {
-                "type": "mission_completed",
-                "id": "act1.pinkslip"
-            }
-        ]
-    },
-    "startTrigger": {
-        "type": "auto_chain",
-        "after": "act1.pinkslip"
-    },
+    "unlockConditions": { "type": "all", "of": [{ "type": "mission_completed", "id": "act1.pinkslip" }] },
+    "startTrigger": { "type": "auto_chain", "after": "act1.pinkslip" },
     "briefing": "intro",
     "retryIntro": "retry",
     "rewards": {
         "cash": 15000,
         "score": 15000,
-        "effects": [
-            {
-                "type": "set_flag",
-                "key": "faction.volta",
-                "value": 1
-            }
-        ]
+        "effects": [{ "type": "set_flag", "key": "faction.volta", "value": 1 }]
     },
     "steps": {
         "entry": "tow",
@@ -44,25 +27,16 @@
                     "truck": {
                         "entity": "vehicle",
                         "model": "towtruck",
-                        "at": {
-                            "type": "landmark",
-                            "id": "harbor-drop"
-                        }
+                        "at": { "type": "landmark", "id": "harbor-drop" }
                     },
                     "van": {
                         "entity": "vehicle",
                         "model": "armored_van",
-                        "at": {
-                            "type": "landmark",
-                            "id": "hub:pier-4"
-                        },
+                        "at": { "type": "landmark", "id": "hub:pier-4" },
                         "towable": true
                     }
                 },
-                "at": {
-                    "type": "landmark",
-                    "id": "harbor-drop"
-                },
+                "at": { "type": "landmark", "id": "harbor-drop" },
                 "radiusPx": 110,
                 "timerSec": 240,
                 "onStart": [
@@ -72,11 +46,7 @@
                         "mood": "smirk",
                         "text": "HOOK HER UP WITH T AND DRAG THE BOX INTO THE YARD."
                     },
-                    {
-                        "type": "banner",
-                        "title": "NEW JOB: HOOK THE STRONGBOX",
-                        "sub": "GRAB THE WRECKER IN THE YARD"
-                    }
+                    { "type": "banner", "title": "NEW JOB: HOOK THE STRONGBOX", "sub": "GRAB THE WRECKER IN THE YARD" }
                 ],
                 "next": "survive"
             },
@@ -87,15 +57,8 @@
                 "stars": 2,
                 "holdSec": 12,
                 "onStart": [
-                    {
-                        "type": "add_wanted",
-                        "amount": 2,
-                        "source": "scripted"
-                    },
-                    {
-                        "type": "pager",
-                        "text": "THE VAN CALLED IT IN! COPS ARE INBOUND - KEEP MOVING!"
-                    }
+                    { "type": "add_wanted", "amount": 2, "source": "scripted" },
+                    { "type": "pager", "text": "THE VAN CALLED IT IN! COPS ARE INBOUND - KEEP MOVING!" }
                 ],
                 "next": null
             }
@@ -118,21 +81,10 @@
                             "id": "take",
                             "label": "I’LL TAKE IT",
                             "hint": "YARD · 4 MINUTES",
-                            "effects": [
-                                {
-                                    "type": "mission_param",
-                                    "key": "heat",
-                                    "value": 0.5
-                                }
-                            ],
+                            "effects": [{ "type": "mission_param", "key": "heat", "value": 0.5 }],
                             "next": "go"
                         },
-                        {
-                            "id": "ask",
-                            "label": "WHY IS IT STILL WARM?",
-                            "hint": "ASK QUESTIONS",
-                            "next": "ask"
-                        }
+                        { "id": "ask", "label": "WHY IS IT STILL WARM?", "hint": "ASK QUESTIONS", "next": "ask" }
                     ]
                 },
                 "ask": {

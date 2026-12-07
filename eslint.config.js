@@ -31,6 +31,21 @@ export default [
         }
     },
     {
+        // Mission Studio (dev-only tool): React/JSX in the browser, plain Node for its API and Vite plugin.
+        files: ['studio/src/**/*.{js,jsx}'],
+        languageOptions: {
+            ecmaVersion: 2022,
+            sourceType: 'module',
+            parserOptions: { ecmaFeatures: { jsx: true } },
+            globals: { ...globals.browser, __BUILD__: 'readonly' }
+        },
+        rules: { 'no-unused-vars': ['warn', { args: 'none', varsIgnorePattern: '^[A-Z_]' }] }
+    },
+    {
+        files: ['studio/server/**/*.js', 'vite.studio.config.js'],
+        languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: globals.node }
+    },
+    {
         files: ['public/sw-*.js'],
         languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: globals.serviceworker }
     },

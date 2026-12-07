@@ -55,7 +55,10 @@ export const CONDITION_TYPES = {
     // start > end wraps midnight (22 -> 4 = night only); start === end = the whole day.
     time_window: {
         implemented: true,
-        fields: { startHour: { kind: 'hour', req: true }, endHour: { kind: 'hour', req: true } }
+        fields: {
+            startHour: { kind: 'hour', req: true, unit: 'h', hint: '0-23; start > end wraps midnight' },
+            endHour: { kind: 'hour', req: true, unit: 'h' }
+        }
     },
     // A knob a briefing choice set on the active mission (mission_param effect): `equals` or `min`.
     mission_param: {
@@ -79,9 +82,21 @@ export const EFFECT_TYPES = {
     // Heat points through addCrime (the old `heat` effect). `scale` multiplies by the mission's `heat` param.
     add_wanted: {
         implemented: true,
-        fields: { amount: { kind: 'num', req: true }, source: { kind: 'str' }, scale: { kind: 'bool' } }
+        fields: {
+            amount: {
+                kind: 'num',
+                req: true,
+                unit: 'heat points',
+                hint: 'Heat points added through addCrime, NOT stars'
+            },
+            source: { kind: 'str' },
+            scale: { kind: 'bool', hint: 'Multiply by the mission heat knob' }
+        }
     },
-    set_wanted: { implemented: false, fields: { stars: { kind: 'int', req: true, min: 0, max: 4 } } },
+    set_wanted: {
+        implemented: false,
+        fields: { stars: { kind: 'int', req: true, min: 0, max: 4, unit: 'stars', hint: 'Wanted stars, 0-4' } }
+    },
     spawn_entity: {
         implemented: false, // Phase 4 (adds `atHour`)
         fields: {
@@ -145,10 +160,10 @@ export const STEP_COMMON_FIELDS = {
 
 /** Reusable modifiers, valid on any step (the runner applies them generically). */
 export const STEP_MODIFIERS = {
-    timerSec: { kind: 'num', min: 0 },
-    minHealthPct: { kind: 'num', min: 0, max: 100 }, // the step fails when player health drops below this
-    maxWanted: { kind: 'int', min: 0, max: 4 }, // the step fails when the wanted level rises above this
-    requiredVehicle: { kind: 'str' }, // 'any' | 'none' | <vehicle model>: the step cannot complete until satisfied
+    timerSec: { kind: 'num', min: 0, unit: 'sec', hint: 'Time limit for this step, in seconds (0 = untimed)' },
+    minHealthPct: { kind: 'num', min: 0, max: 100, unit: '%', hint: 'Player health percent' }, // the step fails when player health drops below this
+    maxWanted: { kind: 'int', min: 0, max: 4, unit: 'stars', hint: 'Wanted stars, 0-4' }, // the step fails when the wanted level rises above this
+    requiredVehicle: { kind: 'str', hint: "'any' (in a vehicle), 'none' (on foot) or a vehicle model" }, // 'any' | 'none' | <vehicle model>: the step cannot complete until satisfied
     optional: { kind: 'bool' } // failing follows `onFail` (or `next`) instead of failing the mission
 };
 
@@ -160,33 +175,50 @@ export const STEP_ARCHETYPES = {
     talk_to_npc: { implemented: true, fields: { dialogue: { kind: 'dialogueKey', req: true } } },
     go_to: {
         implemented: true,
-        fields: { at: { kind: 'loc', req: true }, radiusPx: { kind: 'num', min: 0 }, level: { kind: 'int' } }
+        fields: {
+            at: { kind: 'loc', req: true },
+            radiusPx: { kind: 'num', min: 0, unit: 'px', hint: 'World pixels (1 tile = 144 px)' },
+            level: { kind: 'int' }
+        }
     },
     steal_vehicle: { implemented: true, fields: {} },
     deliver_vehicle: {
         implemented: true,
-        fields: { at: { kind: 'loc', req: true }, radiusPx: { kind: 'num', min: 0 } }
+        fields: {
+            at: { kind: 'loc', req: true },
+            radiusPx: { kind: 'num', min: 0, unit: 'px', hint: 'World pixels (1 tile = 144 px)' }
+        }
     },
     tow_vehicle: {
         implemented: true,
-        fields: { at: { kind: 'loc', req: true }, truck: { kind: 'handle' }, radiusPx: { kind: 'num', min: 0 } }
+        fields: {
+            at: { kind: 'loc', req: true },
+            truck: { kind: 'handle' },
+            radiusPx: { kind: 'num', min: 0, unit: 'px', hint: 'World pixels (1 tile = 144 px)' }
+        }
     },
-    ram_vehicle: { implemented: true, fields: { minDamage: { kind: 'num', min: 0 } } },
+    ram_vehicle: {
+        implemented: true,
+        fields: { minDamage: { kind: 'num', min: 0, unit: 'hp', hint: 'Hit points of damage the target must take' } }
+    },
     destroy_vehicle: { implemented: true, fields: {} },
     kill_npc: { implemented: true, fields: {} },
     stunt_jump: {
         implemented: true,
         fields: {
             at: { kind: 'loc', req: true },
-            radiusPx: { kind: 'num', min: 0 },
-            minDistPx: { kind: 'num', min: 0 },
+            radiusPx: { kind: 'num', min: 0, unit: 'px', hint: 'World pixels (1 tile = 144 px)' },
+            minDistPx: { kind: 'num', min: 0, unit: 'px', hint: 'Minimum jump distance in world pixels' },
             fromDeck: { kind: 'bool' },
             barge: { kind: 'bool' }
         }
     },
     reach_wanted: {
         implemented: true,
-        fields: { stars: { kind: 'int', min: 1, max: 4 }, holdSec: { kind: 'num', min: 0 } }
+        fields: {
+            stars: { kind: 'int', min: 1, max: 4, unit: 'stars', hint: 'Wanted stars to reach, 1-4' },
+            holdSec: { kind: 'num', min: 0, unit: 'sec', hint: 'Seconds to hold it' }
+        }
     },
     lose_wanted: { implemented: true, fields: {} },
     custom: { implemented: true, fields: { handlerId: { kind: 'str', req: true } } },
@@ -199,7 +231,10 @@ export const STEP_ARCHETYPES = {
     clear_turf: { implemented: false, fields: { at: { kind: 'loc', req: true } } },
     survive_area: {
         implemented: false,
-        fields: { at: { kind: 'loc', req: true }, holdSec: { kind: 'num', min: 0 } }
+        fields: {
+            at: { kind: 'loc', req: true },
+            holdSec: { kind: 'num', min: 0, unit: 'sec', hint: 'Seconds to hold it' }
+        }
     },
     wait_until_time: { implemented: false, fields: { hour: { kind: 'hour', req: true } } },
     answer_payphone: { implemented: false, fields: { at: { kind: 'loc', req: true } } }
