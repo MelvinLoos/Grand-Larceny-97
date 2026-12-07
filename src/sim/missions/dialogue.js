@@ -1,9 +1,11 @@
 import { game, mission } from '../../state.js';
-import { addCrime } from '../../heat.js';
+import { addCrime, setWanted } from '../../heat.js';
 import { OP, emit } from '../events.js';
 import { contactById, dialogueById } from './registry.js';
 import { evalCondition } from './conditions.js';
 import { resolveLocation, spotLabel } from './spots.js';
+import { queueCall } from './calls.js';
+import { spawnOrSchedule } from './spawn.js';
 import { addRep, conditionCtx, markSeen, setFlag } from './story.js';
 
 // --- DIALOGUE WALKER (headless) ---
@@ -51,7 +53,6 @@ function enterNode(id) {
 }
 
 // Applies a list of effects. Used by dialogue choices, a step's `onStart` and a mission's reward effects.
-// Effects the runtime does not implement yet (schema.js `implemented: false`) are ignored.
 export function applyEffects(effects = []) {
     for (const e of effects) {
         switch (e.type) {
@@ -87,6 +88,16 @@ export function applyEffects(effects = []) {
                 addCrime(e.source || 'scripted', { amount: (e.amount ?? 1) * scale });
                 break;
             }
+            case 'set_wanted':
+                setWanted(e.stars);
+                break;
+            case 'spawn_entity':
+                // an effect (here, or in a choice) can only place something into a mission that is running
+                if (mission.active) spawnOrSchedule(e.handle, e);
+                break;
+            case 'queue_call':
+                queueCall(e);
+                break;
             case 'banner':
                 emit(OP.banner, e.title, e.sub || '', e.color || '#ffd400', e.variant || 'job');
                 break;

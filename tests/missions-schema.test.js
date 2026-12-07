@@ -169,11 +169,6 @@ describe('validator', () => {
             'error:unreachable-node'
         ],
         [
-            'an unimplemented step in a live mission',
-            (r) => (m(r).steps.nodes.deliver.type = 'escort'),
-            'error:unimplemented-step'
-        ],
-        [
             'a conditional edge list with no default',
             (r) => (m(r).steps.nodes.steal.next = [{ to: 'deliver', when: { type: 'money', min: 1 } }]),
             'error:edges-no-default'
@@ -242,14 +237,27 @@ describe('validator', () => {
         });
     }
 
-    it('lets a draft mission use steps the runtime cannot run yet, and still checks everything else', () => {
-        const raw = real();
-        raw.missions['act1.pinkslip'].status = 'draft';
-        raw.missions['act1.pinkslip'].steps.nodes.deliver.type = 'escort';
-        const c = codes(raw);
-        expect(c).not.toContain('error:unimplemented-step');
-        raw.missions['act1.pinkslip'].steps.nodes.deliver.at.id = 'nowhere';
-        expect(codes(raw)).toContain('error:unknown-landmark');
+    // Every archetype is implemented now; the `implemented` flag is still the mechanism for the next one, so exercise it.
+    it('rejects a not-yet-implemented step in a live mission, but lets a draft use it', async () => {
+        const { STEP_ARCHETYPES } = await import('../src/sim/missions/schema.js');
+        STEP_ARCHETYPES.escort.implemented = false;
+        try {
+            const raw = real();
+            raw.missions['act1.pinkslip'].steps.nodes.deliver.type = 'escort';
+            expect(codes(raw)).toContain('error:unimplemented-step');
+            raw.missions['act1.pinkslip'].status = 'draft';
+            expect(codes(raw)).not.toContain('error:unimplemented-step');
+            raw.missions['act1.pinkslip'].steps.nodes.deliver.at.id = 'nowhere';
+            expect(codes(raw)).toContain('error:unknown-landmark');
+        } finally {
+            STEP_ARCHETYPES.escort.implemented = true;
+        }
+    });
+
+    it('has no unimplemented primitive left (Phase 4 shipped them all)', async () => {
+        const s = await import('../src/sim/missions/schema.js');
+        for (const table of [s.STEP_ARCHETYPES, s.EFFECT_TYPES, s.CONDITION_TYPES, s.LOCATION_TYPES])
+            for (const [name, d] of Object.entries(table)) expect([name, d.implemented]).toEqual([name, true]);
     });
 
     it('points every issue at a JSON pointer inside the campaign', () => {
@@ -292,8 +300,9 @@ describe('step modifiers (pure evaluator)', () => {
 });
 
 describe('locations', () => {
-    it('resolves tile and rect refs to world pixels; npc refs wait for Phase 4', async () => {
+    it('resolves tile, rect and npc refs to world pixels', async () => {
         await boot(1997, { populate: false });
+        await import('../src/sim/npcs.js'); // registers the npc lookup
         const { resolveLocation } = await import('../src/sim/missions/spots.js');
         expect(resolveLocation({ type: 'tile', tx: 4, ty: 6 })).toMatchObject({ x: 4.5 * TILE, y: 6.5 * TILE });
         expect(resolveLocation({ type: 'rect', x0: 2, y0: 2, x1: 3, y1: 5 })).toMatchObject({
@@ -301,7 +310,10 @@ describe('locations', () => {
             y: 4 * TILE
         });
         expect(resolveLocation({ type: 'landmark', id: 'harbor-drop' })).not.toBeNull();
-        expect(resolveLocation({ type: 'npc', id: 'the-dentist' })).toBeNull();
+        expect(resolveLocation({ type: 'npc', id: 'the-dentist' })).toEqual(
+            resolveLocation({ type: 'landmark', id: 'safehouse:sh-midtown' })
+        ); // no schedule: the default location
+        expect(resolveLocation({ type: 'npc', id: 'nobody' })).toBeNull();
         expect(resolveLocation(null)).toBeNull();
     });
 });

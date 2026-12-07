@@ -132,6 +132,12 @@ export const mission = {
     params: {}, // dialogue-tunable knobs: heat, payout, tip
     pins: [], // cars the tier bubble must never dehydrate (in addition to targetEntity / missionCar)
     entities: {}, // tag -> car/ped this mission spawned
+    scheduled: [], // spawn_entity effects waiting for their atHour: { handle, spec, hour, prev }
+    lastTod: 0, // clock hour at the previous tick (wait_until_time crossing)
+    stageCash: 0, // player cash when the step started (gather_money counts what is earned after it)
+    earned: 0, // best cash gain seen during the step
+    grace: 0, // seconds a follow / escort tether has been breached
+    ringT: 0, // answer_payphone ring clock
     failReason: ''
 };
 

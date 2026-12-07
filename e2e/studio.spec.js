@@ -53,26 +53,19 @@ test('edits a step objective, saves it to disk, and missions:graph:check still p
     expect(out).toContain('storyline: ok');
 });
 
-test('a live mission cannot use an unimplemented archetype; draft mode allows it and says why', async ({ page }) => {
+test('a Phase 4 archetype no longer blocks going live', async ({ page }) => {
     await openPinkslip(page);
     await page.locator('.react-flow__node[data-id="deliver"]').click();
     await page.locator('.inspector').getByLabel('type').first().selectOption('escort');
-    // live + a Phase 4 archetype = a validation error, in the problems panel and outlined on the node
-    await expect(page.getByTestId('error-count')).not.toHaveText('0');
-    await expect(page.locator('.problems')).toContainText('unimplemented-step');
-    await expect(page.locator('.react-flow__node[data-id="deliver"] .node')).toHaveClass(/has-err/);
-    // deselect: the mission inspector (with the status toggle) takes over
+    // escort is implemented: whatever else it reports, it is never "unimplemented"
+    await expect(page.locator('.problems')).not.toContainText('unimplemented-step');
+    // the live/draft toggle offers live and lists no blockers
     await page.locator('.react-flow__pane').click({ position: { x: 5, y: 300 } });
     await page.locator('.seg button', { hasText: 'draft' }).click();
-    await expect(page.getByTestId('error-count')).toHaveText('0');
-    await expect(page.locator('.seg button', { hasText: 'live' })).toBeDisabled();
-    await expect(page.locator('.blockers')).toContainText('Cannot go live yet');
-    await expect(page.locator('.blockers')).toContainText('escort');
-    // fixing the step re-enables live
-    await page.locator('.react-flow__node[data-id="deliver"]').click();
-    await page.locator('.inspector').getByLabel('type').first().selectOption('deliver_vehicle');
-    await page.locator('.react-flow__pane').click({ position: { x: 5, y: 300 } });
     await expect(page.locator('.seg button', { hasText: 'live' })).toBeEnabled();
+    await expect(page.locator('.blockers')).toHaveCount(0);
+    await page.locator('.seg button', { hasText: 'live' }).click();
+    await expect(page.locator('.seg button.on', { hasText: 'live' })).toBeVisible();
 });
 
 test('registry tabs: flags can be registered, NPCs and factions are inspectable', async ({ page }) => {

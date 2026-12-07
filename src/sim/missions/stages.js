@@ -1,4 +1,6 @@
 import { lastStunt } from '../../stunts.js';
+import { peds } from '../../state.js';
+import { crossedHour } from './conditions.js';
 import { HANDLERS } from './handlers/index.js';
 
 // --- STEP PRIMITIVES ---
@@ -17,6 +19,21 @@ function vehicleOk(req, player) {
     if (req === 'none') return !player.inCar;
     if (req === 'any') return !!player.inCar;
     return player.inCar?.typeKey === req;
+}
+
+// Tailing / escorting: a breach (too far behind, or - when `minDistPx` is set - too close) is forgiven for `graceSec`;
+// the meter lives on `mission.grace` and resets the moment the player is back inside the limits.
+function tetherBreach(step, who, api) {
+    const { player, mission, dt } = api;
+    const d = dist(player, who);
+    const min = step.minDistPx ?? 0;
+    const breach = d > (step.maxDistPx ?? 600) ? 'YOU LOST THEM' : min > 0 && d < min ? 'YOU SPOOKED THEM' : null;
+    if (!breach) {
+        mission.grace = 0;
+        return null;
+    }
+    mission.grace = (mission.grace ?? 0) + dt;
+    return mission.grace > (step.graceSec ?? 3) ? breach : null;
 }
 
 export function evalStep(step, api) {
@@ -77,6 +94,86 @@ export function evalStep(step, api) {
             return player.wanted <= 0;
         case 'talk_to_npc':
             return false; // the runner watches the dialogue session
+        case 'follow_npc': {
+            const ped = api.entity(step.target ?? 'npc');
+            if (!ped || !p) return false;
+            if (ped.hp <= 0) {
+                api.fail('THEY GOT AWAY');
+                return false;
+            }
+            const breach = tetherBreach(step, ped, api);
+            if (breach) {
+                api.fail(breach);
+                return false;
+            }
+            return dist(ped, p) <= (step.radiusPx ?? 120);
+        }
+        case 'follow_vehicle': {
+            const car = api.entity(step.target ?? 'car');
+            if (!car) return false;
+            if (car.hp <= 0) {
+                api.fail('YOU LOST THE TARGET');
+                return false;
+            }
+            const breach = tetherBreach(step, car, api);
+            if (breach) {
+                api.fail(breach);
+                return false;
+            }
+            mission.stageHold = (mission.stageHold ?? 0) + dt;
+            return mission.stageHold >= (step.holdSec ?? 20);
+        }
+        case 'pickup_item': {
+            if (!p || dist(player, p) > (step.radiusPx ?? 40) || !sameFloor(player, step.level)) return false;
+            mission.params.items = { ...(mission.params.items ?? {}), [step.item ?? 'item']: 1 };
+            return true;
+        }
+        case 'gather_money': {
+            // what was EARNED since the step began; the wallet balance at the start never counts
+            mission.earned = Math.max(mission.earned ?? 0, player.cash - (mission.stageCash ?? player.cash));
+            return mission.earned >= (step.amount ?? 0);
+        }
+        case 'escort': {
+            const ped = api.entity(step.target ?? 'npc');
+            if (!ped || !p) return false;
+            if (ped.hp <= 0) {
+                api.fail('YOUR ESCORT DIED');
+                return false;
+            }
+            const breach = tetherBreach({ ...step, minDistPx: 0 }, ped, api);
+            if (breach) {
+                api.fail('YOU LEFT THEM BEHIND');
+                return false;
+            }
+            return dist(ped, p) <= (step.radiusPx ?? 120);
+        }
+        case 'clear_turf': {
+            if (!p) return false;
+            const radius = step.radiusPx ?? 360;
+            const mine = Object.keys(step.spawn ?? {})
+                .map((h) => api.entity(h))
+                .filter((e) => e?.missionPed);
+            if (mine.length) return mine.every((e) => e.hp <= 0);
+            if (dist(player, p) > radius) return false;
+            return !peds.some((e) => e.role === 'gangster' && e.hp > 0 && dist(e, p) <= radius);
+        }
+        case 'survive_area': {
+            if (!p || dist(player, p) > (step.radiusPx ?? 240)) {
+                mission.stageHold = 0;
+                return false;
+            }
+            mission.stageHold = (mission.stageHold ?? 0) + dt;
+            return mission.stageHold >= (step.holdSec ?? 30);
+        }
+        case 'wait_until_time': {
+            const crossed = crossedHour(mission.lastTod ?? api.tod, api.tod, step.hour);
+            mission.lastTod = api.tod;
+            return crossed;
+        }
+        case 'answer_payphone': {
+            if (step.dialogueId || !p) return false; // with a dialogue the runner owns the call
+            return !player.inCar && dist(player, p) < 44;
+        }
         case 'custom': {
             const result = HANDLERS[step.handlerId]?.update(api, dt);
             if (result === 'fail') {

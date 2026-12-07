@@ -1,12 +1,14 @@
 import { PHONE_RING_ON, PHONE_RING_PERIOD } from '../../config.js';
-import { addCar, createCar } from '../../entities.js';
 import { addScore, showBigBanner, showPager, spawnFloatingText, updateHUD } from '../../feedback.js';
 import { clearHeat } from '../../heat.js';
-import { cars, game, mission, payphones, player, story } from '../../state.js';
-import { freeCar } from '../../ecs/cars.js';
+import { game, mission, payphones, player, story } from '../../state.js';
 import { simClock } from '../clock.js';
+import { worldClock } from '../worldclock.js';
+import { resetScheduledNpcs, updateScheduledNpcs } from '../npcs.js';
 import { audio } from '../audio.js';
 import { OP, emit } from '../events.js';
+import { updateCalls } from './calls.js';
+import { clearMissionEntities, spawnEntity, spawnOrSchedule, updateScheduledSpawns } from './spawn.js';
 import { applyEffects, dialogueAdvance, dialogueClose, dlg, openDialogue } from './dialogue.js';
 import { routeNext } from './conditions.js';
 import { HANDLERS } from './handlers/index.js';
@@ -33,38 +35,53 @@ import { conditionCtx, storySeen } from './story.js';
 
 const CONTACT_RANGE = 90; // how close the player must stand to a contact before [ENTER] talks
 
-// Frees every car the mission owns (and forgets the entity table). A retry must never stack a second spawn on the
-// first, and the tier bubble must stop pinning cars nobody is looking for.
-function clearMissionCars() {
-    for (let i = cars.length - 1; i >= 0; i--) {
-        const c = cars[i];
-        if ((c.missionCar || mission.pins.includes(c)) && c !== player.inCar) {
-            freeCar(cars.splice(i, 1)[0]);
-        }
-    }
-    mission.pins.length = 0;
-    mission.entities = {};
-    mission.targetEntity = null;
-}
-
-function spawnEntity(handle, spec) {
-    const spot = resolveLocation(spec.at);
-    if (!spot) return null;
-    const car = createCar(spec.model, spot.x, spot.y, spec.angle ?? 0, spec.aiMode ?? 'parked');
-    if (spec.color) car.color = spec.color;
-    car.missionCar = true;
-    car.missionTag = handle;
-    // A tow job must be able to hook a mission car: tow.js rejects `missionCar` unless this explicit flag is set.
-    if (spec.towable) car.towableTarget = true;
-    addCar(car);
-    mission.entities[handle] = car;
-    mission.pins.push(car);
-    return car;
-}
+const clearMissionCars = clearMissionEntities; // every car and ped the mission owns, and its pending spawns
 
 const spawnAll = (step) => {
-    for (const [handle, spec] of Object.entries(step.spawn ?? {})) spawnEntity(handle, spec);
+    for (const [handle, spec] of Object.entries(step.spawn ?? {})) spawnOrSchedule(handle, spec);
 };
+
+// The handle the tailing / escort steps watch when they name none: the ped an `npcId` step spawns for itself.
+const NPC_HANDLE = 'npc';
+const WALKER_STEPS = new Set(['follow_npc', 'escort']);
+// Steps whose marker stays on their own location instead of riding along with the target entity.
+const FIXED_MARKER = new Set([
+    'go_to',
+    'stunt_jump',
+    'escort',
+    'pickup_item',
+    'survive_area',
+    'clear_turf',
+    'answer_payphone'
+]);
+
+// follow_npc / escort: bring the walker (a spawned `target` ped, or the `npcId` at their scheduled spot) onto their errand.
+function startWalker(step) {
+    const handle = step.target ?? NPC_HANDLE;
+    if (!mission.entities[handle] && step.npcId) {
+        const n = contactById(step.npcId);
+        spawnEntity(handle, {
+            entity: 'ped',
+            model: 'civilian',
+            at: { type: 'npc', id: step.npcId },
+            color: n?.color,
+            aiMode: step.type === 'escort' ? 'follow' : 'route'
+        });
+    }
+    const ped = mission.entities[handle];
+    if (!ped?.missionPed) return;
+    if (step.type === 'escort') ped.aiMode = 'follow';
+    else if (!ped.route?.length) {
+        const dest = resolveLocation(step.at);
+        if (dest) {
+            ped.aiMode = 'route';
+            ped.route = [{ x: dest.x, y: dest.y }];
+            ped.routeIdx = 0;
+            ped.routeDone = false;
+        }
+    }
+    ped.speed = ped.aiMode === 'follow' ? 92 : 58;
+}
 
 // Sets the facade fields for step `id` and performs its spawns + onStart effects.
 function prepareStep(id) {
@@ -76,6 +93,11 @@ function prepareStep(id) {
     mission.stageDef = step;
     mission.stageStart = simClock.now;
     mission.stageHold = 0;
+    mission.grace = 0;
+    mission.earned = 0;
+    mission.ringT = 0;
+    mission.stageCash = player.cash; // gather_money counts what is earned from here on
+    mission.lastTod = worldClock.tod(); // wait_until_time watches the clock cross its hour from here
     mission.alerted = false;
     mission.type = step.type;
     mission.kind = step.marker === 'kill' ? 'kill' : 'goto';
@@ -83,8 +105,10 @@ function prepareStep(id) {
     mission.title = mission.objective;
 
     spawnAll(step);
+    if (WALKER_STEPS.has(step.type)) startWalker(step);
 
-    const target = mission.entities[step.target ?? (step.truck ? null : 'car')];
+    const target =
+        mission.entities[step.target ?? (WALKER_STEPS.has(step.type) ? NPC_HANDLE : step.truck ? null : 'car')];
     if (target) mission.targetEntity = target;
 
     // The marker sits on the step's location, or on the one entity it spawns (then rides along with it).
@@ -182,6 +206,7 @@ function api(dt) {
         player,
         mission,
         now: simClock.now,
+        tod: worldClock.tod(),
         dt,
         loc: resolveLocation,
         entity: (handle) => (handle ? (mission.entities[handle] ?? null) : null),
@@ -269,6 +294,9 @@ export function updateMissions(dt) {
     // Resolve it here *before* the active-branch, otherwise the mission stays active forever: no payphone can be
     // answered, the booth art stays grey and the HUD job line never clears.
     if (mission.phase === 'aborted') failMission(mission.failReason || 'MISSION ABORTED');
+    updateScheduledNpcs(player); // schedule-bound contacts stand where the clock puts them (no-op without schedules)
+    updateCalls(); // queued phone calls that have come due
+    updateScheduledSpawns(); // spawn_entity atHour: fires when the clock crosses the hour
     if (!mission.active) {
         updatePayphones(dt);
         return;
@@ -299,6 +327,28 @@ export function updateMissions(dt) {
         } else if (!dlg.active) openDialogue(step.dialogueId, { missionId: mission.id });
         return;
     }
+    if (step.type === 'answer_payphone') {
+        const booth = resolveLocation(step.at);
+        if (booth) {
+            const ph = payphones.find((p) => Math.hypot(p.x - booth.x, p.y - booth.y) < 4);
+            if (ph) ph.hasJob = true; // the booth art / nav arrow show it as live
+            mission.ringT += dt;
+            if (mission.ringT >= PHONE_RING_PERIOD || mission.ringT === dt) {
+                if (mission.ringT >= PHONE_RING_PERIOD) mission.ringT = 0;
+                audio.phoneRing(booth.x, booth.y);
+            }
+            const near = !player.inCar && Math.hypot(player.x - booth.x, player.y - booth.y) < 44;
+            if (step.dialogueId) {
+                if (dlg.lastCompleted === step.dialogueId) {
+                    dlg.lastCompleted = null;
+                    audio.hushPhones();
+                    advanceStep();
+                } else if (near && !dlg.active) openDialogue(step.dialogueId, { missionId: mission.id });
+                return;
+            }
+            if (near) audio.hushPhones();
+        }
+    }
     if (step.failIf?.targetDestroyed) {
         const t = mission.entities[step.target ?? 'car'];
         if (t && t.hp <= 0) {
@@ -316,7 +366,7 @@ export function updateMissions(dt) {
     }
     // The marker rides along with a moving target (a stolen car, a boss, the tow truck).
     const t = mission.targetEntity;
-    if (t && step.type !== 'go_to' && step.type !== 'stunt_jump') {
+    if (t && !FIXED_MARKER.has(step.type)) {
         mission.targetX = t.x;
         mission.targetY = t.y;
         mission.targetLevel = t.level ?? 0;
@@ -391,6 +441,7 @@ export function storyContextAction() {
 /** Full reset for a new run / populateWorld(): no active stage, no pins, no dialogue, no progress. */
 export function resetMissions() {
     clearMissionCars();
+    resetScheduledNpcs();
     mission.active = false;
     mission.phase = 'idle';
     mission.id = null;

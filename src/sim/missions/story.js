@@ -1,4 +1,5 @@
 import { mission, player, story } from '../../state.js';
+import { simClock } from '../clock.js';
 import { worldClock } from '../worldclock.js';
 
 // --- STORY STATE (headless) ---
@@ -59,7 +60,8 @@ export function storySave() {
         rep: { ...story.rep },
         completed: [...story.completed],
         seenNodes: { ...story.seenNodes },
-        pendingCalls: [...story.pendingCalls]
+        // `queuedAt` is a sim-clock stamp and the clock restarts at 0 every session: save it relative to now (<= 0)
+        pendingCalls: story.pendingCalls.map((c) => ({ ...c, queuedAt: c.queuedAt - simClock.now }))
     };
 }
 
@@ -70,6 +72,9 @@ export function storyLoad(data) {
     story.rep = { ...(data.rep || {}) };
     story.completed = Array.isArray(data.completed) ? [...data.completed] : [];
     story.seenNodes = { ...(data.seenNodes || {}) };
-    story.pendingCalls = Array.isArray(data.pendingCalls) ? [...data.pendingCalls] : []; // saves older than v1.1 have none
+    // saves older than v1.1 have none; the relative `queuedAt` is rebased onto this session's clock
+    story.pendingCalls = Array.isArray(data.pendingCalls)
+        ? data.pendingCalls.map((c) => ({ ...c, queuedAt: (c.queuedAt ?? 0) + simClock.now }))
+        : [];
     return true;
 }

@@ -17,6 +17,18 @@ export function inTimeWindow(hour, start, end) {
 }
 
 /**
+ * Did the clock cross `hour` while moving from `prev` to `now` (both 0..24)? The interval (prev, now] is taken modulo 24,
+ * so 23.9 -> 0.1 crosses hour 0 and a clock that is already past `hour` waits for tomorrow. Never `tod() >= hour`.
+ * @param {number} prev @param {number} now @param {number} hour
+ */
+export function crossedHour(prev, now, hour) {
+    const span = (((now - prev) % 24) + 24) % 24;
+    if (span === 0) return false;
+    const off = (((hour - prev) % 24) + 24) % 24;
+    return off > 0 && off <= span;
+}
+
+/**
  * @param {import('./types').Condition | null | undefined} c
  * @param {import('./types').ConditionCtx} ctx
  * @returns {boolean}

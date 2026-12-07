@@ -241,6 +241,8 @@ describe('studio api: schema errors vs drafts', () => {
     });
 
     it('accepts graph and reference drafts (saved, with the problems reported back)', async () => {
+        const { STEP_ARCHETYPES } = await import('../src/sim/missions/schema.js');
+        STEP_ARCHETYPES.escort.implemented = false; // every archetype is implemented now: stage one that is not
         const { body, etag } = await mission();
         const draft = clone(body);
         draft.steps.nodes.deliver.at.id = 'nowhere'; // unknown landmark
@@ -249,9 +251,12 @@ describe('studio api: schema errors vs drafts', () => {
         draft.steps.nodes.steal.next = 'ghost'; // dangling edge
         draft.steps.nodes.deliver.type = 'escort'; // unimplemented, fine until it goes live
         delete draft.steps.nodes.deliver.at; // a required field still missing
-        const r = await api.handle(
-            req('PUT', '/missions/act1.pinkslip', { body: draft, headers: { 'if-match': etag } })
-        );
+        let r;
+        try {
+            r = await api.handle(req('PUT', '/missions/act1.pinkslip', { body: draft, headers: { 'if-match': etag } }));
+        } finally {
+            STEP_ARCHETYPES.escort.implemented = true;
+        }
         expect(r.status).toBe(200);
         const codes = r.body.issues.map((i) => i.code);
         expect(codes).toEqual(
