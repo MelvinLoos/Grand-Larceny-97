@@ -1,0 +1,15 @@
+{
+    "schemaVersion": 1,
+    "flags": {
+        "faction.volta": {
+            "type": "number",
+            "default": 0,
+            "description": "Set when a mission pays out on the volta side"
+        },
+        "faction.dentist": {
+            "type": "number",
+            "default": 0,
+            "description": "Set when a mission pays out on the dentist side"
+        }
+    }
+}

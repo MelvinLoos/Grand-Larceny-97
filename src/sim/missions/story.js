@@ -1,4 +1,5 @@
-import { story } from '../../state.js';
+import { mission, player, story } from '../../state.js';
+import { worldClock } from '../worldclock.js';
 
 // --- STORY STATE (headless) ---
 // Progress lives in `state.story` so `boot()` gets a clean copy per Vitest run and never touches localStorage. The
@@ -11,6 +12,7 @@ export function resetStory() {
     story.completed = [];
     story.seenNodes = {};
     story.retry = null;
+    story.pendingCalls = [];
     story.lastResult = null;
     story.lastCompleted = null;
     story.startedAt = 0;
@@ -18,6 +20,18 @@ export function resetStory() {
 }
 
 export const storyDone = (id) => story.completed.includes(id);
+
+/** The world as conditions see it (conditions.js): story progress, cash, the clock hour and the active mission's knobs. */
+export function conditionCtx() {
+    return {
+        done: storyDone,
+        flags: story.flags,
+        rep: story.rep,
+        cash: player.cash,
+        hour: worldClock.tod(),
+        params: mission.params
+    };
+}
 
 export const storySeen = (graphId) => !!story.seenNodes[graphId];
 
@@ -44,7 +58,8 @@ export function storySave() {
         flags: { ...story.flags },
         rep: { ...story.rep },
         completed: [...story.completed],
-        seenNodes: { ...story.seenNodes }
+        seenNodes: { ...story.seenNodes },
+        pendingCalls: [...story.pendingCalls]
     };
 }
 
@@ -55,5 +70,6 @@ export function storyLoad(data) {
     story.rep = { ...(data.rep || {}) };
     story.completed = Array.isArray(data.completed) ? [...data.completed] : [];
     story.seenNodes = { ...(data.seenNodes || {}) };
+    story.pendingCalls = Array.isArray(data.pendingCalls) ? [...data.pendingCalls] : []; // saves older than v1.1 have none
     return true;
 }

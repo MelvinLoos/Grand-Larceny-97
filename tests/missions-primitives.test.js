@@ -16,7 +16,7 @@ function drive(player, car) {
     player.level = car.level ?? 0;
 }
 
-describe('tow_deliver', () => {
+describe('tow_vehicle', () => {
     it('spawns a wrecker and a hookable armored van, and completes when the van is dragged to the yard', async () => {
         const { sim, missions, mission, player } = await open();
         expect(missions.startMission('act1.hookline')).toBe(true);
@@ -124,27 +124,25 @@ describe('level-aware go_to and stunt_jump (act1.skyrun)', () => {
         sim.tick(2);
         expect(mission.phase).toBe('failed');
         expect(mission.active).toBe(false);
-        expect(sim.state.story.retry).toEqual({ id: 'act1.skyrun', stage: 0 });
+        expect(sim.state.story.retry).toEqual({ id: 'act1.skyrun', step: 'bike', path: ['bike'] });
     });
 });
 
-describe('survive_wanted / lose_heat', () => {
-    it('banks the wanted time, then completes on a heat clear', async () => {
+describe('reach_wanted / lose_wanted', () => {
+    it('banks the wanted time, then completes the mission when the step has no next', async () => {
         const { sim, missions, mission, player } = await open();
+        const runner = await import('../src/sim/missions/runner.js');
         missions.startMission('act1.hookline');
         missions.dialogueClose();
         sim.tick(1);
-        // Skip to the heat stage: the tow stage is covered above.
-        mission.stage = 0;
-        mission.stageDef = mission.definition.stages[1];
-        mission.stageHold = 0;
+        // Skip the tow step: the tow job is covered above.
+        runner.advanceStep();
+        expect(mission.stage).toBe(1);
+        expect(mission.stageDef.type).toBe('reach_wanted');
         player.wanted = 2;
         mission.stageHold = 11.98;
         sim.tick(2);
-        expect(mission.stage).toBe(1);
-        expect(mission.stageDef.kind).toBe('survive_wanted');
-        player.wanted = 0;
-        sim.tick(1); // survive_wanted resets the hold, then lose_heat... covered by stage 1 of skyrun
-        expect(mission.stage).toBe(1);
+        expect(sim.state.story.completed).toContain('act1.hookline');
+        expect(mission.active).toBe(false);
     });
 });

@@ -5,140 +5,67 @@
 //
 //   npm run missions:graph          rewrite docs/storyline.md
 //   npm run missions:graph:check    fail (exit 1) if invalid or if the checked-in doc is stale
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CONTACTS } from '../src/sim/missions/contacts.js';
-import { DIALOGUES, MISSIONS } from '../src/sim/missions/data/act1.js';
-import { EFFECT_TYPES, MOODS, STAGE_KINDS } from '../src/sim/missions/schema.js';
+import { MAP_SIZE } from '../src/config.js';
+import { unlockSummary } from '../src/sim/missions/conditions.js';
+import { HANDLERS } from '../src/sim/missions/handlers/index.js';
+import { buildCampaign, stepOrder } from '../src/sim/missions/load.js';
 import { SPOT_IDS } from '../src/sim/missions/spots.js';
+import { validateCampaign } from '../src/sim/missions/validate.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'docs', 'storyline.md');
+const DATA = join(ROOT, 'src', 'data');
 const CHECK = process.argv.includes('--check');
 
-const errors = [];
-const err = (msg) => errors.push(msg);
-
-// --- 1. IDENTITY ---
-const missionIds = new Set();
-const dialogueIds = new Set();
-for (const m of MISSIONS) {
-    if (missionIds.has(m.id)) err(`duplicate mission id: ${m.id}`);
-    missionIds.add(m.id);
+// --- 1. LOAD ---------------------------------------------------------------------------------
+// The same JSON the game bundles (src/data/**), read through fs: import.meta.glob only exists under Vite.
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+const missionFiles = {};
+for (const f of readdirSync(join(DATA, 'missions'))
+    .filter((x) => x.endsWith('.json'))
+    .sort()) {
+    // keyed by *filename*: the validator checks it equals the file's own id
+    missionFiles[f.slice(0, -'.json'.length)] = readJson(join(DATA, 'missions', f));
 }
-for (const d of DIALOGUES) {
-    if (dialogueIds.has(d.id)) err(`duplicate dialogue id: ${d.id}`);
-    dialogueIds.add(d.id);
-}
+const raw = {
+    npcs: readJson(join(DATA, 'npcs.json')),
+    flags: readJson(join(DATA, 'flags.json')),
+    factions: readJson(join(DATA, 'factions.json')),
+    missions: missionFiles
+};
 
-// --- 2. REQUIRES / UNLOCKS ---
-for (const m of MISSIONS) {
-    for (const id of [...m.requires.missions, ...m.requires.anyOf]) {
-        if (!missionIds.has(id)) err(`${m.id}: requires unknown mission "${id}"`);
-    }
-    for (const id of m.unlocks) {
-        if (!missionIds.has(id)) err(`${m.id}: unlocks unknown mission "${id}"`);
-        else {
-            const other = MISSIONS.find((x) => x.id === id);
-            const back = [...other.requires.missions, ...other.requires.anyOf];
-            if (!back.includes(m.id)) err(`${m.id}: unlocks ${id} but ${id} does not require it (asymmetric edge)`);
-        }
-    }
-    if (m.trigger.kind === 'auto-chain' && !missionIds.has(m.trigger.after)) {
-        err(`${m.id}: auto-chain after unknown mission "${m.trigger.after}"`);
-    }
-    if (m.trigger.kind === 'auto-chain' && ![...m.requires.missions, ...m.requires.anyOf].includes(m.trigger.after)) {
-        err(`${m.id}: auto-chain after "${m.trigger.after}" is not listed in requires`);
-    }
-    if (m.trigger.spot && !SPOT_IDS.includes(m.trigger.spot))
-        err(`${m.id}: trigger spot "${m.trigger.spot}" is unknown`);
-    if (!CONTACTS[m.giver]) err(`${m.id}: giver "${m.giver}" is not a known contact`);
-    if (m.briefing && !dialogueIds.has(m.briefing)) err(`${m.id}: briefing "${m.briefing}" is not a known graph`);
-    if (m.retry.intro && !dialogueIds.has(m.retry.intro)) err(`${m.id}: retry intro "${m.retry.intro}" is not a graph`);
-    if (!m.stages.length) err(`${m.id}: has no stages`);
+// Portrait art on disk: `<key>__<mood>.png` -> { key: [moods] }
+const portraitKeys = {};
+for (const f of readdirSync(join(ROOT, 'src', 'assets', 'sprites', 'portraits'))) {
+    const m = /^(.+)__([a-z]+)\.png$/.exec(f);
+    if (m) (portraitKeys[m[1]] ??= []).push(m[2]);
 }
 
-// requires must be a DAG (no mutually dependent pair / longer cycle)
-const state = new Map();
-function visit(id, stack) {
-    const s = state.get(id);
-    if (s === 1) {
-        err(`requires cycle: ${[...stack, id].join(' -> ')}`);
-        return;
-    }
-    if (s === 2) return;
-    state.set(id, 1);
-    const m = MISSIONS.find((x) => x.id === id);
-    if (m) for (const dep of [...m.requires.missions, ...m.requires.anyOf]) visit(dep, [...stack, id]);
-    state.set(id, 2);
-}
-for (const m of MISSIONS) visit(m.id, []);
-
-// --- 3. STAGES ---
-for (const m of MISSIONS) {
-    for (const [i, s] of m.stages.entries()) {
-        if (!STAGE_KINDS.includes(s.kind)) err(`${m.id} stage ${i}: unknown kind "${s.kind}"`);
-        for (const key of ['spot', 'dropSpot', 'truckSpot', 'targetSpot']) {
-            if (s[key] && !SPOT_IDS.includes(s[key])) err(`${m.id} stage ${i}: ${key} "${s[key]}" is unknown`);
-        }
-        for (const spawn of [s.spawn, s.spawn?.truck, s.spawn?.target]) {
-            if (spawn && spawn.spot && !SPOT_IDS.includes(spawn.spot)) {
-                err(`${m.id} stage ${i}: spawn spot "${spawn.spot}" is unknown`);
-            }
-        }
-        for (const e of [...(s.onStart || []), ...(s.effects || [])]) {
-            if (e.type && !EFFECT_TYPES.includes(e.type)) err(`${m.id} stage ${i}: unknown effect "${e.type}"`);
-        }
-        if (s.graph && !dialogueIds.has(s.graph))
-            err(`${m.id} stage ${i}: talk graph "${s.graph}" is not a known graph`);
-    }
+// --- 2. VALIDATE (the same validator the Studio's POST /validate runs) -------------------------
+const world = { spotIds: SPOT_IDS, portraitKeys, handlerIds: Object.keys(HANDLERS), mapSize: MAP_SIZE };
+const issues = validateCampaign(raw, world);
+const errors = issues.filter((i) => i.severity === 'error').map((i) => `[${i.code}] ${i.path}: ${i.message}`);
+for (const w of issues.filter((i) => i.severity === 'warning')) {
+    console.warn(`storyline: warning [${w.code}] ${w.path}: ${w.message}`);
 }
 
-// --- 4. DIALOGUE GRAPHS ---
-for (const d of DIALOGUES) {
-    const nodes = Object.keys(d.nodes);
-    if (!nodes.length) err(`${d.id}: empty graph`);
-    if (!d.nodes[d.entry]) err(`${d.id}: entry "${d.entry}" is not a node`);
-    for (const [id, node] of Object.entries(d.nodes)) {
-        if (!CONTACTS[node.speaker]) err(`${d.id}/${id}: speaker "${node.speaker}" is not a contact`);
-        if (node.mood && !MOODS.includes(node.mood)) err(`${d.id}/${id}: mood "${node.mood}" is invalid`);
-        if (node.choices.length > 4) err(`${d.id}/${id}: ${node.choices.length} choices (max 4)`);
-        for (const c of node.choices) {
-            const target = c.goto ?? c.next ?? node.next;
-            if (target && !d.nodes[target]) err(`${d.id}/${id}: choice "${c.id}" points at unknown node "${target}"`);
-            for (const e of c.effects || []) {
-                if (!EFFECT_TYPES.includes(e.type))
-                    err(`${d.id}/${id}: choice "${c.id}" effect "${e.type}" is unknown`);
-            }
-            if (e0(c)) err(`${d.id}/${id}: choice "${c.id}" has no label`);
-        }
-        if (node.next && !d.nodes[node.next]) err(`${d.id}/${id}: next points at unknown node "${node.next}"`);
-        for (const e of node.effects || []) {
-            if (!EFFECT_TYPES.includes(e.type)) err(`${d.id}/${id}: effect "${e.type}" is unknown`);
-        }
-        if (!node.lines.length && !node.choices.length) err(`${d.id}/${id}: no lines and no choices`);
-    }
-    // every node must be reachable from the entry
-    const seen = new Set();
-    const walk = (id) => {
-        if (!id || seen.has(id) || !d.nodes[id]) return;
-        seen.add(id);
-        const n = d.nodes[id];
-        if (n.next) walk(n.next);
-        for (const c of n.choices) walk(c.goto ?? c.next ?? n.next);
-    };
-    walk(d.entry);
-    for (const id of nodes) if (!seen.has(id)) err(`${d.id}/${id}: unreachable from "${d.entry}"`);
+if (errors.length) {
+    console.error(`storyline: ${errors.length} problem(s)`);
+    for (const e of errors) console.error(`  - ${e}`);
+    process.exit(1);
 }
-function e0(c) {
-    return !c.label || typeof c.label !== 'string';
-}
+
+const campaign = buildCampaign(raw);
+const MISSIONS = campaign.missions;
+const DIALOGUES = campaign.dialogues;
 
 // --- 5. RENDER ---------------------------------------------------------------------------
 const safeId = (s) => s.replace(/[^A-Za-z0-9_]/g, '_');
 const esc = (s) => String(s).replace(/"/g, "'");
-const contactName = (id) => CONTACTS[id]?.name ?? id;
+const contactName = (id) => campaign.npcs[id]?.name ?? id;
 
 function missionChart() {
     const out = ['```mermaid', 'flowchart TD'];
@@ -146,15 +73,17 @@ function missionChart() {
         out.push(`    ${safeId(m.id)}["${esc(m.id)} · ${esc(m.title)}"]`);
     }
     for (const m of MISSIONS) {
-        for (const id of m.requires.missions) out.push(`    ${safeId(id)} --> ${safeId(m.id)}`);
-        for (const id of m.requires.anyOf) out.push(`    ${safeId(id)} -.->|any of| ${safeId(m.id)}`);
-        if (m.trigger.kind === 'auto-chain') {
-            out.push(`    ${safeId(m.trigger.after)} ==>|auto-chain| ${safeId(m.id)}`);
+        const u = unlockSummary(m.unlockConditions);
+        for (const id of u.requires) out.push(`    ${safeId(id)} --> ${safeId(m.id)}`);
+        for (const id of u.anyOf) out.push(`    ${safeId(id)} -.->|any of| ${safeId(m.id)}`);
+        if (m.startTrigger.type === 'auto_chain') {
+            out.push(`    ${safeId(m.startTrigger.after)} ==>|auto-chain| ${safeId(m.id)}`);
         }
-        for (const [k, v] of Object.entries(m.requires.flags)) {
-            out.push(`    ${safeId(m.id)} -.- ${safeId(`flag_${k}_${v}`)}["flag ${esc(k)}=${v}"]`);
+        for (const { key, equals } of u.flags) {
+            const label = equals === undefined ? `flag ${esc(key)}` : `flag ${esc(key)}=${equals}`;
+            out.push(`    ${safeId(m.id)} -.- ${safeId(`flag_${key}_${equals}`)}["${label}"]`);
         }
-        for (const k of Object.keys(m.requires.notFlags)) {
+        for (const k of u.notFlags) {
             out.push(`    ${safeId(m.id)} -.- ${safeId(`notflag_${k}`)}["flag ${esc(k)} unset"]`);
         }
     }
@@ -182,7 +111,7 @@ function dialogueCharts() {
         }
         for (const [id, node] of Object.entries(d.nodes)) {
             for (const c of node.choices) {
-                const target = c.goto ?? c.next ?? node.next;
+                const target = c.next ?? node.next;
                 if (target)
                     out.push(
                         `        ${safeId(d.id)}_${safeId(id)} -->|"${esc(c.label)}"| ${safeId(d.id)}_${safeId(target)}`
@@ -200,17 +129,19 @@ function dialogueCharts() {
 
 function summary() {
     const out = [
-        '| Mission | Act | Giver | Trigger | Stages | Reward | Requires |',
+        '| Mission | Act | Giver | Trigger | Steps | Reward | Requires |',
         '| --- | --- | --- | --- | --- | --- | --- |'
     ];
     for (const m of MISSIONS) {
-        const trigger = m.trigger.spot
-            ? `${m.trigger.kind} · ${m.trigger.spot}`
-            : `${m.trigger.kind} · ${m.trigger.after}`;
-        const stages = m.stages.map((s) => s.kind).join(' → ');
-        const reqs = [...m.requires.missions, ...m.requires.anyOf.map((x) => `any:${x}`)].join(', ') || '—';
+        const t = m.startTrigger;
+        const at = t.type === 'auto_chain' ? t.after : (t.at?.id ?? t.npcId);
+        const steps = stepOrder(m)
+            .map((id) => m.steps.nodes[id].type)
+            .join(' → ');
+        const u = unlockSummary(m.unlockConditions);
+        const reqs = [...u.requires, ...u.anyOf.map((x) => `any:${x}`)].join(', ') || '—';
         out.push(
-            `| \`${m.id}\` ${m.title} | ${m.act} | ${contactName(m.giver)} | ${trigger} | ${stages} | $${m.rewards.cash.toLocaleString('en-US')} | ${reqs} |`
+            `| \`${m.id}\` ${m.title} | ${m.act} | ${contactName(m.giverId)} | ${t.type} · ${at} | ${steps} | $${m.rewards.cash.toLocaleString('en-US')} | ${reqs} |`
         );
     }
     return out;
@@ -221,12 +152,12 @@ const doc = [
     '',
     '<!-- GENERATED by `npm run missions:graph` (scripts/missions-graph.mjs). Do not edit by hand. -->',
     '',
-    `Sources: \`src/sim/missions/data/*.js\` — ${MISSIONS.length} missions, ${DIALOGUES.length} dialogue graphs.`,
+    `Sources: \`src/data/missions/*.json\` — ${MISSIONS.length} missions, ${DIALOGUES.length} dialogue graphs.`,
     '',
     '## Mission dependency graph',
     '',
-    'Solid arrow = `requires.missions`, dashed = `requires.anyOf` (faction branch), thick = auto-chain trigger,',
-    'dotted = flag gate. `unlocks` is validated to be the exact inverse of `requires`.',
+    'Solid arrow = required mission (`unlockConditions`), dashed = `any` of (faction branch), thick = auto-chain trigger,',
+    "dotted = flag gate. Derived from each mission's `unlockConditions`; there is no separate `unlocks` list.",
     '',
     ...missionChart(),
     '',
@@ -238,12 +169,6 @@ const doc = [
     ...summary(),
     ''
 ].join('\n');
-
-if (errors.length) {
-    console.error(`storyline: ${errors.length} problem(s)`);
-    for (const e of errors) console.error(`  - ${e}`);
-    process.exit(1);
-}
 
 if (CHECK) {
     const current = existsSync(OUT) ? readFileSync(OUT, 'utf8') : '';

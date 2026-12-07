@@ -16,18 +16,17 @@ describe('storyline graph', () => {
 
     it('documents every mission and every dialogue graph', async () => {
         const doc = readFileSync(new URL('../docs/storyline.md', import.meta.url), 'utf8');
-        const { MISSIONS, DIALOGUES } = await import('../src/sim/missions/data/act1.js');
-        for (const m of MISSIONS) expect(doc).toContain(m.id);
-        for (const d of DIALOGUES) expect(doc).toContain(d.id);
+        const { CAMPAIGN } = await import('../src/sim/missions/campaign.js');
+        for (const m of CAMPAIGN.missions) expect(doc).toContain(m.id);
+        for (const d of CAMPAIGN.dialogues) expect(doc).toContain(d.id);
         expect(doc).toContain('```mermaid');
     });
 
-    it('declares the faction branch schema (anyOf / notFlags) on every mission', async () => {
-        const { MISSIONS } = await import('../src/sim/missions/data/act1.js');
-        for (const m of MISSIONS) {
-            expect(Array.isArray(m.requires.anyOf)).toBe(true);
-            expect(typeof m.requires.notFlags).toBe('object');
-            expect(Array.isArray(m.requires.missions)).toBe(true);
+    it('declares unlock conditions and a start trigger on every mission', async () => {
+        const { CAMPAIGN } = await import('../src/sim/missions/campaign.js');
+        for (const m of CAMPAIGN.missions) {
+            expect(typeof m.unlockConditions.type).toBe('string');
+            expect(['payphone', 'auto_chain', 'npc']).toContain(m.startTrigger.type);
         }
     });
 });

@@ -8,6 +8,8 @@ import { simClock } from '../clock.js';
 import { audio } from '../audio.js';
 import { OP, emit } from '../events.js';
 import { applyEffects, dialogueAdvance, dialogueClose, dlg, openDialogue } from './dialogue.js';
+import { routeNext } from './conditions.js';
+import { HANDLERS } from './handlers/index.js';
 import {
     availableMissions,
     chainedMissions,
@@ -15,17 +17,19 @@ import {
     missionById,
     missionForTrigger,
     missionList,
-    requiresMet
+    requiresMet,
+    triggerLocation,
+    triggerSpotId
 } from './registry.js';
-import { payphoneSpotId, resolveSpot, spotLabel } from './spots.js';
-import { evalStage } from './stages.js';
-import { setFlag, storySeen } from './story.js';
+import { payphoneSpotId, resolveLocation, spotLabel } from './spots.js';
+import { evalStep } from './stages.js';
+import { conditionCtx, storySeen } from './story.js';
 
 // --- COMPOSABLE MISSION RUNNER ---
 // Lifecycle: available -> briefing -> active -> completed | failed -> (retry) active.
-// Every mission is data (src/sim/missions/data/*.js). This module spawns the entities a stage names, keeps the
-// `state.mission` facade current for the renderer/HUD/heat, evaluates the stage primitive every tick and applies the
-// mission's rewards. Deterministic: no simRand draws, no DOM, no localStorage.
+// Every mission is data (src/data/missions/*.json). This module spawns the entities a step names, keeps the
+// `state.mission` facade current for the renderer/HUD/heat, evaluates the step primitive every tick, routes along the
+// step graph (`next` edges) and applies the mission's rewards. Deterministic: no simRand draws, no DOM, no localStorage.
 
 const CONTACT_RANGE = 90; // how close the player must stand to a contact before [ENTER] talks
 
@@ -43,49 +47,49 @@ function clearMissionCars() {
     mission.targetEntity = null;
 }
 
-function spawnEntity(tag, spec) {
-    const spot = resolveSpot(spec.spot);
+function spawnEntity(handle, spec) {
+    const spot = resolveLocation(spec.at);
     if (!spot) return null;
-    const car = createCar(spec.type, spot.x, spot.y, spec.angle ?? 0, spec.aiMode ?? 'parked');
+    const car = createCar(spec.model, spot.x, spot.y, spec.angle ?? 0, spec.aiMode ?? 'parked');
     if (spec.color) car.color = spec.color;
     car.missionCar = true;
-    car.missionTag = tag;
+    car.missionTag = handle;
     // A tow job must be able to hook a mission car: tow.js rejects `missionCar` unless this explicit flag is set.
     if (spec.towable) car.towableTarget = true;
     addCar(car);
-    mission.entities[tag] = car;
+    mission.entities[handle] = car;
     mission.pins.push(car);
     return car;
 }
 
-// Sets the facade fields for stage `index` and performs its spawns + onStart effects.
-function prepareStage(index) {
+const spawnAll = (step) => {
+    for (const [handle, spec] of Object.entries(step.spawn ?? {})) spawnEntity(handle, spec);
+};
+
+// Sets the facade fields for step `id` and performs its spawns + onStart effects.
+function prepareStep(id) {
     const def = mission.definition;
-    const stage = def.stages[index];
-    mission.stage = index;
-    mission.stageDef = stage;
+    const step = def.steps.nodes[id];
+    mission.path.push(id);
+    mission.step = id;
+    mission.stage = mission.path.length - 1;
+    mission.stageDef = step;
     mission.stageStart = simClock.now;
     mission.stageHold = 0;
     mission.alerted = false;
-    mission.type = stage.kind;
-    mission.kind = stage.marker === 'kill' ? 'kill' : stage.marker === 'phone' ? 'goto' : 'goto';
-    mission.objective = stage.objective || def.title;
+    mission.type = step.type;
+    mission.kind = step.marker === 'kill' ? 'kill' : 'goto';
+    mission.objective = step.objective || def.title;
     mission.title = mission.objective;
-    mission.retryStage = index;
 
-    if (stage.spawn) {
-        if (stage.spawn.truck) {
-            spawnEntity(stage.truck, stage.spawn.truck);
-            spawnEntity(stage.entity ?? 'van', stage.spawn.target);
-        } else {
-            spawnEntity(stage.entity ?? 'car', stage.spawn);
-        }
-    }
+    spawnAll(step);
 
-    const target = mission.entities[stage.entity ?? (stage.truck ? null : 'car')];
+    const target = mission.entities[step.target ?? (step.truck ? null : 'car')];
     if (target) mission.targetEntity = target;
 
-    const spot = resolveSpot(stage.spot ?? (stage.spawn && !stage.spawn.truck ? stage.spawn.spot : null));
+    // The marker sits on the step's location, or on the one entity it spawns (then rides along with it).
+    const handles = Object.values(step.spawn ?? {});
+    const spot = resolveLocation(step.at ?? (handles.length === 1 ? handles[0].at : null));
     if (spot) {
         mission.targetX = spot.x;
         mission.targetY = spot.y;
@@ -98,27 +102,19 @@ function prepareStage(index) {
         mission.targetZ = target.z ?? 0;
     }
 
-    mission.timer = stage.timeLimit ?? 0;
-    mission.deadline = stage.timeLimit ? simClock.now + stage.timeLimit : 0;
+    mission.timer = step.timerSec ?? 0;
+    mission.deadline = step.timerSec ? simClock.now + step.timerSec : 0;
 
-    applyEffects(stage.onStart);
+    applyEffects(step.onStart);
+    if (step.type === 'custom') HANDLERS[step.handlerId]?.start?.(api(0));
     updateHUD();
 }
 
-// Re-spawns the cars of every *earlier* stage when a retry resumes mid-mission: a delivery stage binds to the car its
-// theft stage spawned, so without this the resumed job would have nothing to deliver.
-function replaySpawns(index) {
+// Re-spawns the entities of every *earlier* step when a retry resumes mid-mission: a delivery step binds to the car its
+// theft step spawned, so without this the resumed job would have nothing to deliver.
+function replaySpawns(ids) {
     const def = mission.definition;
-    for (let i = 0; i < index; i++) {
-        const s = def.stages[i];
-        if (!s.spawn) continue;
-        if (s.spawn.truck) {
-            spawnEntity(s.truck, s.spawn.truck);
-            spawnEntity(s.entity ?? 'van', s.spawn.target);
-        } else {
-            spawnEntity(s.entity ?? 'car', s.spawn);
-        }
-    }
+    for (const id of ids) spawnAll(def.steps.nodes[id]);
 }
 
 /**
@@ -130,10 +126,10 @@ export function startMission(id, { retry = false } = {}) {
     if (!def) return false;
     clearMissionCars();
 
-    // Answering the phone after a failure resumes the stage you failed on, even without the explicit retry flag:
+    // Answering the phone after a failure resumes the step you failed on, even without the explicit retry flag:
     // `story.retry` is the player's intent to try again.
-    const resume = retry || (story.retry && story.retry.id === id);
-    const resumeStage = resume ? (story.retry?.stage ?? 0) : 0;
+    const saved = story.retry && story.retry.id === id ? story.retry : null;
+    const resume = retry || !!saved;
 
     mission.active = true;
     mission.id = id;
@@ -144,10 +140,20 @@ export function startMission(id, { retry = false } = {}) {
     mission.entities = {};
     mission.pins = [];
     mission.alerted = false;
-    replaySpawns(resumeStage);
-    prepareStage(resumeStage);
+    mission.step = null;
+    mission.stage = 0;
+    mission.stageDef = null;
+    mission.path = saved?.step ? saved.path.slice(0, -1) : [];
+    replaySpawns(mission.path);
+    const entry = saved?.step ?? (typeof def.steps.entry === 'string' ? def.steps.entry : null);
+    if (entry) prepareStep(entry);
+    else {
+        // A conditional entry resolves *after* the briefing, once its choices have set flags / knobs (updateMissions).
+        mission.objective = def.title;
+        mission.title = def.title;
+    }
 
-    const graph = resume && def.retry.intro ? def.retry.intro : def.briefing;
+    const graph = resume && def.retryIntro ? def.retryIntro : def.briefing;
     // A fresh start always briefs the player (the world resets on every page load, even though the seen-set persists);
     // only a retry resume skips an intro it has already played.
     if (graph && (!resume || !storySeen(graph))) {
@@ -177,27 +183,41 @@ function api(dt) {
         mission,
         now: simClock.now,
         dt,
-        spot: resolveSpot,
-        entity: (tag) => (tag ? (mission.entities[tag] ?? null) : null)
+        loc: resolveLocation,
+        entity: (handle) => (handle ? (mission.entities[handle] ?? null) : null),
+        fail: failStep
     };
 }
 
-export function advanceStage() {
-    const def = mission.definition;
-    if (!def) return;
-    const next = mission.stage + 1;
-    if (next >= def.stages.length) {
+// Moves along a `next` edge value (step id, conditional edge list, or null = the mission is complete).
+function enterNext(next) {
+    const id = routeNext(next, conditionCtx());
+    if (id == null) {
         completeMission();
         return;
     }
     mission.phase = 'active';
-    prepareStage(next);
+    prepareStep(id);
     emit(OP.banner, mission.objective, '', mission.kind === 'kill' ? '#d23a2a' : '#ffd400', 'job');
+}
+
+export function advanceStep() {
+    const step = mission.stageDef;
+    if (!mission.definition || !step) return;
+    enterNext(step.next);
+}
+
+// A step failed (timer, destroyed target, modifier, custom handler). An `optional` step is skipped: it follows `onFail`
+// when set, else `next`. Any other step fails the whole mission.
+function failStep(reason) {
+    const step = mission.stageDef;
+    if (step?.optional) enterNext(step.onFail ?? step.next);
+    else failMission(reason);
 }
 
 export function failMission(reason) {
     if (!mission.active) return;
-    story.retry = { id: mission.id, stage: mission.stage };
+    story.retry = { id: mission.id, step: mission.step, path: [...mission.path] };
     story.lastResult = 'failed';
     story.dirty = true;
     mission.phase = 'failed';
@@ -213,12 +233,12 @@ export function failMission(reason) {
 export function completeMission() {
     const def = mission.definition;
     if (!def) return;
+    applyEffects(def.rewards.effects); // flags, plus any add_money which joins the payout below
     const cash = def.rewards.cash + (mission.params.payout ?? 0);
     mission.active = false;
     mission.phase = 'idle';
     mission.completedCount++;
     if (!story.completed.includes(def.id)) story.completed.push(def.id);
-    for (const [k, v] of Object.entries(def.rewards.flags)) setFlag(k, v);
     story.lastResult = 'completed';
     story.lastCompleted = def.id;
     story.retry = null;
@@ -258,39 +278,51 @@ export function updateMissions(dt) {
         if (dlg.active) return;
         mission.phase = 'active';
     }
+    if (!mission.stageDef) {
+        // Conditional entry: the briefing is over, so its choices have set whatever the edges test.
+        enterNext(mission.definition.steps.entry);
+        return;
+    }
     if (mission.deadline) {
         mission.timer = Math.max(0, mission.deadline - simClock.now);
         if (mission.timer <= 0) {
-            failMission('TIME UP');
+            failStep('TIME UP');
             return;
         }
     }
-    const stage = mission.stageDef;
-    if (!stage) return;
+    const step = mission.stageDef;
 
-    if (stage.kind === 'talk') {
-        if (dlg.lastCompleted === stage.graph) {
+    if (step.type === 'talk_to_npc') {
+        if (dlg.lastCompleted === step.dialogueId) {
             dlg.lastCompleted = null;
-            advanceStage();
-        } else if (!dlg.active) openDialogue(stage.graph, { missionId: mission.id });
+            advanceStep();
+        } else if (!dlg.active) openDialogue(step.dialogueId, { missionId: mission.id });
         return;
     }
-    if (stage.failIf?.entityDestroyed) {
-        const t = mission.entities[stage.entity ?? 'car'];
+    if (step.failIf?.targetDestroyed) {
+        const t = mission.entities[step.target ?? 'car'];
         if (t && t.hp <= 0) {
-            failMission('THE TARGET WAS DESTROYED');
+            failStep('THE TARGET WAS DESTROYED');
             return;
         }
+    }
+    if (step.maxWanted != null && player.wanted > step.maxWanted) {
+        failStep('TOO MUCH HEAT');
+        return;
+    }
+    if (step.minHealthPct != null && (player.hp / player.maxHp) * 100 < step.minHealthPct) {
+        failStep('TOO BADLY HURT');
+        return;
     }
     // The marker rides along with a moving target (a stolen car, a boss, the tow truck).
     const t = mission.targetEntity;
-    if (t && stage.kind !== 'go_to' && stage.kind !== 'stunt_jump') {
+    if (t && step.type !== 'go_to' && step.type !== 'stunt_jump') {
         mission.targetX = t.x;
         mission.targetY = t.y;
         mission.targetLevel = t.level ?? 0;
         mission.targetZ = t.z ?? 0;
     }
-    if (evalStage(stage, api(dt))) advanceStage();
+    if (evalStep(step, api(dt))) advanceStep();
 }
 
 // --- TRIGGERS ---------------------------------------------------------------------------
@@ -303,16 +335,16 @@ export function nextPayphoneMission(phone) {
     const spot = payphoneSpotId(phone);
     const bound = spot ? missionForTrigger('payphone', spot) : null;
     if (bound) return bound;
-    return availableMissions().find((m) => m.trigger.kind === 'payphone') ?? null;
+    return availableMissions().find((m) => m.startTrigger.type === 'payphone') ?? null;
 }
 
 // The legacy payphone loop, preserved bit-for-bit: the ringing cadence is part of the golden-run event totals.
 function updatePayphones(dt) {
-    const jobs = availableMissions().filter((m) => m.trigger.kind === 'payphone');
+    const jobs = availableMissions().filter((m) => m.startTrigger.type === 'payphone');
     for (const ph of payphones) {
         // Stamped for the nav arrow / booth art: does this booth hand out work right now? (The renderer reads the flag
         // instead of importing the mission registry, which keeps the draw path free of the sim's module graph.)
-        ph.hasJob = jobs.some((m) => m.trigger.spot === payphoneSpotId(ph));
+        ph.hasJob = jobs.some((m) => triggerSpotId(m) === payphoneSpotId(ph));
         ph.ringPhase += dt;
         const d = Math.hypot(player.x - ph.x, player.y - ph.y);
         const ringing = ph.ringPhase % PHONE_RING_PERIOD < PHONE_RING_ON;
@@ -332,9 +364,9 @@ function updatePayphones(dt) {
 /** The available contact mission whose contact is within talking range, or null. */
 export function contactMissionNearby() {
     for (const m of missionList()) {
-        if (m.trigger.kind !== 'contact') continue;
+        if (m.startTrigger.type !== 'npc') continue;
         if (story.completed.includes(m.id) || !requiresMet(m)) continue;
-        const spot = resolveSpot(m.trigger.spot);
+        const spot = resolveLocation(triggerLocation(m));
         if (spot && Math.hypot(player.x - spot.x, player.y - spot.y) <= CONTACT_RANGE) return { mission: m, spot };
     }
     return null;
@@ -345,7 +377,7 @@ export function missionPrompt(touch = game.touchMode) {
     if (mission.active) return '';
     const near = contactMissionNearby();
     if (!near) return '';
-    const who = contactById(near.mission.giver);
+    const who = contactById(near.mission.giverId);
     return `${touch ? '[TAP]' : '[ENTER]'} TALK TO ${who ? who.name : 'CONTACT'}`;
 }
 
@@ -365,6 +397,8 @@ export function resetMissions() {
     mission.definition = null;
     mission.stageDef = null;
     mission.stage = 0;
+    mission.step = null;
+    mission.path = [];
     mission.type = '';
     mission.kind = '';
     mission.title = '';
@@ -378,7 +412,6 @@ export function resetMissions() {
     mission.completedCount = 0;
     mission.params = {};
     mission.failReason = '';
-    mission.retryStage = 0;
     dlg.active = false;
     dlg.graphId = null;
     dlg.nodeId = null;

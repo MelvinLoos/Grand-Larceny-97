@@ -127,3 +127,22 @@ export function spotLabel(id) {
         .replace(/[:-]/g, ' ')
         .toUpperCase();
 }
+
+/**
+ * Resolve a LocationRef (src/data schema) to `{ x, y, level, z }` in world pixels, or null when it cannot be placed:
+ * an unknown landmark, a world that is not built yet, or an `npc` ref (schedule lookup arrives in Phase 4).
+ *   landmark -> resolveSpot(id)   tile -> centre of the tile   rect -> centre of the rect (tile units, inclusive)
+ */
+export function resolveLocation(ref) {
+    if (!ref) return null;
+    switch (ref.type) {
+        case 'landmark':
+            return resolveSpot(ref.id);
+        case 'tile':
+            return { x: (ref.tx + 0.5) * TILE, y: (ref.ty + 0.5) * TILE, level: 0, z: 0 };
+        case 'rect':
+            return { x: ((ref.x0 + ref.x1 + 1) / 2) * TILE, y: ((ref.y0 + ref.y1 + 1) / 2) * TILE, level: 0, z: 0 };
+        default:
+            return null;
+    }
+}

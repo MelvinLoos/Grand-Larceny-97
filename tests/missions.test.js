@@ -17,26 +17,28 @@ function finishBriefing(sim, missions) {
 }
 
 describe('mission registry', () => {
-    it('has unique ids, known givers and requires/unlocks are exact inverses', async () => {
+    it('has unique ids, known givers and unlock conditions that only name real missions', async () => {
         const { missions, registry } = await open(false);
+        const { unlockSummary } = await import('../src/sim/missions/conditions.js');
         const all = registry.missionList();
         expect(new Set(all.map((m) => m.id)).size).toBe(all.length);
         for (const m of all) {
-            expect(missions.CONTACTS[m.giver]).toBeDefined();
-            for (const id of m.unlocks) {
-                const next = registry.missionById(id);
-                expect(next).toBeDefined();
-                expect([...next.requires.missions, ...next.requires.anyOf]).toContain(m.id);
-            }
+            expect(missions.CONTACTS[m.giverId]).toBeDefined();
+            const u = unlockSummary(m.unlockConditions);
+            for (const id of [...u.requires, ...u.anyOf]) expect(registry.missionById(id)).toBeDefined();
         }
     });
 
-    it('resolves every trigger and stage spot after buildCity()', async () => {
+    it('resolves every trigger and step location after buildCity()', async () => {
         const { missions, registry } = await open(false);
         for (const m of registry.missionList()) {
-            const spots = [m.trigger.spot];
-            for (const s of m.stages) spots.push(s.spot, s.spawn?.spot, s.spawn?.truck?.spot, s.spawn?.target?.spot);
-            for (const id of spots.filter(Boolean)) expect([id, missions.resolveSpot(id)]).not.toEqual([id, null]);
+            const refs = [m.startTrigger.at];
+            for (const s of Object.values(m.steps.nodes)) {
+                refs.push(s.at, ...Object.values(s.spawn ?? {}).map((sp) => sp.at));
+            }
+            for (const ref of refs.filter(Boolean)) {
+                expect([ref, missions.resolveLocation(ref)]).not.toEqual([ref, null]);
+            }
         }
     });
 
@@ -51,11 +53,15 @@ describe('mission registry', () => {
     it('supports anyOf / notFlags for faction branches', async () => {
         const { registry } = await open(false);
         const def = {
-            requires: {
-                missions: [],
-                anyOf: ['act1.pinkslip', 'act1.hookline'],
-                flags: {},
-                notFlags: { 'faction.dentist': 1 }
+            unlockConditions: {
+                type: 'all',
+                of: [
+                    {
+                        type: 'any',
+                        of: ['act1.pinkslip', 'act1.hookline'].map((id) => ({ type: 'mission_completed', id }))
+                    },
+                    { type: 'not', cond: { type: 'flag', key: 'faction.dentist' } }
+                ]
             }
         };
         const done = () => false;
@@ -162,7 +168,7 @@ describe('mission runner lifecycle', () => {
         car.hp = 0; // destroy the target: the delivery stage fails
         sim.tick(2);
         expect(mission.active).toBe(false);
-        expect(story.retry).toEqual({ id: 'act1.pinkslip', stage: 1 });
+        expect(story.retry).toEqual({ id: 'act1.pinkslip', step: 'deliver', path: ['steal', 'deliver'] });
         expect(missions.retryMission()).toBe(true);
         sim.tick(1);
         expect(mission.stage).toBe(1);
@@ -195,7 +201,7 @@ describe('fail, respawn and answer again', () => {
         expect(mission.active).toBe(false);
         expect(mission.phase).toBe('failed');
         expect(mission.failReason).toBe('WASTED!');
-        expect(story.retry).toEqual({ id: 'act1.pinkslip', stage: 0 });
+        expect(story.retry).toEqual({ id: 'act1.pinkslip', step: 'steal', path: ['steal'] });
 
         // Respawned on foot somewhere else: answering the nearest ringing booth must start work again.
         player.deadTimer = 0;
@@ -223,7 +229,7 @@ describe('fail, respawn and answer again', () => {
         sim.combat.damagePlayer(999);
         sim.tick(2);
         expect(mission.active).toBe(false);
-        expect(story.retry).toEqual({ id: 'act1.pinkslip', stage: 1 });
+        expect(story.retry).toEqual({ id: 'act1.pinkslip', step: 'deliver', path: ['steal', 'deliver'] });
 
         player.deadTimer = 0;
         player.inCar = null;
@@ -241,7 +247,7 @@ describe('fail, respawn and answer again', () => {
     it('hands the available payphone job out at any booth, not just the one it names', async () => {
         const { sim, missions } = await open();
         const runner = await import('../src/sim/missions/runner.js');
-        expect(missions.missionById('act1.pinkslip').trigger.spot).toBe('payphone:central-park-north');
+        expect(missions.missionById('act1.pinkslip').startTrigger.at.id).toBe('payphone:central-park-north');
         // The park booth is the named one; the Financial Plaza booth has no job of its own but still answers.
         expect(runner.nextPayphoneMission(sim.state.payphones[0])?.id).toBe('act1.pinkslip');
         expect(runner.nextPayphoneMission(sim.state.payphones[2])?.id).toBe('act1.pinkslip');

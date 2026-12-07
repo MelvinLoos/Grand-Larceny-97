@@ -511,7 +511,7 @@ function updateItems(nowSec, halfW, halfH) {
     for (const g of missionRings) g?.clear();
     if (mission.active) {
         const col = mission.kind === 'kill' ? ROUTE : HAZARD;
-        const drop = mission.type === 'deliver_car' || mission.type === 'tow_deliver';
+        const drop = mission.type === 'deliver_vehicle' || mission.type === 'tow_vehicle';
         const r = (drop ? 95 : 34) + Math.sin(nowSec * 6) * 4;
         const level = mission.targetLevel ?? 0;
         const g = missionRings[level] ?? missionRings[0];

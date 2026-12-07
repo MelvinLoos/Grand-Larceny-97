@@ -2,8 +2,9 @@ import { game, mission } from '../../state.js';
 import { addCrime } from '../../heat.js';
 import { OP, emit } from '../events.js';
 import { contactById, dialogueById } from './registry.js';
-import { resolveSpot, spotLabel } from './spots.js';
-import { addRep, markSeen, setFlag } from './story.js';
+import { evalCondition } from './conditions.js';
+import { resolveLocation, spotLabel } from './spots.js';
+import { addRep, conditionCtx, markSeen, setFlag } from './story.js';
 
 // --- DIALOGUE WALKER (headless) ---
 // The graph is data; this module walks it and applies effects. It never touches the DOM and never draws a random
@@ -16,10 +17,16 @@ export const dlg = {
     ctx: null
 };
 
+// The node the walker is on. A choice may carry a `when` condition (time of day, a flag, a briefing knob): hidden
+// choices are filtered out here so the shell's choice indexes and `dialogueChoose(index)` always agree. Nodes with no
+// gated choice are returned as-is (same object every call).
 export function dialogueNode() {
     if (!dlg.active) return null;
     const graph = dialogueById(dlg.graphId);
-    return graph ? (graph.nodes[dlg.nodeId] ?? null) : null;
+    const node = graph ? (graph.nodes[dlg.nodeId] ?? null) : null;
+    if (!node || !node.choices.some((c) => c.when)) return node;
+    const ctx = conditionCtx();
+    return { ...node, choices: node.choices.filter((c) => !c.when || evalCondition(c.when, ctx)) };
 }
 
 export function openDialogue(graphId, ctx = {}) {
@@ -43,38 +50,39 @@ function enterNode(id) {
     return node;
 }
 
-// Applies a list of effects. Used by dialogue choices and by a stage's `onStart`.
+// Applies a list of effects. Used by dialogue choices, a step's `onStart` and a mission's reward effects.
+// Effects the runtime does not implement yet (schema.js `implemented: false`) are ignored.
 export function applyEffects(effects = []) {
     for (const e of effects) {
         switch (e.type) {
-            case 'flag':
+            case 'set_flag':
                 setFlag(e.key, e.value ?? 1);
                 break;
-            case 'rep':
-                addRep(e.contact, e.delta ?? 0);
+            case 'add_respect':
+                addRep(e.npcId, e.amount ?? 0);
                 break;
             case 'mission_param':
                 mission.params[e.key] = e.delta != null ? (mission.params[e.key] ?? 0) + e.delta : e.value;
                 break;
-            case 'objective':
-                mission.params.objective = e.stage ?? null;
+            case 'set_objective':
+                mission.objective = e.text;
+                mission.title = e.text;
+                emit(OP.hudDirty);
                 break;
-            case 'reward':
-                mission.params.payout = (mission.params.payout ?? 0) + (e.cash ?? 0);
+            case 'add_money':
+                mission.params.payout = (mission.params.payout ?? 0) + (e.amount ?? 0);
                 break;
             case 'map_tip': {
-                const spot = resolveSpot(e.spot);
-                mission.params.tip = e.spot;
-                if (spot) emit(OP.pager, `MAP TIP: ${spotLabel(e.spot)} MARKED`);
+                const spot = resolveLocation(e.at);
+                const id = e.at?.type === 'landmark' ? e.at.id : null;
+                mission.params.tip = id;
+                if (spot) emit(OP.pager, `MAP TIP: ${id ? spotLabel(id) : 'LOCATION'} MARKED`);
                 break;
             }
             case 'bark':
                 emit(OP.bark, e.speaker, e.mood || 'neutral', e.text);
                 break;
-            case 'unlock':
-                setFlag(`unlocked:${e.id}`, 1);
-                break;
-            case 'heat': {
+            case 'add_wanted': {
                 const scale = e.scale ? (mission.params.heat ?? 1) : 1;
                 addCrime(e.source || 'scripted', { amount: (e.amount ?? 1) * scale });
                 break;
@@ -122,7 +130,7 @@ export function dialogueChoose(index) {
     const choice = node.choices[index];
     if (!choice) return null;
     applyEffects(choice.effects);
-    const target = choice.goto ?? choice.next ?? node.next ?? null;
+    const target = choice.next ?? node.next ?? null;
     if (target) return enterNode(target);
     closeOn(node);
     return null;
