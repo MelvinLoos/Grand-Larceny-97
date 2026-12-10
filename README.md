@@ -106,6 +106,16 @@ overhead a shipped build should not carry.
 
 Both are read once at boot and then held, so the HUD clock and the wet-road traction still agree with each other.
 
+### Mission Studio and its MCP server (dev only)
+
+The campaign is plain JSON in `src/data/` (schema: `src/sim/missions/schema.js`). Two dev-only tools edit it; neither is part of `npm run build`.
+
+- `npm run studio` opens the visual editor on http://localhost:5180. It shows changes made to the files while it is open: a file you have not edited reloads in place, and one with unsaved edits gets a notice (**Load theirs** / **Keep mine**).
+- `npm run studio:mcp` starts a stdio [MCP](https://modelcontextprotocol.io) server so an agent can author missions with the same guards (ETag conflict check, canonical formatting, validation, auto-layout). `.mcp.json` registers it for Claude Code (`claude mcp list` should show `mission-studio`); other clients run `node studio/mcp/index.mjs`. It works with or without `npm run studio`. The server only loads the schema at startup, so reconnect it (`/mcp` in Claude Code) after editing `schema.js` or the validator.
+    - Resources: `studio://schema`, `studio://world/spots`, `studio://campaign/roster`. Tools: `get_campaign_overview`, `get_mission`, `upsert_mission`, `patch_mission_graph`, `upsert_npc` / `upsert_flag` / `upsert_faction`, `auto_layout_graph`, `query_city_map`, `analyze_campaign_footprint`, `validate_campaign`, `sync_storyline_doc`. Prompts: `pitch_new_mission`, `author_dialogue_scene`, `audit_campaign`.
+    - Every write returns the validation issues for that file and what the write changed elsewhere. Only structural errors are refused; everything else saves as a draft. Run `sync_storyline_doc` (or `npm run missions:graph`) so `npm run missions:graph:check` stays green.
+    - `STUDIO_DATA_DIR` and `STUDIO_DOCS_FILE` redirect the data directory and the storyline doc (the tests use temp copies).
+
 ### Layout
 
 - `index.html` — markup (HUD, title screen, manual) and SVG icon sprite
@@ -121,6 +131,7 @@ Both are read once at boot and then held, so the HUD clock and the wet-road trac
 - `src/assets/sprites/` — optional PNG overrides (see `src/grime.js`)
 - `tests/` — Vitest suites (`golden`, `soak`, `traffic`, `missions`, …) and their snapshots
 - `e2e/` — Playwright smoke + dialogue specs, driven by `playwright.config.js`
+- `studio/` — dev-only Mission Studio: `src/` (React editor), `server/` (storage core, Vite API), `shared/` (layout + edit ops used by both), `mcp/` (the MCP server)
 - `scripts/` — `missions-graph.mjs` (storyline validator + `docs/storyline.md` generator)
 - `public/` — icons, social image, `robots.txt`
 

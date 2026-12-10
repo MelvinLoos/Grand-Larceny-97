@@ -390,11 +390,11 @@ export function mapCanvasPixels(vw, vh, dpr) {
     return { w: Math.max(1, Math.round(vw * r)), h: Math.max(1, Math.round(vh * r)), dpr: r };
 }
 
-// Landscape opens filling the full width (no side gutters); portrait / square uses a comfortable overview that still
-// lets the island breathe. min stays fit*0.92, so pinching out returns to the whole-city view.
+// Opens on the whole city, never cropped: the island fits the short axis, so every edge (and the water margin on the long
+// axis) stays on screen. Pan / zoom from there; min stays fit*0.92.
 export function mapDefaultZoom(vw, vh) {
-    const { fit, fill, min, max } = mapZoomLimits(vw, vh);
-    return clamp(vw > vh ? fill : fit * 1.15, min, max);
+    const { fit, min, max } = mapZoomLimits(vw, vh);
+    return clamp(fit, min, max);
 }
 
 // Keep the island on screen: once the view is wider/taller than the world (+margin), centre that axis instead.
@@ -414,9 +414,9 @@ export function clampMapView(v) {
     return { zoom, cx, cy, vw: v.vw, vh: v.vh };
 }
 
-// Smart initial framing: default zoom, centred on the player, clamped so the city + water margin stay framed.
-export function computeInitialMapView(vw, vh, px, py) {
-    return clampMapView({ zoom: mapDefaultZoom(vw, vh), cx: px, cy: py, vw, vh });
+// Initial framing: the whole city, centred. (The recenter button still flies to the player.)
+export function computeInitialMapView(vw, vh) {
+    return clampMapView({ zoom: mapDefaultZoom(vw, vh), cx: WORLD_SIZE / 2, cy: WORLD_SIZE / 2, vw, vh });
 }
 
 // Cursor-anchored zoom: the world point under (sx, sy) stays fixed under it.
@@ -797,7 +797,7 @@ export function openCityMap() {
     refreshSurfaces(); // HIGH SCORE / BEST WALLET header
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    mapView = computeInitialMapView(vw, vh, player.x, player.y);
+    mapView = computeInitialMapView(vw, vh);
     mapKeysHeld.clear();
     mapPointers.clear();
     mapPair = null;

@@ -42,8 +42,30 @@ export default [
         rules: { 'no-unused-vars': ['warn', { args: 'none', varsIgnorePattern: '^[A-Z_]' }] }
     },
     {
-        files: ['studio/server/**/*.js', 'vite.studio.config.js'],
+        files: ['studio/server/**/*.js', 'studio/mcp/**/*.{js,mjs}', 'vite.studio.config.js'],
         languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: globals.node }
+    },
+    {
+        // The game bundle must never reach into the dev-only Studio or its MCP/zod dependencies (they are devDependencies).
+        files: ['src/**/*.js'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            group: ['@modelcontextprotocol/*', 'zod', 'zod/*', '**/studio/**', '**/scripts/**'],
+                            message: 'src/ is the shipped game: it may not import dev-only code (Studio, MCP, scripts).'
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+    {
+        // Pure helpers imported by both the browser Studio and the Node servers: no globals of either kind.
+        files: ['studio/shared/**/*.js'],
+        languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: {} }
     },
     {
         files: ['public/sw-*.js'],
