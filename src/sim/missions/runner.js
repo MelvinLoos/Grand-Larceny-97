@@ -7,6 +7,7 @@ import { worldClock } from '../worldclock.js';
 import { resetScheduledNpcs, updateScheduledNpcs } from '../npcs.js';
 import { audio } from '../audio.js';
 import { OP, emit } from '../events.js';
+import { openRolodex, phoneHasFavors, rolodex } from '../consequences/rolodex.js';
 import { resetSites } from '../consequences/sites.js';
 import { modsFor } from '../consequences/world.js';
 import { updateCalls } from './calls.js';
@@ -300,6 +301,11 @@ export function completeMission() {
 }
 
 export function updateMissions(dt) {
+    if (rolodex.pending && !dlg.active) {
+        const id = rolodex.pending;
+        rolodex.pending = null;
+        if (!mission.active) startMission(id);
+    }
     // A death flags the mission 'aborted' but leaves it active (combat.js never touches mission state beyond that).
     // Resolve it here *before* the active-branch, otherwise the mission stays active forever: no payphone can be
     // answered, the booth art stays grey and the HUD job line never clears.
@@ -411,6 +417,7 @@ function updatePayphones(dt) {
         if (ringing && !ph.wasRinging) audio.phoneRing(ph.x, ph.y);
         ph.wasRinging = ringing;
         if (!player.inCar && d < 44 && player.deadTimer <= 0) {
+            if (phoneHasFavors(payphoneSpotId(ph))) continue; // a booth with favors waits for the player to choose (Rolodex)
             const m = nextPayphoneMission(ph);
             if (m) {
                 audio.hushPhones();
@@ -432,8 +439,18 @@ export function contactMissionNearby() {
     return null;
 }
 
+/** The booth the player stands at (on foot, within reach) that has unlocked favors, or null. */
+function favorPhoneNearby() {
+    if (player.inCar || player.deadTimer > 0) return null;
+    for (const ph of payphones) {
+        if (Math.hypot(player.x - ph.x, player.y - ph.y) < 44 && phoneHasFavors(payphoneSpotId(ph))) return ph;
+    }
+    return null;
+}
+
 /** Contextual prompt for the HUD: `[ENTER] TALK TO THE DENTIST`, or ''. */
 export function missionPrompt(touch = game.touchMode) {
+    if (favorPhoneNearby() && !dlg.active) return `${touch ? '[TAP]' : '[ENTER]'} USE PAYPHONE`;
     if (mission.active) return '';
     const near = contactMissionNearby();
     if (!near) return '';
@@ -443,6 +460,11 @@ export function missionPrompt(touch = game.touchMode) {
 
 /** Context action hook: true when the press was consumed by starting a contact mission. */
 export function storyContextAction() {
+    const ph = favorPhoneNearby();
+    if (ph && !dlg.active) {
+        const job = mission.active ? null : nextPayphoneMission(ph);
+        return openRolodex(payphoneSpotId(ph), job);
+    }
     const near = contactMissionNearby();
     if (!near) return false;
     return startMission(near.mission.id);

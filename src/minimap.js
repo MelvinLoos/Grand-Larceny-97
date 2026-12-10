@@ -4,7 +4,7 @@ import { DISTRICTS } from './districts.js';
 import { HAZARD, INK, PAPER, ROUTE, WATER } from './palette.js';
 import { RIVER } from './river.js';
 import { barge } from './sim/barge.js';
-import { bays, game, mission, pad as gamepad, payphones, player } from './state.js';
+import { bays, cars, game, mission, pad as gamepad, payphones, player } from './state.js';
 import { BAY_INFO } from './shops.js';
 import { INTERIORS, LANDMARK_INTERIORS } from './interiors.js';
 import { SAFEHOUSES } from './safehouses.js';
@@ -55,6 +55,7 @@ const ICONS = () => [
         y: (h.rect.y0 + h.rect.y1) / 2,
         kind: h.owned ? 'safehouse' : 'safehouse_buy'
     })),
+    ...cars.filter((c) => c.clean && !c.driver && c.hp > 0).map((c) => ({ x: c.x, y: c.y, kind: 'cleancar' })),
     { x: RIVER.star.x, y: RIVER.star.y, kind: 'stunt' },
     { x: barge.x, y: barge.y, kind: 'barge' },
     ...(mission.active ? [{ x: mission.targetX, y: mission.targetY, kind: 'target' }] : []),
@@ -131,6 +132,20 @@ export function drawIcon(g, kind, x, y, r, t) {
         g.closePath();
         g.fill();
         g.strokeStyle = INK;
+        g.lineWidth = 1.5;
+        g.stroke();
+        return;
+    }
+    if (kind === 'cleancar') {
+        g.fillStyle = '#19c39a';
+        g.beginPath();
+        g.moveTo(x, y - r);
+        g.lineTo(x + r, y);
+        g.lineTo(x, y + r);
+        g.lineTo(x - r, y);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = PAPER;
         g.lineWidth = 1.5;
         g.stroke();
         return;

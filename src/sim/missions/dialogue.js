@@ -1,5 +1,7 @@
 import { game, mission } from '../../state.js';
 import { addCrime, setWanted } from '../../heat.js';
+import { useFavor } from '../consequences/favors.js';
+import { rolodex } from '../consequences/rolodex.js';
 import { addApb, clearApb } from '../consequences/world.js';
 import { OP, emit } from '../events.js';
 import { contactById, dialogueById } from './registry.js';
@@ -97,6 +99,13 @@ export function applyEffects(effects = []) {
                 break;
             case 'clear_apb':
                 clearApb(e.model);
+                break;
+            // Rolodex menu choices (runtime-built graphs only; never in mission data)
+            case 'use_favor':
+                useFavor(e.favorId);
+                break;
+            case 'answer_briefing':
+                rolodex.pending = e.missionId;
                 break;
             case 'spawn_entity':
                 // an effect (here, or in a choice) can only place something into a mission that is running

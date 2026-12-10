@@ -1,4 +1,4 @@
-import { mission, player, story } from '../../state.js';
+import { heat, mission, player, story } from '../../state.js';
 import { simClock } from '../clock.js';
 import { worldClock } from '../worldclock.js';
 
@@ -21,6 +21,8 @@ export function resetStory() {
     story.apbs = [];
     story.favorCooldowns = {};
     story.counters = {};
+    heat.freeze = null;
+    heat.deferred.length = 0;
     story.rev++; // never reset to 0: a re-evaluation must always see a different number
 }
 

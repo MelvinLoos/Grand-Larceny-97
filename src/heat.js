@@ -5,7 +5,7 @@ import { addCar, createCar } from './entities.js';
 import { setWantedCooling, showPager, updateHUD } from './feedback.js';
 import { cars, heat, mission, peds, player, roadblocks } from './state.js';
 import { simClock } from './sim/clock.js';
-import { modsAt } from './sim/consequences/world.js';
+import { boroughAtPoint, modsAt } from './sim/consequences/world.js';
 import { simRand } from './sim/rng.js';
 import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
@@ -130,6 +130,12 @@ function onAvenue(x, y) {
     return t === T_ROAD_H || t === T_ROAD_V || t === T_ROAD_X || t === T_PAVEMENT;
 }
 
+// A bribed dispatcher (favor: bribe_dispatch) adds no heat for a while, in its borough or everywhere
+const frozen = () =>
+    !!heat.freeze &&
+    simClock.now < heat.freeze.until &&
+    (heat.freeze.borough === 'all' || heat.freeze.borough === boroughAtPoint(player.x, player.y));
+
 // --- WANTED SYSTEM ---
 // cat: key of CRIMES; opts: { x, y } where it happened, { amount } for scripted mission heat
 export function addCrime(cat, opts = {}) {
@@ -156,7 +162,7 @@ export function addCrime(cat, opts = {}) {
 }
 
 function commitCrime(def, optAmount, mods) {
-    if (player.deadTimer > 0) return;
+    if (player.deadTimer > 0 || frozen()) return;
     const curve = missionCurve();
     let amount = optAmount != null ? optAmount : def.amt * curve.mult;
 
@@ -178,7 +184,7 @@ function commitCrime(def, optAmount, mods) {
 
 // Slow heat that is not a crime event (an APB sighting, a curfew breach): no debounce, no sound per call, capped at `ceil`.
 export function trickleHeat(amount, ceil = 4) {
-    if (player.deadTimer > 0 || amount <= 0) return;
+    if (player.deadTimer > 0 || amount <= 0 || frozen()) return;
     const before = Math.floor(player.wanted);
     if (player.probation > 0) {
         amount += player.probationWanted;
