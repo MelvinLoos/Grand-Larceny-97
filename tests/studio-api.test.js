@@ -118,8 +118,8 @@ describe('studio api: reading', () => {
         expect(r.body.meta.etags.npcs).toMatch(/^"[0-9a-f]{40}"$/);
         expect(r.body.meta.etags.world).toMatch(/^"[0-9a-f]{40}"$/);
         expect(r.body.meta.etags.favors).toMatch(/^"[0-9a-f]{40}"$/);
-        expect(r.body.world.patches).toEqual({});
-        expect(r.body.favors.favors).toEqual({});
+        expect(Object.keys(r.body.world.patches)).toContain('hookline-scar');
+        expect(Object.keys(r.body.favors.favors)).toContain('dentist-bridge');
         expect(r.body.meta.etags.missions['act1.pinkslip']).toMatch(/^"[0-9a-f]{40}"$/);
         const m = await get('/missions/act1.pinkslip');
         expect(m.headers.ETag).toBe(r.body.meta.etags.missions['act1.pinkslip']);
@@ -219,7 +219,7 @@ describe('studio api: world.json and favors.json', () => {
         bad.patches = [];
         const refused = await api.handle(req('PUT', '/world', { body: bad, headers: { 'if-match': r.headers.ETag } }));
         expect(refused.status).toBe(422);
-        expect(JSON.parse(await read('world.json')).patches).toEqual({});
+        expect(Array.isArray(JSON.parse(await read('world.json')).patches)).toBe(false); // untouched on disk
         expect((await readdir(dir)).filter((f) => f.endsWith('.tmp'))).toEqual([]);
     });
 });

@@ -47,6 +47,7 @@ const HW = BARGE_W / 2; // 66
 export const HOLD_GAP = 170; // bow-to-bridge gap while waiting for the leaves
 const REQUEST_DIST = 780; // bow-to-bridge gap at which the bridge is asked to lift
 const CLEAR_MARGIN = 180; // stern must be this far past the far edge before the leaves may come down
+const HELD_ROUTE_COST = 400; // a bridge held up on purpose: police route round it (finite, so the flow field never strands them)
 export const BRIDGE_OPEN_COST = 45; // extra flow-field cost per tile of the opening bridge
 const HORN_EVERY = 6;
 const BERTH_SNAP = 6; // px: the exponential brake asymptotes ~4 px short, so the berth "arrival" is a small disc
@@ -207,6 +208,7 @@ export function resetBarge() {
         b.phase = BRIDGE_PHASE.CLOSED;
         b.timer = 0;
         b.lift01 = 0;
+        b.holdUntil = 0;
     }
     liftAtRow.fill(0);
     routeCost.fill(0);
@@ -315,6 +317,7 @@ function setPhase(b, phase) {
     // arms are down from WARNING through LOWERING; a smashed arm comes back intact for the next lift
     if (phase === BRIDGE_PHASE.CLOSED) {
         b.lift01 = 0;
+        b.holdUntil = 0;
         for (const g of b.gates) g.open = true;
     } else {
         for (const g of b.gates) {
@@ -324,8 +327,31 @@ function setPhase(b, phase) {
         if (phase === BRIDGE_PHASE.WARNING) audio.bridgeBell(b.x, b.y);
     }
     liftAtRow[b.row] = b.lift01;
-    routeCost[b.row] = phase === BRIDGE_PHASE.CLOSED ? 0 : BRIDGE_OPEN_COST;
+    routeCost[b.row] =
+        phase === BRIDGE_PHASE.CLOSED ? 0 : b.holdUntil > simClock.now ? HELD_ROUTE_COST : BRIDGE_OPEN_COST;
 }
+
+/**
+ * Raise a bascule on purpose (a favor, or a betrayal): the normal WARNING -> LIFTING -> OPEN sequence, then held open until
+ * `holdSec` have passed. A bridge that is already up has its hold extended. Refused while another bridge is open, as for the barge.
+ */
+export function forceBridge(row, holdSec) {
+    const b = bridgeByRow[row];
+    if (!b) return false;
+    const until = simClock.now + BASCULE_WARN_SEC + BASCULE_LIFT_SEC + holdSec;
+    if (b.phase !== BRIDGE_PHASE.CLOSED) {
+        if (b.phase === BRIDGE_PHASE.LOWERING) return false; // already coming down: ask again in a moment
+        b.holdUntil = Math.max(b.holdUntil || 0, until);
+        routeCost[row] = HELD_ROUTE_COST;
+        return true;
+    }
+    if (bridgeOpenCount() > 0) return false;
+    b.holdUntil = until;
+    setPhase(b, BRIDGE_PHASE.WARNING);
+    return true;
+}
+
+export const bridgeHeld = (row) => (bridgeByRow[row]?.holdUntil || 0) > simClock.now;
 
 export function requestBridge(row) {
     const b = bridgeByRow[row];
@@ -341,10 +367,25 @@ function sternCleared(b) {
     return (stern - far) * barge.dir >= CLEAR_MARGIN;
 }
 
+// The barge's bow has reached this bridge and its stern has not cleared it: the leaves must not come down on it
+function bargeOnSpan(b) {
+    if (barge.state !== 'SAIL') return false;
+    const bow = barge.y + barge.dir * HL;
+    const near = barge.dir > 0 ? b.row * TILE : (b.row + 1) * TILE;
+    return (bow - near) * barge.dir > -CLEAR_MARGIN && !sternCleared(b);
+}
+
 function stepBridges(dt) {
     for (const b of BRIDGES) {
         if (b.phase === BRIDGE_PHASE.CLOSED) continue;
         // the leaves come down the moment the barge is clear, so the next crossing is not starved
+        // raised on purpose: stay up until the hold lapses (then the normal rules lower it, never onto a crossing barge)
+        if (b.phase === BRIDGE_PHASE.OPEN && b.holdUntil > simClock.now) {
+            b.lift01 = 0.85;
+            b.timer = BASCULE_OPEN_SEC;
+            liftAtRow[b.row] = b.lift01;
+            continue;
+        }
         if (b.phase === BRIDGE_PHASE.OPEN && sternCleared(b)) {
             setPhase(b, BRIDGE_PHASE.LOWERING);
             continue;
@@ -362,7 +403,7 @@ function stepBridges(dt) {
                 break;
             case BRIDGE_PHASE.OPEN:
                 b.lift01 = 0.85;
-                if (b.timer >= BASCULE_OPEN_SEC) next = BRIDGE_PHASE.LOWERING;
+                if (b.timer >= BASCULE_OPEN_SEC && !bargeOnSpan(b)) next = BRIDGE_PHASE.LOWERING;
                 break;
             case BRIDGE_PHASE.LOWERING:
                 b.lift01 = 0.85 - 0.7 * smooth01(b.timer / BASCULE_LOWER_SEC);

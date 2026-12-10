@@ -15,7 +15,8 @@ import {
 import { DISTRICTS, districtAtTile } from '../../src/districts.js';
 import { buildCity } from '../../src/city.js';
 import { seed } from '../../src/sim/rng.js';
-import { consequenceWorld as buildConsequenceWorld } from '../../src/world/services.js';
+import { baselineOf } from '../../src/sim/consequences/patches.js';
+import { consequenceWorld as buildConsequenceWorld, setBaselineReader } from '../../src/world/services.js';
 import { isRoadTileType } from '../../src/world/lanes.js';
 import { highway, mapGrid } from '../../src/world/grid.js';
 
@@ -84,5 +85,6 @@ export function tileAt(tx, ty) {
 /** What the world / favor rule checks need to know about the built city (services, compounds, tile facts...). */
 export function consequenceWorld() {
     ensureCity();
+    setBaselineReader(baselineOf); // geometry checks always see the unpatched city, even under a Simulate Flags preview
     return buildConsequenceWorld();
 }

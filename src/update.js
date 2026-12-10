@@ -80,6 +80,8 @@ import { applyRespawn } from './respawn.js';
 import { updateRiver, surfaceAt, surfaceBelow } from './river.js';
 import { barge, bargeContainerResolve, hullAt, onPier, stepRiver } from './sim/barge.js';
 import { updateEnforcement } from './sim/consequences/enforcement.js';
+import { updateFavors } from './sim/consequences/favors.js';
+import { updateSites } from './sim/consequences/sites.js';
 import { updateWorldRules } from './sim/consequences/world.js';
 import { updatePuddleSplash, updateTireSpray } from './sim/spray.js';
 import {
@@ -663,6 +665,8 @@ export function update(dt) {
     // Heat: line-of-sight cooldown, capped pursuit dispatch, roadblocks, spike strips, ambulances & fire trucks
     updateHeat(dt);
     updateEnforcement(dt); // APB sightings and borough curfews
+    updateFavors(); // a revoked favor's retaliation
+    updateSites(); // gate guards and bridge checkpoints (only while a rule is active and the player is near)
     updateRoadblocks(dt);
     updateSpikes();
     updateEmergency(dt);

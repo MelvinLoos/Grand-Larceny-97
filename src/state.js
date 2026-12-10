@@ -85,6 +85,7 @@ export const heat = {
     illum: 1, // last measured illumination at the player (0..1, night stealth)
     vis: 1, // last visibility multiplier applied to police sight / witness range
     roadblockCd: 0,
+    freeze: null, // a bribed dispatcher: { until: simClock.now, borough } while no heat is added
     deferred: [] // minor crimes held back by a borough's crimeDelaySec: [{ cat, x, y, amount, at }]
 };
 

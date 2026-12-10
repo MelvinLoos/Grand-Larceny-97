@@ -5,14 +5,34 @@
     "act": 1,
     "status": "live",
     "giverId": "mama-volta",
-    "unlockConditions": { "type": "all", "of": [] },
-    "startTrigger": { "type": "payphone", "at": { "type": "landmark", "id": "payphone:central-park-north" } },
+    "unlockConditions": {
+        "type": "all",
+        "of": []
+    },
+    "startTrigger": {
+        "type": "payphone",
+        "at": {
+            "type": "landmark",
+            "id": "payphone:central-park-north"
+        }
+    },
     "briefing": "intro",
     "retryIntro": "retry",
     "rewards": {
         "cash": 10000,
         "score": 10000,
-        "effects": [{ "type": "set_flag", "key": "faction.volta", "value": 1 }]
+        "effects": [
+            {
+                "type": "set_flag",
+                "key": "faction.volta",
+                "value": 1
+            },
+            {
+                "type": "add_apb",
+                "model": "hellcrab",
+                "durationHours": 6
+            }
+        ]
     },
     "steps": {
         "entry": "steal",
@@ -26,12 +46,19 @@
                     "car": {
                         "entity": "vehicle",
                         "model": "hellcrab",
-                        "at": { "type": "landmark", "id": "hub:velvet-lounge" },
+                        "at": {
+                            "type": "landmark",
+                            "id": "hub:velvet-lounge"
+                        },
                         "color": "#e2559b"
                     }
                 },
                 "onStart": [
-                    { "type": "banner", "title": "NEW JOB: STEAL THE PINK HELLCRAB", "sub": "FOLLOW THE GOLD ARROW" },
+                    {
+                        "type": "banner",
+                        "title": "NEW JOB: STEAL THE PINK HELLCRAB",
+                        "sub": "FOLLOW THE GOLD ARROW"
+                    },
                     {
                         "type": "pager",
                         "text": "MAMA VOLTA: STEAL THE PINK HELLCRAB GTS & BRING IT TO THE HARBOR YARD!"
@@ -44,13 +71,26 @@
                 "objective": "DELIVER CAR TO THE HARBOR YARD DROP-OFF!",
                 "marker": "goto",
                 "target": "car",
-                "at": { "type": "landmark", "id": "harbor-drop" },
+                "at": {
+                    "type": "landmark",
+                    "id": "harbor-drop"
+                },
                 "radiusPx": 95,
                 "timerSec": 180,
-                "failIf": { "targetDestroyed": true },
+                "failIf": {
+                    "targetDestroyed": true
+                },
                 "onStart": [
-                    { "type": "add_wanted", "amount": 1, "source": "scripted" },
-                    { "type": "banner", "title": "DELIVER IT", "sub": "FOLLOW THE GOLD ARROW TO THE HARBOR YARD" },
+                    {
+                        "type": "add_wanted",
+                        "amount": 1,
+                        "source": "scripted"
+                    },
+                    {
+                        "type": "banner",
+                        "title": "DELIVER IT",
+                        "sub": "FOLLOW THE GOLD ARROW TO THE HARBOR YARD"
+                    },
                     {
                         "type": "pager",
                         "text": "CAR ALARM! NBPD IS SENDING A CRUISER - LOSE 'EM IN THE ALLEYS & DELIVER TO THE HARBOR YARD!"
@@ -76,34 +116,61 @@
                         {
                             "id": "clean",
                             "label": "CLEAN RUN",
-                            "hint": "HALF THE HEAT · $10,000",
-                            "effects": [{ "type": "mission_param", "key": "heat", "value": 0.5 }],
+                            "hint": "HALF THE HEAT \u00b7 $10,000",
+                            "effects": [
+                                {
+                                    "type": "mission_param",
+                                    "key": "heat",
+                                    "value": 0.5
+                                }
+                            ],
                             "next": "go"
                         },
                         {
                             "id": "hot",
                             "label": "HOT WHEELS",
-                            "hint": "1 STAR · +$2,000",
+                            "hint": "1 STAR \u00b7 +$2,000",
                             "effects": [
-                                { "type": "mission_param", "key": "heat", "value": 1 },
-                                { "type": "mission_param", "key": "payout", "delta": 2000 }
+                                {
+                                    "type": "mission_param",
+                                    "key": "heat",
+                                    "value": 1
+                                },
+                                {
+                                    "type": "mission_param",
+                                    "key": "payout",
+                                    "delta": 2000
+                                }
                             ],
                             "next": "go"
                         },
-                        { "id": "tip", "label": "WHERE EXACTLY?", "hint": "MAP TIP", "next": "tip" }
+                        {
+                            "id": "tip",
+                            "label": "WHERE EXACTLY?",
+                            "hint": "MAP TIP",
+                            "next": "tip"
+                        }
                     ]
                 },
                 "tip": {
                     "speaker": "mama-volta",
                     "mood": "neutral",
                     "lines": ["THE VELVET LOUNGE, RED LIGHT MIDTOWN. ASK FOR THE BACK ALLEY. LOOK FOR THE PINK PAINT."],
-                    "effects": [{ "type": "map_tip", "at": { "type": "landmark", "id": "hub:velvet-lounge" } }],
+                    "effects": [
+                        {
+                            "type": "map_tip",
+                            "at": {
+                                "type": "landmark",
+                                "id": "hub:velvet-lounge"
+                            }
+                        }
+                    ],
                     "next": "go"
                 },
                 "go": {
                     "speaker": "mama-volta",
                     "mood": "smirk",
-                    "lines": ["DON’T SCRATCH IT. AND DON’T BRING COPS TO MY YARD."],
+                    "lines": ["DON\u2019T SCRATCH IT. AND DON\u2019T BRING COPS TO MY YARD."],
                     "completes": true
                 }
             }

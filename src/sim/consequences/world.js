@@ -3,6 +3,7 @@ import { story } from '../../state.js';
 import { conditionCtx } from '../missions/story.js';
 import { worldClock } from '../worldclock.js';
 import { defs } from './data.js';
+import { patchesPending, syncPatches } from './patches.js';
 import { NEUTRAL_MODS, evaluateWorld, mergeServiceState, targetMatches } from './evaluate.js';
 import { BOROUGHS } from './schema.js';
 
@@ -18,12 +19,26 @@ const serviceCache = new Map();
 /** Re-evaluates when the story or the hour moved. Returns true when something was recomputed. */
 export function updateWorldRules() {
     const hour = Math.floor(worldClock.tod());
-    if (story.rev === rules.rev && hour === rules.hour) return false;
+    if (story.rev === rules.rev && hour === rules.hour) {
+        // a gate or patch that could not re-solidify (someone standing on it) retries every tick
+        if (patchesPending()) applyPatches();
+        return false;
+    }
     rules.rev = story.rev;
     rules.hour = hour;
     rules.current = evaluateWorld(defs, conditionCtx());
     serviceCache.clear();
+    applyPatches();
     return true;
+}
+
+function applyPatches() {
+    // an allied compound's gate is a patch too: its solid tiles open to a drive-through while whenOpen holds
+    const gates = Object.entries(rules.current.gates)
+        .filter(([, g]) => g.open)
+        .map(([id]) => ({ id: `gate:${id}`, mode: 'gate_open', rect: defs.world.gates[id].at }));
+    const active = [...rules.current.patches, ...gates];
+    syncPatches(active, active.map((p) => `${p.id}:${p.mode}:${JSON.stringify(p.rect)}`).join('|'));
 }
 
 /** The last evaluation (fresh). */

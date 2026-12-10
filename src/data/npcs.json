@@ -38,7 +38,20 @@
                 "type": "landmark",
                 "id": "safehouse:sh-midtown"
             },
-            "schedule": []
+            "schedule": [
+                {
+                    "startHour": 0,
+                    "endHour": 0,
+                    "location": {
+                        "type": "landmark",
+                        "id": "safehouse:sh-harbor"
+                    },
+                    "when": {
+                        "type": "flag",
+                        "key": "faction.volta"
+                    }
+                }
+            ]
         },
         "cousin-ricky": {
             "name": "COUSIN RICKY",

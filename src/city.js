@@ -21,6 +21,7 @@ import {
     isSidewalkTile,
     isSolidTile
 } from './config.js';
+import { resetPatches } from './sim/consequences/patches.js';
 import { D_MIDTOWN, DISTRICTS, buildingMeta, containerMeta, districtAtTile, pickWeighted } from './districts.js';
 import { carveRiver, lowBarrierAt, sealBarriers, surfaceAt } from './river.js';
 import { bargeContainerSolid, bridgeTileCost } from './sim/barge.js';
@@ -1284,6 +1285,7 @@ export function buildCity() {
 
     // 1. Base grid: sea, promenade strip, avenues, bare block interiors
     resetGrid();
+    resetPatches(); // a rebuilt city has no scars
     for (let y = 0; y < MAP_SIZE; y++) {
         for (let x = 0; x < MAP_SIZE; x++) {
             if (x === 0 || y === 0 || x === MAP_SIZE - 1 || y === MAP_SIZE - 1) mapGrid[y][x] = T_WATER;

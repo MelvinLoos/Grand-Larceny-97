@@ -4,7 +4,7 @@ import { DISTRICTS } from './districts.js';
 import { HAZARD, INK, PAPER, ROUTE, WATER } from './palette.js';
 import { RIVER } from './river.js';
 import { barge } from './sim/barge.js';
-import { bays, game, mission, pad as gamepad, payphones, player } from './state.js';
+import { bays, cars, game, mission, pad as gamepad, payphones, player } from './state.js';
 import { BAY_INFO } from './shops.js';
 import { INTERIORS, LANDMARK_INTERIORS } from './interiors.js';
 import { SAFEHOUSES } from './safehouses.js';
@@ -12,9 +12,22 @@ import { simClock } from './sim/clock.js';
 import { trophyPos } from './sim/trophy.js';
 import { refreshSurfaces } from './records.js';
 import { PX, bakeCityCanvas } from './citybake.js';
+import { tileDirty } from './world/grid.js';
 
 // --- RADAR + FOLD-OUT CITY MAP ---
 let bake = null;
+let bakeVersion = 0;
+// A world scar changed tiles (patches.js): the next draw re-bakes the radar and the fold-out map once.
+export const invalidateCityBake = () => {
+    bake = null;
+};
+const freshBake = () => {
+    if (bakeVersion !== tileDirty.version) {
+        bakeVersion = tileDirty.version;
+        bake = null;
+    }
+    return (bake ||= bakeCityCanvas(document.createElement('canvas')));
+};
 
 const ICONS = () => [
     ...bays.map((b) => ({ x: b.x, y: b.y, kind: b.type })),
@@ -42,6 +55,7 @@ const ICONS = () => [
         y: (h.rect.y0 + h.rect.y1) / 2,
         kind: h.owned ? 'safehouse' : 'safehouse_buy'
     })),
+    ...cars.filter((c) => c.clean && !c.driver && c.hp > 0).map((c) => ({ x: c.x, y: c.y, kind: 'cleancar' })),
     { x: RIVER.star.x, y: RIVER.star.y, kind: 'stunt' },
     { x: barge.x, y: barge.y, kind: 'barge' },
     ...(mission.active ? [{ x: mission.targetX, y: mission.targetY, kind: 'target' }] : []),
@@ -118,6 +132,20 @@ export function drawIcon(g, kind, x, y, r, t) {
         g.closePath();
         g.fill();
         g.strokeStyle = INK;
+        g.lineWidth = 1.5;
+        g.stroke();
+        return;
+    }
+    if (kind === 'cleancar') {
+        g.fillStyle = '#19c39a';
+        g.beginPath();
+        g.moveTo(x, y - r);
+        g.lineTo(x + r, y);
+        g.lineTo(x, y + r);
+        g.lineTo(x - r, y);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = PAPER;
         g.lineWidth = 1.5;
         g.stroke();
         return;
@@ -329,7 +357,7 @@ let radarCtx = null;
 export function drawRadar(nowSec) {
     const cv = document.getElementById('radar');
     if (!cv || game.state === 'title') return;
-    bake ||= bakeCityCanvas(document.createElement('canvas'));
+    freshBake();
     const W = cv.width;
     radarCtx ||= cv.getContext('2d');
     const g = radarCtx;
@@ -552,7 +580,7 @@ function drawCityMap(now) {
         mapView = clampMapView(mapView);
     }
 
-    bake ||= bakeCityCanvas(document.createElement('canvas'));
+    freshBake();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#0f2d40'; // deep harbour water behind the island
     g.fillRect(0, 0, vw, vh);
