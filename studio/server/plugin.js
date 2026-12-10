@@ -21,7 +21,9 @@ export function missionStudioApi({ root }) {
                     spotIds: (await load('/src/sim/missions/spots.js')).SPOT_IDS,
                     handlerIds: Object.keys((await load('/src/sim/missions/handlers/index.js')).HANDLERS),
                     mapSize: (await load('/src/config.js')).MAP_SIZE,
-                    portraitKeys: await portraitKeys(root)
+                    portraitKeys: await portraitKeys(root),
+                    // through the module graph like the rest: the config bundler must never inline game modules
+                    tileAt: (await load('/studio/server/city.js')).tileAt
                 })
             });
 

@@ -247,7 +247,7 @@ export function createStore({ dataDir, format, validate, getWorld }) {
             steps: {
                 entry: 'start',
                 nodes: {
-                    start: { type: 'go_to', objective: 'NEW STEP', at: { type: 'tile', tx: 48, ty: 48 }, next: null }
+                    start: { type: 'go_to', objective: 'NEW STEP', at: { type: 'landmark', id: phone }, next: null }
                 }
             },
             dialogues: {}

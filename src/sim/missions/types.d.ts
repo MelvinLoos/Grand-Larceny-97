@@ -111,4 +111,9 @@ export interface ValidationWorld {
     portraitKeys: Record<string, string[]>;
     handlerIds: string[];
     mapSize: number;
+    /** What a tile is, so a spawn on water or a car in a building is flagged. Optional: omitted, those warnings are off. */
+    tileAt?: (
+        tx: number,
+        ty: number
+    ) => { solid: boolean; walkable: boolean; drivable: boolean; road?: boolean } | null;
 }

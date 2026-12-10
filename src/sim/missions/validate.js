@@ -24,9 +24,10 @@ import { inTimeWindow, nextTargets, unlockSummary } from './conditions.js';
 // pointer into the campaign ("/missions/act1.pinkslip/steps/nodes/steal/at") so an editor can highlight the field.
 //
 //   raw   = { npcs, flags, factions, missions: { [id]: file } }       (the parsed files)
-//   world = { spotIds, portraitKeys, handlerIds, mapSize }            (what only the game knows)
+//   world = { spotIds, portraitKeys, handlerIds, mapSize, tileAt? }   (what only the game knows)
+//           tileAt(tx, ty) -> { solid, walkable, drivable } | null    (optional: enables the placement warnings)
 
-const MAX_CHOICES = 4;
+export const MAX_CHOICES = 4;
 const isObj = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const esc = (/** @type {any} */ s) => String(s).replace(/~/g, '~0').replace(/\//g, '~1');
 /** @param {...any} parts */
@@ -163,6 +164,12 @@ export function validateCampaign(raw, world) {
             if (ref.radiusTiles !== undefined && !(typeof ref.radiusTiles === 'number' && ref.radiusTiles >= 0)) {
                 err('bad-type', `${path}/radiusTiles`, '"radiusTiles" must be a number >= 0');
             }
+            if (tileOk(ref.tx) && tileOk(ref.ty) && world.tileAt?.(ref.tx, ref.ty)?.solid)
+                warn(
+                    'loc-solid',
+                    path,
+                    `tile (${ref.tx}, ${ref.ty}) is water or a building: nothing can stand or drive there`
+                );
         } else if (ref.type === 'rect') {
             for (const k of ['x0', 'y0', 'x1', 'y1']) {
                 if (!tileOk(ref[k]))
@@ -173,6 +180,23 @@ export function validateCampaign(raw, world) {
         } else if (ref.type === 'npc') {
             if (!npcs[ref.id]) err('unknown-npc', `${path}/id`, `"${ref.id}" is not a known NPC`);
         }
+    }
+
+    /**
+     * Warns when something is placed on a tile that cannot hold it. Tile refs, and a rect's centre tile; a landmark has no
+     * tile here, and a solid tile is already reported by `loc-solid`.
+     * @param {any} ref @param {string} path @param {'walk' | 'drive'} use
+     */
+    function checkPlacement(ref, path, use) {
+        if (!world.tileAt || !isObj(ref)) return;
+        const tx = ref.type === 'tile' ? ref.tx : ref.type === 'rect' ? Math.floor((ref.x0 + ref.x1) / 2) : null;
+        const ty = ref.type === 'tile' ? ref.ty : ref.type === 'rect' ? Math.floor((ref.y0 + ref.y1) / 2) : null;
+        if (tx === null || !Number.isInteger(tx) || !Number.isInteger(ty)) return;
+        const t = world.tileAt(tx, ty);
+        if (!t || t.solid) return;
+        if (use === 'drive' && !t.drivable)
+            warn('spawn-undrivable', path, `a vehicle placed on tile (${tx}, ${ty}), which the player cannot drive on`);
+        if (use === 'walk' && !t.walkable) warn('spawn-unwalkable', path, `tile (${tx}, ${ty}) cannot be walked on`);
     }
 
     /** @param {any} c @param {string} path */
@@ -419,6 +443,7 @@ export function validateCampaign(raw, world) {
         if ('minDist' in s) err('bare-radius', `${path}/minDist`, 'use "minDistPx" (pixels)');
         const fields = { ...STEP_COMMON_FIELDS, ...STEP_MODIFIERS, ...d.fields };
         checkFields(s, fields, path, ['type']);
+        if (s.type === 'pickup_item' || s.type === 'answer_payphone') checkPlacement(s.at, `${path}/at`, 'walk');
         if (s.type === 'custom' && !world.handlerIds.includes(s.handlerId)) {
             err('unknown-handler', `${path}/handlerId`, `no custom handler "${s.handlerId}"`);
         }
@@ -473,6 +498,8 @@ export function validateCampaign(raw, world) {
 
     /** Ped specs: `model` is a role, `aiMode` one of PED_AI_MODES, `route` a list of locations. @param {any} spec @param {string} p */
     function checkSpawnSpec(spec, p) {
+        if (spec.entity === 'vehicle' || spec.entity === 'ped')
+            checkPlacement(spec.at, `${p}/at`, spec.entity === 'vehicle' ? 'drive' : 'walk');
         if (spec.entity !== 'ped') return;
         if (typeof spec.model === 'string' && !PED_ROLES.includes(spec.model))
             err('bad-enum', `${p}/model`, `a ped's model is its role: ${PED_ROLES.join(', ')}`);

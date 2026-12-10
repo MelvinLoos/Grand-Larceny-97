@@ -34,7 +34,8 @@ export function createNodeDeps({ root = REPO_ROOT } = {}) {
             spotIds: (await import('../../src/sim/missions/spots.js')).SPOT_IDS,
             handlerIds: Object.keys((await import('../../src/sim/missions/handlers/index.js')).HANDLERS),
             mapSize: (await import('../../src/config.js')).MAP_SIZE,
-            portraitKeys: await portraitKeys(root)
+            portraitKeys: await portraitKeys(root),
+            tileAt: (await import('./city.js')).tileAt
         })
     };
 }
