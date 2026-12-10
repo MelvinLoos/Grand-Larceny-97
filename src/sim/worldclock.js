@@ -65,6 +65,10 @@ export const worldClock = {
     get dark() {
         return this.day01 < 0.98 || this.dim > 0.02;
     },
+    // Monotonic world hours since the run began (sim time plus every skip): what an APB's expiry is measured against.
+    absHours() {
+        return (simClock.now / this.daySec) * 24 + this.offsetHours;
+    },
     // Gameplay time skip: moves the clock of day only (weather fronts keep running in real seconds)
     advanceHours(h) {
         this.offsetHours = (((this.offsetHours + h) % 24) + 24) % 24;

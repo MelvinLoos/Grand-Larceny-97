@@ -4,6 +4,8 @@ import { MAP_SIZE, TILE, T_ROAD_H, T_ROAD_V, T_ROAD_X, T_PAVEMENT, WANTED_TIERS,
 import { addCar, createCar } from './entities.js';
 import { setWantedCooling, showPager, updateHUD } from './feedback.js';
 import { cars, heat, mission, peds, player, roadblocks } from './state.js';
+import { simClock } from './sim/clock.js';
+import { modsAt } from './sim/consequences/world.js';
 import { simRand } from './sim/rng.js';
 import { weather } from './sim/weather.js';
 import { worldClock } from './sim/worldclock.js';
@@ -144,8 +146,19 @@ export function addCrime(cat, opts = {}) {
         if (!lawNear(x, y, WITNESS_RANGE * vis) && !(onAvenue(x, y) && simRand() < p911Chance(def))) return;
     }
 
+    const mods = modsAt(x, y);
+    if (def.minor && mods.crimeDelaySec > 0) {
+        // A slow dispatcher (world.json borough rule): the street crime registers, but the heat arrives late
+        heat.deferred.push({ cat, x, y, amount: opts.amount, at: simClock.now + mods.crimeDelaySec });
+        return;
+    }
+    commitCrime(def, opts.amount, mods);
+}
+
+function commitCrime(def, optAmount, mods) {
+    if (player.deadTimer > 0) return;
     const curve = missionCurve();
-    let amount = opts.amount != null ? opts.amount : def.amt * curve.mult;
+    let amount = optAmount != null ? optAmount : def.amt * curve.mult;
 
     if (player.probation > 0) {
         // Crime during probation: the cops get their heat back, plus this crime
@@ -154,10 +167,28 @@ export function addCrime(cat, opts = {}) {
         player.probationWanted = 0;
         player.wanted = 0;
     }
-    const ceil = def.slaughter ? 4 : Math.min(4, curve.cap + 0.99);
+    let ceil = def.slaughter ? 4 : Math.min(4, curve.cap + 0.99);
+    // A precinct under sabotage only ever notices so much street crime
+    if (def.minor && mods.maxMinorStars != null) ceil = Math.min(ceil, mods.maxMinorStars + 0.99);
     player.wanted = Math.max(player.wanted, Math.min(ceil, player.wanted + amount));
     player.unseenTimer = 0;
     audio.dispatch();
+    updateHUD();
+}
+
+// Slow heat that is not a crime event (an APB sighting, a curfew breach): no debounce, no sound per call, capped at `ceil`.
+export function trickleHeat(amount, ceil = 4) {
+    if (player.deadTimer > 0 || amount <= 0) return;
+    const before = Math.floor(player.wanted);
+    if (player.probation > 0) {
+        amount += player.probationWanted;
+        player.probation = 0;
+        player.probationWanted = 0;
+        player.wanted = 0;
+    }
+    player.wanted = Math.max(player.wanted, Math.min(ceil, player.wanted + amount));
+    player.unseenTimer = 0;
+    if (Math.floor(player.wanted) !== before) audio.dispatch();
     updateHUD();
 }
 
@@ -185,6 +216,7 @@ export function releasePursuer(c) {
 }
 
 export function clearHeat() {
+    heat.deferred.length = 0;
     player.wanted = 0;
     player.probation = 0;
     player.probationWanted = 0;
@@ -292,7 +324,11 @@ function updatePursuit(dt, level) {
             Math.hypot(c.x - player.x, c.y - player.y) > 1700;
         if (lost) {
             releasePursuer(c);
-            if (level > 0) heat.dispatchCd = Math.max(heat.dispatchCd, tier.replace);
+            if (level > 0)
+                heat.dispatchCd = Math.max(
+                    heat.dispatchCd,
+                    tier.replace * modsAt(player.x, player.y).policeSpawnDelayMul
+                );
         } else units.push(c);
     }
     if (level === 0) return;
@@ -303,7 +339,7 @@ function updatePursuit(dt, level) {
     }
     heat.fillTimer = Math.max(0, heat.fillTimer - dt);
     if (units.length < tier.cap && heat.dispatchCd <= 0 && heat.fillTimer <= 0) {
-        if (fillSlot(level, units)) heat.fillTimer = 3;
+        if (fillSlot(level, units)) heat.fillTimer = 3 * modsAt(player.x, player.y).policeSpawnDelayMul;
     }
 }
 
@@ -322,8 +358,9 @@ function onLevelChange(level) {
     const prev = heat.lastLevel;
     heat.lastLevel = level;
     if (level > prev) {
-        heat.fillTimer = Math.max(heat.fillTimer, 2.5);
-        heat.dispatchCd = Math.min(heat.dispatchCd, 3);
+        const delayMul = modsAt(player.x, player.y).policeSpawnDelayMul; // a sabotaged dispatch is slow to answer
+        heat.fillTimer = Math.max(heat.fillTimer, 2.5 * delayMul);
+        heat.dispatchCd = Math.min(heat.dispatchCd, 3 * delayMul);
         if (level >= 3 && prev < 3) {
             audio.scanner(false);
             showPager('NBPD DISPATCH: SET UP ROADBLOCKS ON THE BRIDGES AND AVENUES!');
@@ -341,6 +378,12 @@ export function updateHeat(dt) {
     for (const k in heat.cooldowns) if (heat.cooldowns[k] > 0) heat.cooldowns[k] -= dt;
     heat.dispatchCd = Math.max(0, heat.dispatchCd - dt);
     heat.roadblockCd = Math.max(0, heat.roadblockCd - dt);
+    for (let i = heat.deferred.length - 1; i >= 0; i--) {
+        const d = heat.deferred[i];
+        if (simClock.now < d.at) continue;
+        heat.deferred.splice(i, 1);
+        commitCrime(CRIMES[d.cat], d.amount, modsAt(d.x, d.y));
+    }
 
     const level = Math.floor(player.wanted);
     if (level !== heat.lastLevel) onLevelChange(level);

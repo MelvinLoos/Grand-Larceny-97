@@ -7,6 +7,7 @@ import { worldClock } from '../worldclock.js';
 import { resetScheduledNpcs, updateScheduledNpcs } from '../npcs.js';
 import { audio } from '../audio.js';
 import { OP, emit } from '../events.js';
+import { modsFor } from '../consequences/world.js';
 import { updateCalls } from './calls.js';
 import { clearMissionEntities, spawnEntity, spawnOrSchedule, updateScheduledSpawns } from './spawn.js';
 import { applyEffects, dialogueAdvance, dialogueClose, dlg, openDialogue } from './dialogue.js';
@@ -255,15 +256,22 @@ export function failMission(reason) {
     updateHUD();
 }
 
+const fmtCash = (n) => `$${n.toLocaleString('en-US')}`;
+
 export function completeMission() {
     const def = mission.definition;
     if (!def) return;
     applyEffects(def.rewards.effects); // flags, plus any add_money which joins the payout below
-    const cash = def.rewards.cash + (mission.params.payout ?? 0);
+    const gross = def.rewards.cash + (mission.params.payout ?? 0);
+    // world.json borough rules: a leak in the organisation skims the job, a rival's grip shrinks it
+    const mods = modsFor(def.borough);
+    const cash =
+        mods.payoutMul === 1 && mods.skimPct === 0 ? gross : Math.round(gross * mods.payoutMul * (1 - mods.skimPct));
     mission.active = false;
     mission.phase = 'idle';
     mission.completedCount++;
     if (!story.completed.includes(def.id)) story.completed.push(def.id);
+    story.rev++; // a finished mission can open or close world rules
     story.lastResult = 'completed';
     story.lastCompleted = def.id;
     story.retry = null;
@@ -279,6 +287,7 @@ export function completeMission() {
     const pts = Math.round(def.rewards.score * player.multiplier).toLocaleString('en-US');
     showBigBanner('MISSION COMPLETE!', `HEAT CLEARED! +$${cash.toLocaleString('en-US')} CASH • +${pts} PTS`, '#ffd400');
     showPager('NICE WORK KID! ANSWER ANOTHER PAYPHONE FOR MORE WORK!');
+    if (cash < gross) showPager(`SOMEONE TALKED: THE JOB PAID ${fmtCash(cash)} INSTEAD OF ${fmtCash(gross)}`);
 
     const chained = chainedMissions(def.id);
     clearMissionCars();
@@ -294,7 +303,7 @@ export function updateMissions(dt) {
     // Resolve it here *before* the active-branch, otherwise the mission stays active forever: no payphone can be
     // answered, the booth art stays grey and the HUD job line never clears.
     if (mission.phase === 'aborted') failMission(mission.failReason || 'MISSION ABORTED');
-    updateScheduledNpcs(player); // schedule-bound contacts stand where the clock puts them (no-op without schedules)
+    updateScheduledNpcs(player, undefined, conditionCtx()); // schedule-bound contacts stand where the clock puts them (no-op without schedules)
     updateCalls(); // queued phone calls that have come due
     updateScheduledSpawns(); // spawn_entity atHour: fires when the clock crosses the hour
     if (!mission.active) {

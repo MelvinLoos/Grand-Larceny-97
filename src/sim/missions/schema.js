@@ -159,7 +159,20 @@ export const EFFECT_TYPES = {
             delta: { kind: 'num' }
         }
     },
-    set_objective: { implemented: true, fields: { text: { kind: 'str', req: true } } }
+    set_objective: { implemented: true, fields: { text: { kind: 'str', req: true } } },
+    // Phase 6 world consequences. An APB is on a vehicle MODEL, not a car: respraying does not shake it. It expires on
+    // its own after `durationHours` of world time (one world hour is 20 s of sim time).
+    add_apb: {
+        implemented: true,
+        fields: {
+            model: { kind: 'vehicle', req: true, hint: 'Vehicle model the police are looking for' },
+            durationHours: { kind: 'num', req: true, min: 0.25, max: 72, unit: 'h' }
+        }
+    },
+    clear_apb: {
+        implemented: true,
+        fields: { model: { kind: 'vehicle', hint: 'Omit to clear every APB' } }
+    }
 };
 
 /** Fields every step may carry, whatever its archetype. */

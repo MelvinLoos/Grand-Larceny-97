@@ -9,7 +9,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MAP_SIZE } from '../src/config.js';
-import { tileAt } from '../studio/server/city.js';
+import { consequenceWorld, tileAt } from '../studio/server/city.js';
 import { portraitKeys as portraitKeysOf } from '../studio/server/node-deps.js';
 import { HANDLERS } from '../src/sim/missions/handlers/index.js';
 import { buildCampaign } from '../src/sim/missions/load.js';
@@ -36,13 +36,22 @@ const raw = {
     npcs: readJson(join(DATA, 'npcs.json')),
     flags: readJson(join(DATA, 'flags.json')),
     factions: readJson(join(DATA, 'factions.json')),
+    world: readJson(join(DATA, 'world.json')),
+    favors: readJson(join(DATA, 'favors.json')),
     missions: missionFiles
 };
 
 const portraitKeys = await portraitKeysOf(ROOT);
 
 // --- 2. VALIDATE (the same validator the Studio's POST /validate runs) -------------------------
-const world = { spotIds: SPOT_IDS, portraitKeys, handlerIds: Object.keys(HANDLERS), mapSize: MAP_SIZE, tileAt };
+const world = {
+    spotIds: SPOT_IDS,
+    portraitKeys,
+    handlerIds: Object.keys(HANDLERS),
+    mapSize: MAP_SIZE,
+    tileAt,
+    ...consequenceWorld()
+};
 const issues = validateCampaign(raw, world);
 const errors = issues.filter((i) => i.severity === 'error').map((i) => `[${i.code}] ${i.path}: ${i.message}`);
 for (const w of issues.filter((i) => i.severity === 'warning')) {

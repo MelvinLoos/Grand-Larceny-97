@@ -79,6 +79,8 @@ import { depenetrateInterior, inShopRectAt, nearInterior, sealActiveHeistsOnDefe
 import { applyRespawn } from './respawn.js';
 import { updateRiver, surfaceAt, surfaceBelow } from './river.js';
 import { barge, bargeContainerResolve, hullAt, onPier, stepRiver } from './sim/barge.js';
+import { updateEnforcement } from './sim/consequences/enforcement.js';
+import { updateWorldRules } from './sim/consequences/world.js';
 import { updatePuddleSplash, updateTireSpray } from './sim/spray.js';
 import {
     breakBarrier,
@@ -612,6 +614,7 @@ export function update(dt) {
     weather.update(dt);
     worldClock.update(); // sim-side, so night, lamps and storms never depend on the renderer having drawn a frame
     stepRiver(dt); // the timetable barge and the three bascule bridges, before anything can ride on them
+    updateWorldRules(); // world.json / favors.json: re-evaluated only when the story or the hour changed
 
     // Weather fronts talk to the shell through the sim event bus: one pager advisory per incoming front, thunder on
     // every storm clap (the cover window itself is already open by then)
@@ -659,6 +662,7 @@ export function update(dt) {
 
     // Heat: line-of-sight cooldown, capped pursuit dispatch, roadblocks, spike strips, ambulances & fire trucks
     updateHeat(dt);
+    updateEnforcement(dt); // APB sightings and borough curfews
     updateRoadblocks(dt);
     updateSpikes();
     updateEmergency(dt);

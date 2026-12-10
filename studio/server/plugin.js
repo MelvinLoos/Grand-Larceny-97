@@ -23,7 +23,8 @@ export function missionStudioApi({ root }) {
                     mapSize: (await load('/src/config.js')).MAP_SIZE,
                     portraitKeys: await portraitKeys(root),
                     // through the module graph like the rest: the config bundler must never inline game modules
-                    tileAt: (await load('/studio/server/city.js')).tileAt
+                    tileAt: (await load('/studio/server/city.js')).tileAt,
+                    ...(await load('/studio/server/city.js')).consequenceWorld()
                 })
             });
 

@@ -99,7 +99,14 @@ describe('studio api: guards', () => {
         expect((await get('/missions/a/b')).status).toBe(404);
         expect((await get('/missions/../../package.json')).status).toBe(404);
         expect(await readdir(dir)).toEqual(expect.arrayContaining(['missions', 'npcs.json']));
-        expect((await readdir(dir)).sort()).toEqual(['factions.json', 'flags.json', 'missions', 'npcs.json']);
+        expect((await readdir(dir)).sort()).toEqual([
+            'factions.json',
+            'favors.json',
+            'flags.json',
+            'missions',
+            'npcs.json',
+            'world.json'
+        ]);
     });
 });
 
@@ -109,6 +116,10 @@ describe('studio api: reading', () => {
         expect(Object.keys(r.body.missions).sort()).toEqual(['act1.hookline', 'act1.pinkslip', 'act1.skyrun']);
         expect(r.body.meta.spotIds).toContain('harbor-drop');
         expect(r.body.meta.etags.npcs).toMatch(/^"[0-9a-f]{40}"$/);
+        expect(r.body.meta.etags.world).toMatch(/^"[0-9a-f]{40}"$/);
+        expect(r.body.meta.etags.favors).toMatch(/^"[0-9a-f]{40}"$/);
+        expect(r.body.world.patches).toEqual({});
+        expect(r.body.favors.favors).toEqual({});
         expect(r.body.meta.etags.missions['act1.pinkslip']).toMatch(/^"[0-9a-f]{40}"$/);
         const m = await get('/missions/act1.pinkslip');
         expect(m.headers.ETag).toBe(r.body.meta.etags.missions['act1.pinkslip']);
@@ -163,6 +174,53 @@ describe('studio api: ETag / If-Match', () => {
         expect((await api.handle(req('PUT', '/flags', { body, headers: { 'if-match': r.headers.ETag } }))).status).toBe(
             409
         );
+    });
+});
+
+describe('studio api: world.json and favors.json', () => {
+    it('are registries: ETag-guarded, atomic, canonical, and a structural error is a 422', async () => {
+        for (const [kind, edit] of [
+            [
+                'world',
+                (b) =>
+                    (b.boroughRules.rule = {
+                        label: 'x',
+                        borough: 'all',
+                        when: { type: 'flag', key: 'faction.volta' },
+                        payoutMul: 0.5
+                    })
+            ],
+            [
+                'favors',
+                (b) =>
+                    (b.favors.f = {
+                        title: 't',
+                        contactId: 'the-dentist',
+                        description: 'd',
+                        unlockWhen: { type: 'flag', key: 'faction.volta' },
+                        cost: 10,
+                        cooldownSec: 60,
+                        action: { type: 'clear_apb' }
+                    })
+            ]
+        ]) {
+            const r = await get(`/${kind}`);
+            const body = clone(r.body);
+            edit(body);
+            expect((await api.handle(req('PUT', `/${kind}`, { body }))).status).toBe(428);
+            const ok = await api.handle(req('PUT', `/${kind}`, { body, headers: { 'if-match': r.headers.ETag } }));
+            expect(ok.status).toBe(200);
+            const text = await read(`${kind}.json`);
+            expect(text).toBe(await formatJson(JSON.stringify(JSON.parse(text)), `${kind}.json`));
+            expect(ok.body.etag).toBe(ok.headers.ETag);
+        }
+        const r = await get('/world');
+        const bad = clone(r.body);
+        bad.patches = [];
+        const refused = await api.handle(req('PUT', '/world', { body: bad, headers: { 'if-match': r.headers.ETag } }));
+        expect(refused.status).toBe(422);
+        expect(JSON.parse(await read('world.json')).patches).toEqual({});
+        expect((await readdir(dir)).filter((f) => f.endsWith('.tmp'))).toEqual([]);
     });
 });
 

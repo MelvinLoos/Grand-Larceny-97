@@ -84,7 +84,8 @@ export const heat = {
     seen: false,
     illum: 1, // last measured illumination at the player (0..1, night stealth)
     vis: 1, // last visibility multiplier applied to police sight / witness range
-    roadblockCd: 0
+    roadblockCd: 0,
+    deferred: [] // minor crimes held back by a borough's crimeDelaySec: [{ cat, x, y, amount, at }]
 };
 
 // Ambulance / fire-truck dispatch bookkeeping (see emergency.js)
@@ -152,7 +153,12 @@ export const story = {
     lastResult: null, // 'completed' | 'failed'
     lastCompleted: null,
     startedAt: 0,
-    dirty: false // set when progress changed and the shell should persist
+    dirty: false, // set when progress changed and the shell should persist
+    // Phase 6 world consequences (src/sim/consequences). `apbs` / `favorCooldowns` / `counters` are saved; `rev` is not.
+    apbs: [], // [{ model, until }] `until` = worldClock.absHours() when the APB lapses
+    favorCooldowns: {}, // favor id -> simClock.now when it can be used again
+    counters: {}, // e.g. 'export:<ruleId>' -> deliveries so far (deterministic sting cadence)
+    rev: 0 // bumped whenever a condition's inputs may have changed; the world rules re-evaluate on it
 };
 
 // Scalar view size (was viewW / viewH)

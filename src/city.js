@@ -150,7 +150,7 @@ const COMPOUND_TILES = 2;
 // around them) is ever sampled by the ambient pedestrian spawner: spawnRandomPed() rejects candidates through
 // isSidewalkAt/isSolidAt, so a building sprawling over a sampled tile would re-roll every later pedestrian and shift
 // the golden run. Keep this property when moving a compound (tests/respawn.test.js pins it via the golden snapshot).
-const COMPOUNDS = [
+export const COMPOUNDS = [
     { id: 'hospital-west', kind: 'hospital', name: 'CITY GENERAL', bx: 0, by: 2 },
     { id: 'precinct-west', kind: 'precinct', name: 'NBPD MIDTOWN PRECINCT', bx: 2, by: 12 },
     { id: 'hospital-east', kind: 'hospital', name: 'NEON BAY GENERAL - PARKSIDE', bx: 12, by: 2 },
@@ -767,7 +767,7 @@ function stampLandmarkBlocks() {
 // `stampParkingLots()` runs BEFORE applySetbacks(): regular blocks may still hold T_BLDG tiles from their template, so
 // each lot tile is forced to T_PAVEMENT with no building meta. walkGraph then sees the whole lot + driveway mouth as
 // open asphalt, and isWallPoint never treats a lot tile as a wall.
-const PARKING_LOTS = [
+export const PARKING_LOTS = [
     {
         id: 'downtown-financial',
         district: 0,

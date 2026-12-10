@@ -177,7 +177,14 @@ describe('studio mcp: reading', () => {
                 .catch(() => ({ isError: true }));
             expect([id, !!r.isError]).toEqual([id, true]);
         }
-        expect((await readdir(dir)).sort()).toEqual(['factions.json', 'flags.json', 'missions', 'npcs.json']);
+        expect((await readdir(dir)).sort()).toEqual([
+            'factions.json',
+            'favors.json',
+            'flags.json',
+            'missions',
+            'npcs.json',
+            'world.json'
+        ]);
     });
 });
 

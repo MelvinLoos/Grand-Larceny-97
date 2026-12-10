@@ -3,6 +3,7 @@ import { hasLineOfSight, isOnScreen, walkBlockedAt } from './city.js';
 import { fireWeapon, playerIsDown, toggleEnterExitVehicle } from './combat.js';
 import { freePed, newPed } from './ecs/peds.js';
 import { addCrime } from './heat.js';
+import { serviceState, shopSvc } from './sim/consequences/world.js';
 import { addScore, showBigBanner, spawnFloatingText, updateHUD } from './feedback.js';
 import {
     INTERIORS,
@@ -94,7 +95,9 @@ export function promptText(shop, zone, touch = game.touchMode) {
         if (zone.key === 'vest' && player.armor >= 100) return 'KEVLAR VEST — ARMOR FULL';
         const w = zone.slot >= 0 ? WEAPONS[zone.slot] : null;
         if (w && player.ammo[zone.slot] >= w.maxAmmo) return `${zone.label} — AMMO FULL`;
-        return `${key} ${zone.label} $${zone.price.toLocaleString('en-US')}`;
+        const offer = shopOffer(shop, zone);
+        if (!offer.inStock) return `${zone.label} — NOT IN STOCK`;
+        return `${key} ${zone.label} $${offer.price.toLocaleString('en-US')}`;
     }
     if (shop.kind === 'gun_shop') {
         if (shop.looted) return '';
@@ -133,9 +136,23 @@ function interact(shop, zone) {
     startStickup(shop);
 }
 
+// What a rack costs and whether it is stocked: the flat SHOP_ITEMS price unless a world.json serviceRule says otherwise
+// (supply-chain ripples: a gang war doubles the price of rockets, a seized warehouse empties the shelf).
+function shopOffer(shop, zone) {
+    const st = shop.kind === 'gun_shop' ? serviceState(shopSvc(shop)) : null;
+    if (!st) return { price: zone.price, inStock: true };
+    return { price: Math.round(zone.price * st.priceMul), inStock: !st.lockedItems.includes(zone.key) };
+}
+
 function buy(shop, zone) {
     const cx = zone.x;
     const cy = zone.y;
+    const offer = shopOffer(shop, zone);
+    if (!offer.inStock) {
+        showBigBanner('NOT IN STOCK', zone.label, '#d23a2a');
+        audio.buzzer(cx, cy);
+        return;
+    }
     if (zone.key === 'vest' && player.armor >= 100) {
         showBigBanner('ARMOR FULL', shop.name, '#8fa3b8');
         audio.buzzer(cx, cy);
@@ -147,19 +164,19 @@ function buy(shop, zone) {
         audio.buzzer(cx, cy);
         return;
     }
-    if (player.cash < zone.price) {
-        showBigBanner('NEED MORE CASH', `${zone.label} — $${zone.price.toLocaleString('en-US')}`, '#d23a2a');
+    if (player.cash < offer.price) {
+        showBigBanner('NEED MORE CASH', `${zone.label} — $${offer.price.toLocaleString('en-US')}`, '#d23a2a');
         audio.buzzer(cx, cy);
         return;
     }
-    player.cash -= zone.price;
+    player.cash -= offer.price;
     if (zone.slot >= 0) {
         addAmmo(player, zone.slot, zone.grant);
         if (player.weaponIdx === WIDX.fist) player.weaponIdx = zone.slot;
     } else if (zone.key === 'vest') player.armor = 100;
     else if (zone.key === 'bail') player.jailCards = Math.min(3, player.jailCards + 1);
     shopBell(cx, cy);
-    spawnFloatingText(`-$${zone.price.toLocaleString('en-US')}`, cx, cy - 24, '#ffd400');
+    spawnFloatingText(`-$${offer.price.toLocaleString('en-US')}`, cx, cy - 24, '#ffd400');
     showBigBanner('PURCHASED', zone.label, '#ffd400');
     updateHUD();
 }
