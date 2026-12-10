@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { validateCampaign } from '@game/sim/missions/validate.js';
 import { api } from './api.js';
+import { classify, getFile, isDirty, isMission, pathOf, pruneUi, rebase, swapFile, text } from './sync.js';
 
 // --- STUDIO STORE ---
 // The whole campaign lives in one `draft` object. Every edit clones it, applies a mutation and pushes the previous draft
@@ -11,12 +12,9 @@ const Ctx = createContext(null);
 export const useStudio = () => useContext(Ctx);
 
 export const fileKeys = (draft) => ['npcs', 'flags', 'factions', ...Object.keys(draft.missions).map((id) => `m:${id}`)];
-const getFile = (draft, key) => (key.startsWith('m:') ? draft.missions[key.slice(2)] : draft[key]);
-const pathOf = (key) => (key.startsWith('m:') ? `/missions/${key.slice(2)}` : `/${key}`);
-const text = (v) => JSON.stringify(v);
 const HISTORY = 100;
 
-const initial = {
+export const initial = {
     status: 'loading',
     error: null,
     draft: null,
@@ -30,11 +28,12 @@ const initial = {
     selection: null,
     conflict: null,
     saveIssues: [],
+    externalChanges: {}, // key -> etag | null: files that changed on disk while the Studio holds unsaved edits to them
     busy: false,
     message: ''
 };
 
-function reducer(s, a) {
+export function reducer(s, a) {
     switch (a.type) {
         case 'loaded': {
             const { draft, etags, meta } = a;
@@ -51,7 +50,8 @@ function reducer(s, a) {
                 future: [],
                 selection: null,
                 conflict: null,
-                saveIssues: []
+                saveIssues: [],
+                externalChanges: {}
             };
         }
         case 'error':
@@ -83,10 +83,15 @@ function reducer(s, a) {
                 delete saved[k];
                 delete etags[k];
             }
+            // what we just wrote is the newest version of those files: a notice about an older one is moot (a newer
+            // external write arrives as its own event and raises its own notice)
+            const externalChanges = { ...s.externalChanges };
+            for (const k of [...Object.keys(a.files), ...(a.removed ?? [])]) delete externalChanges[k];
             return {
                 ...s,
                 saved,
                 etags,
+                externalChanges,
                 conflict: null,
                 busy: false,
                 saveIssues: a.saveIssues ?? [],
@@ -103,6 +108,7 @@ function reducer(s, a) {
                 draft,
                 saved: { ...s.saved, [a.key]: text(a.value) },
                 etags: { ...s.etags, [a.key]: a.etag },
+                externalChanges: Object.fromEntries(Object.entries(s.externalChanges).filter(([k]) => k !== a.key)),
                 conflict: null,
                 busy: false,
                 message: `Reloaded ${a.key} from disk`
@@ -146,6 +152,58 @@ function reducer(s, a) {
                 message: `Created draft ${a.id}`
             };
         }
+        case 'tick':
+            return { ...s };
+        case 'externalNotice':
+            return { ...s, externalChanges: { ...s.externalChanges, [a.key]: a.etag } };
+        case 'dismissExternal': {
+            const externalChanges = { ...s.externalChanges };
+            delete externalChanges[a.key];
+            return { ...s, externalChanges };
+        }
+        case 'external': {
+            // A file changed on disk (an agent over MCP, an editor). Clean here -> show it, rebasing undo history; dirty
+            // here -> only tell the user, unless they chose to take the disk copy (`force`).
+            const { key, value, etag, force } = a;
+            if (!force && isDirty(s, key)) return { ...s, externalChanges: { ...s.externalChanges, [key]: etag } };
+            const externalChanges = { ...s.externalChanges };
+            delete externalChanges[key];
+            const draft = swapFile(s.draft, key, value);
+            return {
+                ...s,
+                draft,
+                past: rebase(s.past, key, value, draft, 'past'),
+                future: rebase(s.future, key, value, draft, 'future'),
+                saved: { ...s.saved, [key]: text(value) },
+                etags: { ...s.etags, [key]: etag },
+                externalChanges,
+                conflict: s.conflict?.key === key ? null : s.conflict,
+                ...pruneUi(draft, s.view, s.selection),
+                message: `${isMission(key) ? key.slice(2) : key} changed on disk: reloaded`
+            };
+        }
+        case 'externalRemove': {
+            const { key } = a;
+            const draft = swapFile(s.draft, key, undefined);
+            const saved = { ...s.saved };
+            const etags = { ...s.etags };
+            const externalChanges = { ...s.externalChanges };
+            delete saved[key];
+            delete etags[key];
+            delete externalChanges[key];
+            return {
+                ...s,
+                draft,
+                past: rebase(s.past, key, undefined, draft, 'past'),
+                future: rebase(s.future, key, undefined, draft, 'future'),
+                saved,
+                etags,
+                externalChanges,
+                conflict: s.conflict?.key === key ? null : s.conflict,
+                ...pruneUi(draft, s.view, s.selection),
+                message: `${key.slice(2)} was deleted on disk`
+            };
+        }
         default:
             return s;
     }
@@ -169,6 +227,74 @@ export function StudioProvider({ children }) {
         load();
     }, [load]);
 
+    // ---- live sync with the disk -----------------------------------------------------------------------------------
+    // `inFlight`: keys with a write outstanding. A file watcher can push its event before our own HTTP response lands, so
+    // events for those keys wait (`deferred`) and are classified again once the save has been recorded.
+    const inFlight = useRef(new Set());
+    const deferred = useRef(new Map());
+    const guarded = useCallback(async (keys, fn) => {
+        for (const k of keys) inFlight.current.add(k);
+        try {
+            return await fn();
+        } finally {
+            for (const k of keys) inFlight.current.delete(k);
+            dispatch({ type: 'tick' }); // re-render, so the replay below sees the saved ETags
+        }
+    }, []);
+
+    const handleExternal = useCallback(async (ev) => {
+        const s = ref.current;
+        if (s.status !== 'ready') return;
+        const what = classify(s, ev, inFlight.current);
+        if (what === 'defer') return void deferred.current.set(ev.key, ev);
+        if (what === 'ignore') return;
+        if (what === 'remove') return dispatch({ type: 'externalRemove', key: ev.key });
+        if (what === 'notice') return dispatch({ type: 'externalNotice', key: ev.key, etag: ev.etag });
+        const r = await api.file(pathOf(ev.key)); // reload | add
+        if (r.ok) dispatch({ type: 'external', key: ev.key, value: r.data, etag: r.etag });
+    }, []);
+
+    useEffect(() => {
+        // replay what arrived during a save, once nothing is in flight for that key
+        for (const [key, ev] of [...deferred.current]) {
+            if (inFlight.current.has(key)) continue;
+            deferred.current.delete(key);
+            handleExternal(ev);
+        }
+    });
+
+    useEffect(() => {
+        const hot = import.meta.hot;
+        if (!hot) return undefined;
+        const onFile = (ev) => handleExternal(ev);
+        // after a dropped connection nothing was pushed: compare every file against the server
+        const onConnect = async () => {
+            const s = ref.current;
+            if (s.status !== 'ready') return;
+            const r = await api.campaign();
+            if (!r.ok) return;
+            const tags = r.data.meta.etags;
+            const now = { npcs: tags.npcs, flags: tags.flags, factions: tags.factions };
+            for (const [id, e] of Object.entries(tags.missions)) now[`m:${id}`] = e;
+            for (const key of new Set([...Object.keys(now), ...Object.keys(ref.current.etags)])) {
+                handleExternal({ key, etag: now[key] ?? null });
+            }
+        };
+        hot.on('studio:file', onFile);
+        hot.on('vite:ws:connect', onConnect);
+        return () => {
+            hot.off('studio:file', onFile);
+            hot.off('vite:ws:connect', onConnect);
+        };
+    }, [handleExternal]);
+
+    const loadTheirs = useCallback(async (key) => {
+        if (ref.current.externalChanges[key] === null) return dispatch({ type: 'externalRemove', key });
+        const r = await api.file(pathOf(key));
+        if (r.ok) dispatch({ type: 'external', key, value: r.data, etag: r.etag, force: true });
+        else dispatch({ type: 'fail', message: `could not reload ${key}` });
+    }, []);
+
     // Live validation: the server runs the very same validateCampaign that `npm run missions:graph:check` runs.
     useEffect(() => {
         if (!state.draft) return undefined;
@@ -190,23 +316,34 @@ export function StudioProvider({ children }) {
         return fileKeys(state.draft).filter((k) => state.saved[k] !== text(getFile(state.draft, k)));
     }, [state.draft, state.saved]);
 
-    const saveAll = useCallback(async () => {
+    const saveAll = useCallback(() => {
         const s = ref.current;
+        const keys = fileKeys(s.draft).filter((k) => s.saved[k] !== text(getFile(s.draft, k)));
+        return guarded(keys, () => saveFiles(s, keys));
+    }, [guarded]);
+
+    // Writes `keys` one by one, each guarded by the ETag we last saw. All of them stay in flight until the result is
+    // recorded: the watcher's echo of an early file must not look like an outside edit while a later one is still saving.
+    const saveFiles = async (s, keys) => {
         dispatch({ type: 'busy', busy: true, message: 'Saving…' });
         const files = {};
-        for (const k of fileKeys(s.draft)) {
-            if (s.saved[k] === text(getFile(s.draft, k))) continue;
+        // whatever was written before a failure is still on disk: record it, or the next save would 409 on it
+        const stop = (action) => {
+            if (Object.keys(files).length) dispatch({ type: 'saved', files, message: '' });
+            return dispatch(action);
+        };
+        for (const k of keys) {
             const value = getFile(s.draft, k);
             const r = await api.put(pathOf(k), value, s.etags[k]);
             if (r.status === 409)
-                return dispatch({ type: 'conflict', conflict: { key: k, serverEtag: r.data?.etag ?? null, value } });
+                return stop({ type: 'conflict', conflict: { key: k, serverEtag: r.data?.etag ?? null, value } });
             if (r.status === 422)
-                return dispatch({
+                return stop({
                     type: 'fail',
                     message: `${k} was rejected: the schema is wrong`,
                     issues: r.data.issues
                 });
-            if (!r.ok) return dispatch({ type: 'fail', message: `${k}: ${r.data?.error ?? r.status}` });
+            if (!r.ok) return stop({ type: 'fail', message: `${k}: ${r.data?.error ?? r.status}` });
             files[k] = { text: text(value), etag: r.etag };
         }
         dispatch({
@@ -214,43 +351,58 @@ export function StudioProvider({ children }) {
             files,
             message: Object.keys(files).length ? `Saved ${Object.keys(files).length} file(s)` : 'Nothing to save'
         });
-    }, []);
+    };
 
-    const resolveConflict = useCallback(async (choice) => {
-        const { key, serverEtag, value } = ref.current.conflict;
-        dispatch({ type: 'busy', busy: true });
-        if (choice === 'reload') {
-            const r = await api.file(pathOf(key));
-            if (r.ok) dispatch({ type: 'replaceFile', key, value: r.data, etag: r.etag });
-            else dispatch({ type: 'fail', message: `could not reload ${key}` });
-            return;
-        }
-        const r = await api.put(pathOf(key), value, serverEtag);
-        if (r.ok)
-            dispatch({
-                type: 'saved',
-                files: { [key]: { text: text(value), etag: r.etag } },
-                message: `Overwrote ${key} on disk`
+    const resolveConflict = useCallback(
+        (choice) => {
+            const { key, serverEtag, value } = ref.current.conflict;
+            return guarded([key], async () => {
+                dispatch({ type: 'busy', busy: true });
+                if (choice === 'reload') {
+                    const r = await api.file(pathOf(key));
+                    if (r.ok) dispatch({ type: 'replaceFile', key, value: r.data, etag: r.etag });
+                    else dispatch({ type: 'fail', message: `could not reload ${key}` });
+                    return;
+                }
+                const r = await api.put(pathOf(key), value, serverEtag);
+                if (r.ok)
+                    dispatch({
+                        type: 'saved',
+                        files: { [key]: { text: text(value), etag: r.etag } },
+                        message: `Overwrote ${key} on disk`
+                    });
+                else
+                    dispatch({ type: 'fail', message: `${key}: ${r.data?.error ?? r.status}`, issues: r.data?.issues });
             });
-        else dispatch({ type: 'fail', message: `${key}: ${r.data?.error ?? r.status}`, issues: r.data?.issues });
-    }, []);
+        },
+        [guarded]
+    );
 
-    const createMission = useCallback(async (id, title) => {
-        dispatch({ type: 'busy', busy: true });
-        const r = await api.create(id, title);
-        if (!r.ok) return dispatch({ type: 'fail', message: `create failed: ${r.data?.error ?? r.status}` });
-        const g = await api.file(`/missions/${id}`);
-        dispatch({ type: 'addMission', id, value: g.data, etag: g.etag });
-        dispatch({ type: 'view', view: { mode: 'mission', missionId: id, tab: 'steps' } });
-    }, []);
+    const createMission = useCallback(
+        (id, title) =>
+            guarded([`m:${id}`], async () => {
+                dispatch({ type: 'busy', busy: true });
+                const r = await api.create(id, title);
+                if (!r.ok) return dispatch({ type: 'fail', message: `create failed: ${r.data?.error ?? r.status}` });
+                const g = await api.file(`/missions/${id}`);
+                dispatch({ type: 'addMission', id, value: g.data, etag: g.etag });
+                dispatch({ type: 'view', view: { mode: 'mission', missionId: id, tab: 'steps' } });
+            }),
+        [guarded]
+    );
 
-    const deleteMission = useCallback(async (id) => {
-        dispatch({ type: 'busy', busy: true });
-        const r = await api.remove(id, ref.current.etags[`m:${id}`]);
-        if (r.ok) dispatch({ type: 'removeMission', id });
-        else if (r.status === 409) dispatch({ type: 'fail', message: `${id} changed on disk: reload before deleting` });
-        else dispatch({ type: 'fail', message: `delete failed: ${r.data?.error ?? r.status}` });
-    }, []);
+    const deleteMission = useCallback(
+        (id) =>
+            guarded([`m:${id}`], async () => {
+                dispatch({ type: 'busy', busy: true });
+                const r = await api.remove(id, ref.current.etags[`m:${id}`]);
+                if (r.ok) dispatch({ type: 'removeMission', id });
+                else if (r.status === 409)
+                    dispatch({ type: 'fail', message: `${id} changed on disk: reload before deleting` });
+                else dispatch({ type: 'fail', message: `delete failed: ${r.data?.error ?? r.status}` });
+            }),
+        [guarded]
+    );
 
     const value = useMemo(
         () => ({
@@ -262,12 +414,14 @@ export function StudioProvider({ children }) {
             createMission,
             deleteMission,
             reload: load,
+            loadTheirs,
+            dismissExternal: (key) => dispatch({ type: 'dismissExternal', key }),
             undo: () => dispatch({ type: 'undo' }),
             redo: () => dispatch({ type: 'redo' }),
             setView: (view, keepSelection) => dispatch({ type: 'view', view, keepSelection }),
             select: (selection) => dispatch({ type: 'select', selection })
         }),
-        [state, dirtyKeys, edit, saveAll, resolveConflict, createMission, deleteMission, load]
+        [state, dirtyKeys, edit, saveAll, resolveConflict, createMission, deleteMission, load, loadTheirs]
     );
     return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -27,6 +27,28 @@ export function missionStudioApi({ root }) {
                 })
             });
 
+            // Live co-editing: when a file under src/data settles on disk (an MCP write, an editor), tell the open Studio
+            // which file and its new ETag, over Vite's own dev websocket (localhost only, like the API). Our own saves
+            // echo back through here too; the client ignores them by ETag. `*.tmp` files of the atomic write have no key.
+            const timers = new Map();
+            const announce = (file) => {
+                const key = api.store.keyOf(file);
+                if (!key) return;
+                clearTimeout(timers.get(key));
+                timers.set(
+                    key,
+                    setTimeout(async () => {
+                        timers.delete(key);
+                        const f = await (
+                            key.startsWith('m:') ? api.store.read('mission', key.slice(2)) : api.store.read(key)
+                        ).catch(() => undefined); // half-written or hand-broken JSON: the next event settles it
+                        if (f !== undefined) server.hot.send('studio:file', { key, etag: f ? f.etag : null });
+                    }, 120)
+                );
+            };
+            server.watcher.add(dataDir);
+            for (const ev of ['add', 'change', 'unlink']) server.watcher.on(ev, announce);
+
             server.middlewares.use('/__studio/api', async (req, res) => {
                 let body;
                 if (req.method !== 'GET') {

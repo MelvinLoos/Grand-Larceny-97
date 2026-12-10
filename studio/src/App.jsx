@@ -374,6 +374,28 @@ function Problems() {
     );
 }
 
+/** Files that changed on disk (an agent over MCP, an editor) while this tab holds unsaved edits to them. */
+function ExternalChanges() {
+    const { externalChanges, loadTheirs, dismissExternal } = useStudio();
+    const keys = Object.keys(externalChanges);
+    if (!keys.length) return null;
+    return (
+        <div className="external" data-testid="external-change" role="status">
+            {keys.map((key) => (
+                <div className="row" key={key}>
+                    <span>
+                        <b>{key.replace(/^m:/, '')}</b> {externalChanges[key] === null ? 'was deleted' : 'changed'} on
+                        disk, and you have unsaved edits to it.
+                    </span>
+                    <span className="spacer" />
+                    <button onClick={() => loadTheirs(key)}>Load theirs (discard my edits)</button>
+                    <button onClick={() => dismissExternal(key)}>Keep mine</button>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 function ConflictDialog() {
     const { conflict, resolveConflict } = useStudio();
     if (!conflict) return null;
@@ -538,6 +560,7 @@ export function App() {
                     Save{dirtyKeys.length ? ` (${dirtyKeys.length})` : ''}
                 </button>
             </header>
+            <ExternalChanges />
             <main>
                 <div className="stage">
                     {view.mode === 'macro' && <MacroView />}

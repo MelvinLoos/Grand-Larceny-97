@@ -666,3 +666,23 @@ th {
 .issue-msg.warning {
     color: #ffd43b;
 }
+
+/* A file changed on disk while this tab holds unsaved edits to it: a notice, never a blocking dialog. */
+.external {
+    position: fixed;
+    top: 52px;
+    right: 12px;
+    z-index: 40;
+    max-width: 560px;
+    display: grid;
+    gap: 6px;
+    padding: 8px 10px;
+    background: var(--panel);
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+.external .row {
+    gap: 8px;
+    align-items: center;
+}

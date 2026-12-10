@@ -11,6 +11,9 @@ let original;
 test.beforeAll(() => {
     original = readFileSync(MISSION);
 });
+test.afterEach(() => {
+    writeFileSync(MISSION, original); // every test starts from the shipped file
+});
 test.afterAll(() => {
     writeFileSync(MISSION, original);
 });
@@ -126,4 +129,46 @@ test('a validator issue turns the exact inspector field red', async ({ page }) =
     await expect(page.locator('.field.has-err').first()).toContainText('at');
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page.locator('.field.has-err')).toHaveCount(0);
+});
+
+// ---- live co-editing: another process (an MCP agent, an editor) writes a file while the Studio is open ----------------
+const externalWrite = (from, to) => writeFileSync(MISSION, readFileSync(MISSION, 'utf8').replace(from, to));
+const OBJ = 'STEAL THE PINK HELLCRAB GTS IN MIDTOWN!';
+
+test('an external write to a clean file shows up live, without a reload and without a notice', async ({ page }) => {
+    await openPinkslip(page);
+    await page.evaluate(() => (window.__noReload = true));
+    await expect(page.locator('.react-flow__node[data-id="steal"]')).toContainText(OBJ);
+    externalWrite(OBJ, 'AGENT WAS HERE');
+    await expect(page.locator('.react-flow__node[data-id="steal"]')).toContainText('AGENT WAS HERE');
+    await expect(page.getByTestId('external-change')).toHaveCount(0);
+    await expect(page.getByTestId('save')).not.toContainText('('); // clean: nothing to save
+    expect(await page.evaluate(() => window.__noReload)).toBe(true); // the page was never reloaded
+});
+
+test('an external write over unsaved edits raises a notice, keeps the edit, and Load theirs takes the disk copy', async ({
+    page
+}) => {
+    await openPinkslip(page);
+    await page.locator('.react-flow__node[data-id="steal"]').click();
+    await page.getByLabel('objective').first().fill('MY UNSAVED EDIT');
+    await expect(page.getByTestId('save')).toContainText('(1)');
+    externalWrite(OBJ, 'AGENT WAS HERE');
+    await expect(page.getByTestId('external-change')).toContainText('act1.pinkslip');
+    await expect(page.locator('.react-flow__node[data-id="steal"]')).toContainText('MY UNSAVED EDIT');
+    await page.getByRole('button', { name: 'Load theirs' }).click();
+    await expect(page.getByTestId('external-change')).toHaveCount(0);
+    await expect(page.locator('.react-flow__node[data-id="steal"]')).toContainText('AGENT WAS HERE');
+    await expect(page.getByTestId('save')).not.toContainText('(');
+});
+
+test('saving from the Studio does not flash a notice for its own write', async ({ page }) => {
+    await openPinkslip(page);
+    await page.locator('.react-flow__node[data-id="steal"]').click();
+    await page.getByLabel('objective').first().fill('SAVED FROM THE STUDIO');
+    await page.getByTestId('save').click();
+    await expect(page.getByTestId('message')).toContainText('Saved 1 file');
+    await page.waitForTimeout(800); // longer than the watcher's debounce: the echo has arrived by now
+    await expect(page.getByTestId('external-change')).toHaveCount(0);
+    await expect(page.getByTestId('save')).not.toContainText('(');
 });
