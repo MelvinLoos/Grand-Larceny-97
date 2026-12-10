@@ -7,6 +7,7 @@ import { worldClock } from '../worldclock.js';
 import { resetScheduledNpcs, updateScheduledNpcs } from '../npcs.js';
 import { audio } from '../audio.js';
 import { OP, emit } from '../events.js';
+import { resetSites } from '../consequences/sites.js';
 import { modsFor } from '../consequences/world.js';
 import { updateCalls } from './calls.js';
 import { clearMissionEntities, spawnEntity, spawnOrSchedule, updateScheduledSpawns } from './spawn.js';
@@ -451,6 +452,7 @@ export function storyContextAction() {
 export function resetMissions() {
     clearMissionCars();
     resetScheduledNpcs();
+    resetSites();
     mission.active = false;
     mission.phase = 'idle';
     mission.id = null;

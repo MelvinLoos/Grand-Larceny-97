@@ -33,7 +33,11 @@ export function updateWorldRules() {
 }
 
 function applyPatches() {
-    const active = rules.current.patches;
+    // an allied compound's gate is a patch too: its solid tiles open to a drive-through while whenOpen holds
+    const gates = Object.entries(rules.current.gates)
+        .filter(([, g]) => g.open)
+        .map(([id]) => ({ id: `gate:${id}`, mode: 'gate_open', rect: defs.world.gates[id].at }));
+    const active = [...rules.current.patches, ...gates];
     syncPatches(active, active.map((p) => `${p.id}:${p.mode}:${JSON.stringify(p.rect)}`).join('|'));
 }
 
