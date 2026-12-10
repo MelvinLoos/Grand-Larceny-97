@@ -19,6 +19,7 @@ import {
     safehouseExitPoint
 } from './safehouses.js';
 import { audio } from './sim/audio.js';
+import { houseSvc, serviceState } from './sim/consequences/world.js';
 import { noteTrophyStashed } from './sim/trophy.js';
 import { simClock } from './sim/clock.js';
 import { worldClock } from './sim/worldclock.js';
@@ -100,10 +101,19 @@ function onFootTarget() {
     return best || emptyBest;
 }
 
+// A world.json serviceRule can seize a safehouse (the law has it) or burn it out: no purchase, rest, stash or garage.
+// 'seized' | 'burned' | null.
+export function houseLock(house) {
+    const st = serviceState(houseSvc(house));
+    return st?.modes.includes('burned') ? 'burned' : st?.modes.includes('seized') ? 'seized' : null;
+}
+const lockText = (lock) => (lock === 'burned' ? 'BURNED OUT — NOTHING LEFT' : 'SEIZED — NBPD NOTICE ON THE DOOR');
+
 export function safehousePrompt() {
     const key = game.touchMode ? '[TAP]' : '[F]';
     const g = garageTarget();
     if (g) {
+        if (houseLock(g.house)) return '';
         if (!stashable(g.car)) return '';
         if (!g.full) return `${key} STASH IN GARAGE`;
         const old = g.house.garage[g.slot];
@@ -113,6 +123,8 @@ export function safehousePrompt() {
     const t = onFootTarget();
     if (!t) return null;
     const { house, zone } = t;
+    const lock = houseLock(house);
+    if (lock) return lockText(lock);
     if (zone.kind === 'buy')
         return player.cash >= house.price
             ? `${key} BUY ${house.name} ${fmt(house.price)}`
@@ -126,6 +138,7 @@ export function safehousePrompt() {
 export function safehouseContextAction() {
     const g = garageTarget();
     if (g) {
+        if (houseLock(g.house)) return false; // a locked garage is just a wall: the press exits the car as usual
         if (!stashable(g.car)) return false; // fall through: a moving car or a wreck just exits as usual
         if (!g.full) {
             stash(g.house, g.slot, g.car);
@@ -145,6 +158,12 @@ export function safehouseContextAction() {
     }
     const t = onFootTarget();
     if (!t) return false;
+    const lock = houseLock(t.house);
+    if (lock) {
+        showBigBanner(lock === 'burned' ? 'BURNED OUT' : 'SEIZED', t.house.name, '#d23a2a');
+        audio.buzzer(t.zone.x, t.zone.y);
+        return true;
+    }
     if (t.zone.kind === 'buy') buy(t.house);
     else if (t.zone.kind === 'rest') rest(t.house, t.zone.rest === 'bed' ? BED : COUCH);
     else retrieve(t.house, t.zone.slot);

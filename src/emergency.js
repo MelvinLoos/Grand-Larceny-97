@@ -13,6 +13,7 @@ import { PF } from './world/pools.js';
 import { simRand } from './sim/rng.js';
 import { weather } from './sim/weather.js';
 import { shopAt } from './interiors.js';
+import { modsAt } from './sim/consequences/world.js';
 
 // A leased flow field is reclaimed once its car is gone from the world or no longer runs that job
 setFieldReaper((car, field) => cars.includes(car) && car.rescue?.flow === field);
@@ -197,10 +198,20 @@ function dispatchFireTruck() {
             }
         }
     }
-    if (!best) return;
+    if (!best) {
+        emergency.fireHoldT = 0;
+        return;
+    }
+    // A borough rule can make the NBFD slow (> 1: extra seconds of watching the blaze first) or quick (< 1: shorter cooldown)
+    const delayMul = modsAt(player.x, player.y).fireResponseDelayMul;
+    if (delayMul > 1) {
+        emergency.fireHoldT = (emergency.fireHoldT || 0) + 0.5; // dispatch is called from the 0.5 s scan
+        if (emergency.fireHoldT < 6 * (delayMul - 1)) return;
+    }
+    emergency.fireHoldT = 0;
     // Live station rollout: wake the nearest firehouse's parked engine before conjuring one.
     if (rollOutRig('firehouse', best.x, best.y, { target: best })) {
-        emergency.fireCd = 40;
+        emergency.fireCd = 40 * delayMul;
         return;
     }
     const spot = pickRoadSpawnNear(best.x, best.y, 800, 1300);
@@ -210,7 +221,7 @@ function dispatchFireTruck() {
     if (!flow) return freeCar(c);
     c.rescue = { kind: 'fire', state: 'drive', target: best, flow, flowT: 0, age: 0, hornT: 0 };
     addCar(c);
-    emergency.fireCd = 40;
+    emergency.fireCd = 40 * delayMul;
     audio.airHorn(c.x, c.y);
 }
 

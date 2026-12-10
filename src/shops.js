@@ -2,8 +2,10 @@ import { audio } from './sim/audio.js';
 import { DIR_VECS, isSolidAt, normalizeAngle } from './city.js';
 import { TILE } from './config.js';
 import { VEHICLE_PALETTE } from './palette.js';
-import { addScore, hideRadio, showBigBanner, spawnFloatingText, updateHUD } from './feedback.js';
-import { bays, cars, exportBoard, particles, player } from './state.js';
+import { addScore, hideRadio, showBigBanner, showPager, spawnFloatingText, updateHUD } from './feedback.js';
+import { bays, cars, exportBoard, particles, player, story } from './state.js';
+import { baySvc, serviceState } from './sim/consequences/world.js';
+import { applyEffects } from './sim/missions/dialogue.js';
 import { simRand } from './sim/rng.js';
 import { freeCar } from './ecs/cars.js';
 import { PF } from './world/pools.js';
@@ -22,6 +24,7 @@ export const BOMB_COST = 5000;
 export const EXPORT_BONUS = 25000;
 const NEAR = 1.8 * TILE; // shutter rolls up when an eligible car gets this close
 const SERVICE_TIME = 1.5;
+const TRAP_TIME = 4; // a trapped bay keeps the shutter down this long before the ambush
 const ROLLOUT_TIME = 1.0;
 const SHUTTER_SPEED = 1 / 0.35;
 const MIST = ['#22e5ff', '#ff2bd6', '#ffd400', '#a3e635', '#ffffff'];
@@ -32,14 +35,19 @@ function check(b, car) {
     if (b.type === 'spray') {
         if (spec.isEmergency) return { ok: false, msg: 'NO EMERGENCY RIGS!' };
         if (spec.isPolice || spec.isTank) return { ok: false, msg: 'TOO HOT TO TOUCH!' };
-        if (player.cash >= SPRAY_COST) return { ok: true };
-        if (car.hp <= car.maxHp * 0.25) return { ok: true, free: true }; // critical: "on the tab"
-        return { ok: false, msg: 'NEED $1,000 FOR RESPRAY!' };
+        // world.json serviceRules: an extorting bay charges more, a trapped one is an ambush (see springTrap)
+        const st = serviceState(baySvc(b));
+        const cost = Math.round(SPRAY_COST * (st?.priceMul ?? 1));
+        const trap = !!st?.modes.includes('trap');
+        if (player.cash >= cost) return { ok: true, cost, trap };
+        if (car.hp <= car.maxHp * 0.25) return { ok: true, free: true, cost, trap }; // critical: "on the tab"
+        return { ok: false, msg: `NEED $${cost.toLocaleString('en-US')} FOR RESPRAY!` };
     }
     if (b.type === 'bomb') {
         if (car.hasBomb) return { ok: false, msg: 'ALREADY RIGGED!' };
-        if (player.cash < BOMB_COST) return { ok: false, msg: 'NEED $5,000 FOR A BOMB!' };
-        return { ok: true };
+        const cost = Math.round(BOMB_COST * (serviceState(baySvc(b))?.priceMul ?? 1));
+        if (player.cash < cost) return { ok: false, msg: `NEED $${cost.toLocaleString('en-US')} FOR A BOMB!` };
+        return { ok: true, cost };
     }
     if (towedExportable(car)) return { ok: true }; // a tow truck delivers what it is dragging
     if (spec.isPolice || spec.isTank || spec.isEmergency) return { ok: false, msg: 'NO COPS, TANKS OR RESCUE RIGS!' };
@@ -65,12 +73,28 @@ function ejectBeside(b) {
     return { x: b.ex, y: b.ey };
 }
 
+// A compromised Spray-B-Gone: nothing is paid, repaired or cleared; the shutter opens on whoever set it up.
+function springTrap(b) {
+    const st = serviceState(baySvc(b));
+    audio.buzzer(b.x, b.y);
+    showBigBanner('AMBUSH!', 'THE BAY WAS A SETUP', '#d23a2a');
+    if (st?.bark) {
+        if (st.bark.speaker === 'cop') showPager(st.bark.text);
+        else applyEffects([{ type: 'bark', ...st.bark }]);
+    }
+    applyEffects(st?.effects.length ? st.effects : [{ type: 'set_wanted', stars: 2 }]);
+}
+
 // Runs once at the end of the service sequence; returns true if the car was consumed
 function serve(b, car, chk) {
+    if (b.type === 'spray' && chk.trap) {
+        springTrap(b);
+        return false;
+    }
     if (b.type === 'spray') {
         if (!chk.free) {
-            player.cash -= SPRAY_COST;
-            spawnFloatingText('-$1,000', car.x, car.y - 30, '#ffd400');
+            player.cash -= chk.cost;
+            spawnFloatingText(`-$${chk.cost.toLocaleString('en-US')}`, car.x, car.y - 30, '#ffd400');
         }
         car.hp = car.maxHp;
         const hadFlats = car.poppedTires > 0;
@@ -100,9 +124,9 @@ function serve(b, car, chk) {
         updateHUD();
     }
     if (b.type === 'bomb') {
-        player.cash -= BOMB_COST;
+        player.cash -= chk.cost;
         car.hasBomb = true;
-        spawnFloatingText('-$5,000', car.x, car.y - 30, '#ffd400');
+        spawnFloatingText(`-$${chk.cost.toLocaleString('en-US')}`, car.x, car.y - 30, '#ffd400');
         audio.cash();
         showBigBanner('BOMB FITTED!', 'PRESS B TO ARM — 5s FUSE. BAIL OUT!', '#ff5a2a');
         updateHUD();
@@ -111,7 +135,18 @@ function serve(b, car, chk) {
     if (b.type === 'export') {
         // A tow truck sells the car on its hook and keeps rolling; anything else sells itself
         const sold = towedExportable(car) || car;
-        const payout = Math.round(sold.spec.exportValue * (sold.hp / sold.maxHp));
+        const st = serviceState(baySvc(b));
+        // every Nth delivery to a bay with a stingEveryN rule is an undercover buyer: counted, never rolled
+        let sting = false;
+        if (st?.stingEveryN) {
+            const key = `export:${baySvc(b).id}`;
+            story.counters[key] = (story.counters[key] ?? 0) + 1;
+            story.dirty = true;
+            sting = story.counters[key] % st.stingEveryN === 0;
+        }
+        const payout = sting
+            ? 0
+            : Math.round(Math.round(sold.spec.exportValue * (sold.hp / sold.maxHp)) * (st?.payoutMul ?? 1));
         player.cash += payout; // flat spendable cash
         addScore(payout); // AND arcade PTS (scaled by multiplier), no overlapping float
         const spot = ejectBeside(b);
@@ -126,6 +161,13 @@ function serve(b, car, chk) {
         }
         audio.cash();
         spawnFloatingText(`EXPORT +$${payout.toLocaleString('en-US')}`, spot.x, spot.y - 24, '#ffd400');
+        if (sting) {
+            showBigBanner('STING!', 'UNDERCOVER BUYER - NO PAYOUT', '#d23a2a');
+            if (st.bark?.speaker === 'cop') showPager(st.bark.text);
+            applyEffects(st.effects.length ? st.effects : [{ type: 'set_wanted', stars: 2 }]);
+            updateHUD();
+            return sold === car;
+        }
         if (sold.typeKey in exportBoard) exportBoard[sold.typeKey] = true;
         if (Object.values(exportBoard).every(Boolean)) {
             player.cash += EXPORT_BONUS; // flat spendable cash
@@ -181,7 +223,7 @@ export function updateBays(dt) {
                     const facingIn = Math.cos(car.angle) * -v.dx + Math.sin(car.angle) * -v.dy > 0.5;
                     if (inside && facingIn && b.cooldown <= 0) {
                         b.state = 'service';
-                        b.timer = SERVICE_TIME;
+                        b.timer = chk.trap ? TRAP_TIME : SERVICE_TIME;
                         b.chk = chk;
                         lockCar(b, car);
                         audio.shutter(b.x, b.y);

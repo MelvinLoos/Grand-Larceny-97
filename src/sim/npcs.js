@@ -1,6 +1,7 @@
-import { inTimeWindow } from './missions/conditions.js';
+import { evalCondition, inTimeWindow } from './missions/conditions.js';
 import { CONTACTS } from './missions/contacts.js';
 import { npcHook, resolveLocation } from './missions/spots.js';
+import { conditionCtx } from './missions/story.js';
 import { worldClock } from './worldclock.js';
 import { peds } from '../state.js';
 import { newPed, freePed } from '../ecs/peds.js';
@@ -14,16 +15,21 @@ import { HAIR_COLORS, SKIN_TONES } from '../palette.js';
 /**
  * The LocationRef an NPC occupies at `hour` (0..24). The first schedule entry whose window holds the hour wins (windows wrap
  * midnight, see inTimeWindow); no entry = the default location. Unknown NPC = null.
+ * An entry with a `when` (world.json-style story branches: the club was blown up, the faction burned) also needs that
+ * condition to hold in `ctx`; with no `ctx` such entries are skipped, so a caller that cannot say never gets a branch.
  * @param {string} id @param {number} hour @param {Record<string, any>} [roster] the NPC table (tests pass their own)
+ * @param {import('./missions/types').ConditionCtx | null} [ctx] the story context `when` is judged in
  */
-export function npcLocationAt(id, hour, roster = CONTACTS) {
+export function npcLocationAt(id, hour, roster = CONTACTS, ctx = null) {
     const n = roster[id];
     if (!n) return null;
-    const hit = (n.schedule ?? []).find((s) => inTimeWindow(hour, s.startHour, s.endHour));
+    const hit = (n.schedule ?? []).find(
+        (s) => inTimeWindow(hour, s.startHour, s.endHour) && (!s.when || (ctx !== null && evalCondition(s.when, ctx)))
+    );
     return hit ? hit.location : (n.defaultLocation ?? null);
 }
 
-npcHook.at = (id) => npcLocationAt(id, worldClock.tod()); // LocationRef { type: 'npc' } resolves through here
+npcHook.at = (id) => npcLocationAt(id, worldClock.tod(), CONTACTS, conditionCtx()); // LocationRef { type: 'npc' } resolves through here
 
 // --- SCHEDULED NPCs AS PEDS ---
 // Only an NPC that actually HAS a schedule becomes a world ped, and only while the player is near its spot. The default
@@ -54,11 +60,11 @@ export function resetScheduledNpcs() {
 }
 
 /** @param {{x:number,y:number}} player */
-export function updateScheduledNpcs(player, roster = CONTACTS) {
+export function updateScheduledNpcs(player, roster = CONTACTS, ctx = null) {
     const hour = worldClock.tod();
     for (const [id, n] of Object.entries(roster)) {
         if (!n.schedule?.length || killed.has(id)) continue;
-        const spot = resolveLocation(npcLocationAt(id, hour, roster));
+        const spot = resolveLocation(npcLocationAt(id, hour, roster, ctx));
         let ped = present.get(id);
         if (ped && ped.hp <= 0) {
             killed.add(id);

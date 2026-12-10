@@ -1,5 +1,6 @@
 import { game, mission } from '../../state.js';
 import { addCrime, setWanted } from '../../heat.js';
+import { addApb, clearApb } from '../consequences/world.js';
 import { OP, emit } from '../events.js';
 import { contactById, dialogueById } from './registry.js';
 import { evalCondition } from './conditions.js';
@@ -90,6 +91,12 @@ export function applyEffects(effects = []) {
             }
             case 'set_wanted':
                 setWanted(e.stars);
+                break;
+            case 'add_apb':
+                addApb(e.model, e.durationHours);
+                break;
+            case 'clear_apb':
+                clearApb(e.model);
                 break;
             case 'spawn_entity':
                 // an effect (here, or in a choice) can only place something into a mission that is running

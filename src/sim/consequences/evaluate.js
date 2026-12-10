@@ -57,11 +57,17 @@ export function resolveBoroughMods(rules) {
  * @param {any} rule @param {{id:string, kind:string, borough:string}[]} catalogue
  */
 export function ruleTargets(rule, catalogue) {
-    const t = rule.target ?? {};
-    if (t.id) return catalogue.filter((s) => s.id === t.id).map((s) => s.id);
-    return catalogue
-        .filter((s) => s.kind === t.kind && (!t.borough || t.borough === 'all' || s.borough === t.borough))
-        .map((s) => s.id);
+    return catalogue.filter((s) => targetMatches(rule.target, s)).map((s) => s.id);
+}
+
+/**
+ * Does a serviceRule `target` ({ id } or { kind, borough? }) hit this service?
+ * @param {any} target @param {{id:string, kind:string, borough:string}} svc
+ */
+export function targetMatches(target, svc) {
+    const t = target ?? {};
+    if (t.id) return svc.id === t.id;
+    return svc.kind === t.kind && (!t.borough || t.borough === 'all' || svc.borough === t.borough);
 }
 
 /**
@@ -112,10 +118,12 @@ export function evaluateWorld(defs, ctx, catalogue = []) {
         .map(([id, p]) => ({ id, mode: p.mode, rect: p.rect, decals: p.decals ?? [] }));
 
     const rulesByBorough = Object.fromEntries(BOROUGHS.map((b) => [b, /** @type {any[]} */ ([])]));
+    const allRules = /** @type {any[]} */ ([]);
     const activeBorough = [];
     for (const [id, r] of entries(world.boroughRules)) {
         if (!on(r.when)) continue;
         activeBorough.push(id);
+        if (r.borough === 'all') allRules.push(r);
         for (const b of r.borough === 'all' ? BOROUGHS : [r.borough]) rulesByBorough[b]?.push(r);
     }
     const boroughs = Object.fromEntries(BOROUGHS.map((b) => [b, resolveBoroughMods(rulesByBorough[b])]));
@@ -155,9 +163,13 @@ export function evaluateWorld(defs, ctx, catalogue = []) {
         else favorState.locked.push(id);
     }
 
+    // rules that name no single borough (a mission with no `borough`, a rule with borough 'all')
+    const all = resolveBoroughMods(allRules);
+
     return {
         patches,
         boroughs,
+        all,
         activeBorough,
         services,
         activeServiceRules,

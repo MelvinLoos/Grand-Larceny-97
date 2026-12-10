@@ -6,6 +6,7 @@ import { addCar, addDecal, createCar, spawnLawPed } from './entities.js';
 import { steerAroundTrunks, trunkBlocks } from './foliage.js';
 import { buzz } from './feedback.js';
 import { addCrime } from './heat.js';
+import { modsAt } from './sim/consequences/world.js';
 import { showPager, spawnFloatingText, updateHUD } from './feedback.js';
 import { RIVER, surfaceAt } from './river.js';
 import { entryWaypoint, shopAt } from './interiors.js';
@@ -472,7 +473,8 @@ export function updateRoadblocks(dt) {
         player.inCar &&
         player.inCar.speed > 150 &&
         heat.roadblockCd <= 0 &&
-        !roadblocks.some((r) => !r.expire)
+        !roadblocks.some((r) => !r.expire) &&
+        !modsAt(player.x, player.y).disableRoadblocks // a sabotaged precinct sets up none
     ) {
         if (spawnRoadblock()) showPager('ROADBLOCK AHEAD! WATCH FOR SPIKE STRIPS!');
         else heat.roadblockCd = 3; // nothing suitable yet: look again shortly
