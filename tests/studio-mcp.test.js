@@ -1,0 +1,617 @@
+import { createHash } from 'node:crypto';
+import { cp, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { NODE_H, NODE_W } from '../studio/shared/layout.js';
+import { createMcpServer } from '../studio/mcp/server.js';
+
+// The MCP server runs against a throwaway copy of src/data and docs/storyline.md, driven through a real MCP client over
+// an in-memory transport. One test spawns the actual stdio entry as a child process.
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const sha1 = (t) => `"${createHash('sha1').update(t).digest('hex')}"`;
+let dir;
+let docs;
+let client;
+
+beforeEach(async () => {
+    const tmp = await mkdtemp(join(tmpdir(), 'gl97-mcp-'));
+    dir = join(tmp, 'data');
+    docs = join(tmp, 'storyline.md');
+    await cp(join(ROOT, 'src', 'data'), dir, { recursive: true });
+    await cp(join(ROOT, 'docs', 'storyline.md'), docs);
+    const { server } = createMcpServer({ dataDir: dir, docsFile: docs });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    await server.connect(st);
+    client = new Client({ name: 'test', version: '1' });
+    await client.connect(ct);
+});
+afterEach(() => client.close());
+
+const call = async (name, args = {}) => {
+    const r = await client.callTool({ name, arguments: args });
+    return { ...r.structuredContent, isError: !!r.isError, text: r.content[0].text };
+};
+const disk = (rel) => readFile(join(dir, rel), 'utf8');
+const json = async (rel) => JSON.parse(await disk(rel));
+const resource = async (uri) => JSON.parse((await client.readResource({ uri })).contents[0].text);
+const codes = (list) => list.map((i) => i.code);
+
+const NEW = () => ({
+    schemaVersion: 1,
+    id: 'act2.test_job',
+    title: 'TEST JOB',
+    act: 2,
+    status: 'draft',
+    giverId: 'mama-volta',
+    unlockConditions: { type: 'all', of: [] },
+    startTrigger: { type: 'payphone', at: { type: 'landmark', id: 'payphone:midtown' } },
+    briefing: 'intro',
+    retryIntro: null,
+    rewards: { cash: 100, effects: [] },
+    steps: {
+        entry: 'a',
+        nodes: {
+            a: { type: 'go_to', objective: 'GO', at: { type: 'landmark', id: 'harbor-drop' }, next: 'b' },
+            b: { type: 'go_to', objective: 'GO 2', at: { type: 'landmark', id: 'financial-plaza' }, next: 'c' },
+            c: { type: 'go_to', objective: 'GO 3', at: { type: 'landmark', id: 'midtown-courtyard' }, next: null }
+        }
+    },
+    dialogues: {
+        intro: {
+            mode: 'modal',
+            entry: 'open',
+            nodes: {
+                open: {
+                    speaker: 'mama-volta',
+                    mood: 'smirk',
+                    lines: ['HEY KID.'],
+                    choices: [
+                        { id: 'yes', label: 'YES', next: 'done' },
+                        { id: 'no', label: 'NO', next: 'done' }
+                    ]
+                },
+                done: { speaker: 'mama-volta', mood: 'neutral', lines: ['GOOD.'], completes: true }
+            }
+        }
+    }
+});
+const positions = (m) => ({
+    ENTRY: m.steps.ui,
+    ...Object.fromEntries(Object.entries(m.steps.nodes).map(([id, s]) => [id, s.ui]))
+});
+const overlap = (ps) =>
+    Object.values(ps).some((a, i) =>
+        Object.values(ps).some((b, j) => i < j && Math.abs(a.x - b.x) < NODE_W && Math.abs(a.y - b.y) < NODE_H)
+    );
+
+describe('studio mcp: surface', () => {
+    it('lists the tools, resources and prompts', async () => {
+        expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(
+            [
+                'analyze_campaign_footprint',
+                'auto_layout_graph',
+                'get_campaign_overview',
+                'get_mission',
+                'patch_mission_graph',
+                'query_city_map',
+                'sync_storyline_doc',
+                'upsert_faction',
+                'upsert_flag',
+                'upsert_mission',
+                'upsert_npc',
+                'validate_campaign'
+            ].sort()
+        );
+        expect((await client.listResources()).resources.map((r) => r.uri).sort()).toEqual(
+            ['studio://campaign/roster', 'studio://schema', 'studio://world/spots'].sort()
+        );
+        expect((await client.listPrompts()).prompts.map((p) => p.name).sort()).toEqual(
+            ['audit_campaign', 'author_dialogue_scene', 'pitch_new_mission'].sort()
+        );
+    });
+
+    it('studio://schema states the limits and the units an agent gets wrong', async () => {
+        const s = await resource('studio://schema');
+        expect(s.limits.maxChoices).toBe(4);
+        expect(s.units.radiusPx).toMatch(/PIXELS/);
+        expect(s.units.radiusTiles).toMatch(/TILES/);
+        expect(s.units.add_wanted).toMatch(/HEAT POINTS/);
+        expect(Object.keys(s.stepArchetypes)).toEqual(expect.arrayContaining(['go_to', 'escort', 'follow_npc']));
+        expect(Object.keys(s.effectTypes)).toContain('add_wanted');
+        expect(s.saveRules.structuralCodes).toContain('unknown-step-type');
+        expect(s.examples.dialogue.dialogue.nodes).toBeTruthy();
+        expect(s.missionTemplate.status).toBe('draft');
+    });
+
+    it('studio://world/spots places every landmark on the 96x96 grid, in a borough', async () => {
+        const { spots } = await resource('studio://world/spots');
+        expect(spots.map((s) => s.id)).toContain('harbor-drop');
+        for (const s of spots) {
+            expect(s.tx).toBeGreaterThanOrEqual(0);
+            expect(s.tx).toBeLessThan(96);
+            expect(s.ty).toBeGreaterThanOrEqual(0);
+            expect(s.ty).toBeLessThan(96);
+            expect(['downtown', 'parkside', 'midtown', 'harbor']).toContain(s.borough);
+        }
+    });
+
+    it('studio://campaign/roster lists NPCs with moods and portrait art, flags and factions', async () => {
+        const r = await resource('studio://campaign/roster');
+        const mama = r.npcs.find((n) => n.id === 'mama-volta');
+        expect(mama.moods).toContain('smirk');
+        expect(Array.isArray(mama.portraitMoodsOnDisk)).toBe(true);
+        expect(r.flags['faction.volta']).toBeTruthy();
+        expect(r.factions.dentist.name).toBe('THE DENTIST');
+    });
+});
+
+describe('studio mcp: reading', () => {
+    it('summarises the missions, the unlock DAG and the issue counts', async () => {
+        const o = await call('get_campaign_overview');
+        expect(o.missions.map((m) => m.id)).toEqual(['act1.hookline', 'act1.pinkslip', 'act1.skyrun']);
+        expect(o.edges).toEqual(
+            expect.arrayContaining([
+                { from: 'act1.pinkslip', to: 'act1.hookline', kind: 'req' },
+                { from: 'act1.pinkslip', to: 'act1.hookline', kind: 'chain' }
+            ])
+        );
+        expect(o.totals).toMatchObject({ missions: 3, errors: 0 });
+    });
+
+    it('get_mission returns the file, the sha-1 etag of its bytes and scoped issues', async () => {
+        const m = await call('get_mission', { id: 'act1.pinkslip' });
+        expect(m.mission.id).toBe('act1.pinkslip');
+        expect(m.etag).toBe(sha1(await disk('missions/act1.pinkslip.json')));
+        expect(m.issues).toEqual({ errors: [], warnings: [] });
+        expect((await call('get_mission', { id: 'act9.nope' })).error).toBe('not-found');
+    });
+
+    it('rejects an id that tries to leave the data directory', async () => {
+        for (const id of ['../npcs', '..', 'a/b', 'A', '%2e%2e']) {
+            const r = await client
+                .callTool({ name: 'get_mission', arguments: { id } })
+                .catch(() => ({ isError: true }));
+            expect([id, !!r.isError]).toEqual([id, true]);
+        }
+        expect((await readdir(dir)).sort()).toEqual(['factions.json', 'flags.json', 'missions', 'npcs.json']);
+    });
+});
+
+describe('studio mcp: city intelligence', () => {
+    it('describes a tile and a rect', async () => {
+        const t = await call('query_city_map', { op: 'tile', tx: 48, ty: 48 });
+        expect(t).toMatchObject({ terrain: 'water', walkable: false, drivable: false });
+        const r = await call('query_city_map', { op: 'rect', x0: 40, y0: 40, x1: 55, y1: 49 });
+        expect(r.rows).toHaveLength(10);
+        expect(r.rows.every((row) => row.length === 16)).toBe(true);
+        expect((await call('query_city_map', { op: 'rect', x0: 0, y0: 0, x1: 40, y1: 40 })).error).toBe(
+            'rect-too-large'
+        );
+    });
+
+    it('snaps a rough point onto a walkable tile, a drivable pad or a traffic lane', async () => {
+        const land = await call('query_city_map', { op: 'snap', tx: 48, ty: 48, mode: 'walk' });
+        expect(land.found).toBe(true);
+        const info = await call('query_city_map', { op: 'tile', tx: land.tx, ty: land.ty });
+        expect(info.walkable).toBe(true);
+        expect(land.ref).toEqual({ type: 'tile', tx: land.tx, ty: land.ty });
+        const drive = await call('query_city_map', { op: 'snap', tx: 48, ty: 48, mode: 'drive' });
+        expect((await call('query_city_map', { op: 'tile', tx: drive.tx, ty: drive.ty })).drivable).toBe(true);
+        const road = await call('query_city_map', { op: 'snap', tx: 48, ty: 48, mode: 'road' });
+        expect(['road', 'intersection']).toContain(road.terrain);
+        // a point already valid snaps to itself
+        expect((await call('query_city_map', { op: 'snap', tx: land.tx, ty: land.ty, mode: 'walk' })).distance).toBe(0);
+    });
+
+    it('filters landmarks by borough and kind', async () => {
+        const all = await call('query_city_map', { op: 'landmarks' });
+        const phones = await call('query_city_map', { op: 'landmarks', kind: 'payphone' });
+        expect(phones.count).toBeGreaterThan(0);
+        expect(phones.count).toBeLessThan(all.count);
+        const harbor = await call('query_city_map', { op: 'landmarks', borough: 'harbor' });
+        expect(harbor.landmarks.every((s) => s.borough === 'harbor')).toBe(true);
+    });
+
+    it('reports borough density, unused landmarks and dead zones, and where an NPC stands at each hour', async () => {
+        await call('upsert_npc', {
+            id: 'night-owl',
+            npc: {
+                name: 'NIGHT OWL',
+                role: 'LOOKOUT',
+                color: '#ffffff',
+                faction: 'volta',
+                portrait: null,
+                moods: ['neutral'],
+                defaultLocation: { type: 'landmark', id: 'harbor-drop' },
+                schedule: [
+                    {
+                        startHour: 22,
+                        endHour: 4,
+                        location: { type: 'landmark', id: 'financial-plaza' },
+                        activity: 'WATCHING'
+                    }
+                ]
+            }
+        });
+        const night = await call('analyze_campaign_footprint', { hour: 23 });
+        const day = await call('analyze_campaign_footprint', { hour: 15 });
+        expect(night.npcsAt['night-owl']).toMatchObject({ activity: 'WATCHING', borough: 'downtown' });
+        expect(day.npcsAt['night-owl'].activity).toBeNull();
+        expect(day.npcsAt['night-owl'].tx).not.toBe(night.npcsAt['night-owl'].tx);
+        expect(Object.keys(night.byBorough)).toEqual(['downtown', 'parkside', 'midtown', 'harbor']);
+        expect(night.unusedSpots.length).toBeGreaterThan(0);
+        expect(night.deadZones.length).toBeGreaterThan(0);
+        expect(night.spotUse['harbor-drop']).toBeGreaterThan(0);
+    });
+});
+
+describe('studio mcp: authoring', () => {
+    it('creates a mission with no positions: every node gets one, none overlap, issues come back inline', async () => {
+        const r = await call('upsert_mission', { mission: NEW() });
+        expect(r).toMatchObject({ ok: true, created: true });
+        expect(r.issues.errors).toEqual([]);
+        expect(r.positioned).toEqual(
+            expect.arrayContaining(['ENTRY', 'a', 'b', 'c', 'dialogue:intro/open', 'dialogue:intro/done'])
+        );
+        const m = await json('missions/act2.test_job.json');
+        const ps = positions(m);
+        expect(Object.values(ps).every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))).toBe(true);
+        expect(overlap(ps)).toBe(false);
+        expect(new Set(Object.values(ps).map((p) => `${p.x},${p.y}`)).size).toBe(4);
+        // the file is the canonical Prettier form, and the returned etag is its hash
+        expect(r.etag).toBe(sha1(await disk('missions/act2.test_job.json')));
+        expect((await disk('missions/act2.test_job.json')).endsWith('}\n')).toBe(true);
+        expect(Object.keys(m).slice(0, 4)).toEqual(['schemaVersion', 'id', 'title', 'act']);
+        expect(r.delta.newCount).toBeGreaterThanOrEqual(0);
+    });
+
+    it('layout:none leaves the nodes unpositioned', async () => {
+        const r = await call('upsert_mission', { mission: NEW(), layout: 'none' });
+        expect(r.positioned).toEqual([]);
+        expect((await json('missions/act2.test_job.json')).steps.nodes.a.ui).toBeUndefined();
+    });
+
+    it('needs the etag to replace a mission, 409s a stale one, and rejects structural errors without writing', async () => {
+        const { mission, etag } = await call('get_mission', { id: 'act1.pinkslip' });
+        const noTag = await call('upsert_mission', { mission });
+        expect(noTag).toMatchObject({ isError: true, error: 'etag-required', etag });
+        const stale = await call('upsert_mission', { mission, etag: '"deadbeef"' });
+        expect(stale).toMatchObject({ isError: true, error: 'conflict', etag });
+        const before = await disk('missions/act1.pinkslip.json');
+        const bad = structuredClone(mission);
+        bad.steps.nodes.steal.type = 'teleport';
+        const rejected = await call('upsert_mission', { mission: bad, etag });
+        expect(rejected).toMatchObject({ isError: true, error: 'schema' });
+        expect(codes(rejected.issues.errors)).toContain('unknown-step-type');
+        expect(await disk('missions/act1.pinkslip.json')).toBe(before);
+    });
+
+    it('saves a draft with reference problems and reports them so the agent can fix them next turn', async () => {
+        const m = NEW();
+        m.steps.nodes.b.at.id = 'nowhere';
+        m.steps.nodes.c.next = 'ghost';
+        m.rewards.effects = [{ type: 'set_flag', key: 'faction.typo', value: 1 }];
+        const r = await call('upsert_mission', { mission: m });
+        expect(r.ok).toBe(true);
+        expect(codes(r.issues.errors)).toEqual(
+            expect.arrayContaining(['unknown-landmark', 'unknown-step', 'unknown-flag'])
+        );
+        expect(r.issues.errors.find((i) => i.code === 'unknown-landmark').path).toBe(
+            '/missions/act2.test_job/steps/nodes/b/at/id'
+        );
+        expect(r.delta.newCount).toBeGreaterThan(0);
+        const fixed = await call('patch_mission_graph', {
+            missionId: 'act2.test_job',
+            ops: [
+                { op: 'upsert_step', id: 'b', step: { at: { type: 'landmark', id: 'financial-plaza' } }, merge: true },
+                { op: 'upsert_step', id: 'c', step: { next: null }, merge: true },
+                { op: 'set_fields', fields: { rewards: { cash: 100, effects: [] } } }
+            ]
+        });
+        expect(fixed.issues.errors).toEqual([]);
+        expect(fixed.delta.resolved).toBeGreaterThanOrEqual(3);
+    });
+
+    it('patches one step and one edge without touching positions that already exist', async () => {
+        await call('upsert_mission', { mission: NEW() });
+        const before = await json('missions/act2.test_job.json');
+        const r = await call('patch_mission_graph', {
+            missionId: 'act2.test_job',
+            ops: [
+                {
+                    op: 'upsert_step',
+                    id: 'd',
+                    step: {
+                        type: 'go_to',
+                        objective: 'EXTRA',
+                        at: { type: 'landmark', id: 'export-board' },
+                        next: null
+                    }
+                },
+                { op: 'connect', from: 'c', to: 'd' }
+            ]
+        });
+        expect(r).toMatchObject({ ok: true, positioned: ['d'] });
+        const after = await json('missions/act2.test_job.json');
+        expect(after.steps.nodes.c.next).toBe('d');
+        for (const id of ['a', 'b', 'c']) expect(after.steps.nodes[id].ui).toEqual(before.steps.nodes[id].ui);
+        expect(after.steps.ui).toEqual(before.steps.ui);
+        expect(overlap(positions(after))).toBe(false);
+        expect(r.issues.errors).toEqual([]);
+    });
+
+    it('remove_step rewires the edges around it', async () => {
+        await call('upsert_mission', { mission: NEW() });
+        const r = await call('patch_mission_graph', {
+            missionId: 'act2.test_job',
+            ops: [{ op: 'remove_step', id: 'b' }]
+        });
+        expect(r.ok).toBe(true);
+        const m = await json('missions/act2.test_job.json');
+        expect(Object.keys(m.steps.nodes)).toEqual(['a', 'c']);
+        expect(m.steps.nodes.a.next).toBeNull();
+    });
+
+    it('is all-or-nothing: a failing op names its index and writes nothing', async () => {
+        await call('upsert_mission', { mission: NEW() });
+        const before = await disk('missions/act2.test_job.json');
+        const r = await call('patch_mission_graph', {
+            missionId: 'act2.test_job',
+            ops: [
+                {
+                    op: 'upsert_step',
+                    id: 'zz',
+                    step: { type: 'go_to', at: { type: 'landmark', id: 'harbor-drop' }, next: null }
+                },
+                { op: 'remove_step', id: 'does_not_exist' }
+            ]
+        });
+        expect(r).toMatchObject({ isError: true, error: 'op-failed', index: 1, op: 'remove_step' });
+        expect(await disk('missions/act2.test_job.json')).toBe(before);
+    });
+
+    it('builds and edits dialogue; a fifth choice is reported inline and nodes without ui are placed', async () => {
+        await call('upsert_mission', { mission: NEW() });
+        const choices = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, label: id.toUpperCase(), next: 'done' }));
+        const r = await call('patch_mission_graph', {
+            missionId: 'act2.test_job',
+            ops: [
+                {
+                    op: 'upsert_dialogue_node',
+                    key: 'intro',
+                    nodeId: 'open',
+                    node: { speaker: 'mama-volta', mood: 'smirk', lines: ['PICK.'], choices }
+                },
+                {
+                    op: 'upsert_dialogue_node',
+                    key: 'intro',
+                    nodeId: 'extra',
+                    node: { speaker: 'mama-volta', mood: 'angry', lines: ['HEY.'], next: 'done' }
+                }
+            ]
+        });
+        expect(r.ok).toBe(true);
+        expect(codes(r.issues.errors)).toContain('too-many-choices');
+        expect(r.positioned).toContain('dialogue:intro/extra');
+        expect((await json('missions/act2.test_job.json')).dialogues.intro.nodes.extra.ui).toBeTruthy();
+    });
+
+    it('pins the version: a patch with an old etag conflicts, and two racing patches cannot both win', async () => {
+        const { etag } = await call('get_mission', { id: 'act1.pinkslip' });
+        const set = (title) => ({ missionId: 'act1.pinkslip', etag, ops: [{ op: 'set_fields', fields: { title } }] });
+        const [x, y] = await Promise.all([
+            call('patch_mission_graph', set('ONE')),
+            call('patch_mission_graph', set('TWO'))
+        ]);
+        expect([x.ok, y.ok].filter(Boolean)).toHaveLength(1);
+        expect([x, y].find((r) => !r.ok)).toMatchObject({ error: 'conflict' });
+        expect((await call('patch_mission_graph', set('THREE'))).error).toBe('conflict');
+    });
+
+    it('deletes a mission only when it is the only op and the etag is right', async () => {
+        await call('upsert_mission', { mission: NEW() });
+        const { etag } = await call('get_mission', { id: 'act2.test_job' });
+        expect(
+            (await call('patch_mission_graph', { missionId: 'act2.test_job', ops: [{ op: 'delete_mission' }] })).error
+        ).toBe('etag-required');
+        expect(
+            (
+                await call('patch_mission_graph', {
+                    missionId: 'act2.test_job',
+                    etag: '"x"',
+                    ops: [{ op: 'delete_mission' }]
+                })
+            ).error
+        ).toBe('conflict');
+        expect(
+            await call('patch_mission_graph', { missionId: 'act2.test_job', etag, ops: [{ op: 'delete_mission' }] })
+        ).toMatchObject({ ok: true, deleted: 'act2.test_job' });
+        expect(await readdir(join(dir, 'missions'))).not.toContain('act2.test_job.json');
+    });
+
+    it('auto_layout_graph: missing keeps positions, all rewrites them, campaign writes mission.ui', async () => {
+        await call('upsert_mission', { mission: NEW(), layout: 'none' });
+        const placed = await call('auto_layout_graph', { target: 'steps', missionId: 'act2.test_job' });
+        expect(placed.positioned.sort()).toEqual(['ENTRY', 'a', 'b', 'c']);
+        const m = await json('missions/act2.test_job.json');
+        m.steps.nodes.a.ui = { x: 900, y: 900 }; // hand-moved
+        await writeFile(join(dir, 'missions', 'act2.test_job.json'), JSON.stringify(m));
+        expect((await call('auto_layout_graph', { target: 'steps', missionId: 'act2.test_job' })).positioned).toEqual(
+            []
+        );
+        expect((await json('missions/act2.test_job.json')).steps.nodes.a.ui).toEqual({ x: 900, y: 900 });
+        expect(
+            (await call('auto_layout_graph', { target: 'steps', missionId: 'act2.test_job', mode: 'all' })).positioned
+        ).toHaveLength(4);
+        expect((await json('missions/act2.test_job.json')).steps.nodes.a.ui).not.toEqual({ x: 900, y: 900 });
+        const dlg = await call('auto_layout_graph', {
+            target: 'dialogue',
+            missionId: 'act2.test_job',
+            dialogueKey: 'intro',
+            mode: 'all'
+        });
+        expect(dlg.positioned.sort()).toEqual(['done', 'open']);
+        const macro = await call('auto_layout_graph', { target: 'campaign' });
+        expect(macro.placed).toBe(4);
+        expect((await json('missions/act1.pinkslip.json')).ui).toEqual(
+            expect.objectContaining({ x: expect.any(Number) })
+        );
+    });
+});
+
+describe('studio mcp: registries', () => {
+    it('adds, merges and removes an NPC with an etag check', async () => {
+        const npc = {
+            name: 'TEST NPC',
+            role: 'WITNESS',
+            color: '#ffffff',
+            faction: 'volta',
+            portrait: null,
+            moods: ['neutral'],
+            defaultLocation: null,
+            schedule: []
+        };
+        const added = await call('upsert_npc', { id: 'witness', npc });
+        expect(added).toMatchObject({ ok: true, created: 'witness' });
+        expect((await json('npcs.json')).npcs.witness.name).toBe('TEST NPC');
+        expect((await call('upsert_npc', { id: 'witness', npc: { role: 'SNITCH' }, merge: true })).updated).toBe(
+            'witness'
+        );
+        expect((await json('npcs.json')).npcs.witness).toMatchObject({ role: 'SNITCH', name: 'TEST NPC' });
+        expect((await call('upsert_npc', { id: 'witness', npc, etag: '"old"' })).error).toBe('conflict');
+        expect((await call('upsert_npc', { id: 'witness', remove: true })).removed).toBe('witness');
+        expect((await json('npcs.json')).npcs.witness).toBeUndefined();
+        expect((await call('upsert_npc', { id: 'witness', remove: true })).error).toBe('not-found');
+    });
+
+    it('a flag a mission needs resolves its error; removing one that is in use shows the breakage in the delta', async () => {
+        const removed = await call('upsert_flag', { key: 'faction.volta', remove: true });
+        expect(removed.ok).toBe(true);
+        expect(removed.delta.newIssues.map((i) => i.code)).toContain('unknown-flag');
+        const back = await call('upsert_flag', {
+            key: 'faction.volta',
+            flag: { type: 'number', default: 0, description: 'back' }
+        });
+        expect(back.delta.resolved).toBeGreaterThan(0);
+        expect(back.delta.newCount).toBe(0);
+    });
+
+    it('registers a faction and refuses a structurally broken registry', async () => {
+        expect((await call('upsert_faction', { id: 'gulls', faction: { name: 'GULLS', color: '#aabbcc' } })).ok).toBe(
+            true
+        );
+        expect((await json('factions.json')).factions.gulls.name).toBe('GULLS');
+        expect((await call('upsert_faction', { id: 'x' })).error).toBe('missing-argument');
+    });
+});
+
+describe('studio mcp: validate and docs', () => {
+    it('validates a draft without writing, and scopes and filters the issues', async () => {
+        const { mission } = await call('get_mission', { id: 'act1.pinkslip' });
+        const draft = structuredClone(mission);
+        draft.steps.nodes.deliver.at.id = 'nowhere';
+        const before = await disk('missions/act1.pinkslip.json');
+        const r = await call('validate_campaign', { draft: { missions: { 'act1.pinkslip': draft } } });
+        expect(r.draft).toBe(true);
+        expect(codes(r.issues)).toContain('unknown-landmark');
+        expect(r.totals.errors).toBeGreaterThan(0);
+        expect(await disk('missions/act1.pinkslip.json')).toBe(before);
+        expect((await call('validate_campaign', {})).totals.errors).toBe(0);
+        expect(
+            (
+                await call('validate_campaign', {
+                    draft: { missions: { 'act1.pinkslip': draft } },
+                    missionId: 'act1.skyrun'
+                })
+            ).issues
+        ).toEqual([]);
+    });
+
+    it('placement warnings from the real grid reach the agent', async () => {
+        const m = NEW();
+        m.steps.nodes.a.at = { type: 'tile', tx: 48, ty: 48 }; // the river
+        const r = await call('upsert_mission', { mission: m });
+        expect(r.issues.warnings.map((i) => i.code)).toContain('loc-solid');
+    });
+
+    it('sync_storyline_doc reports stale after an edit and ok after the sync', async () => {
+        expect((await call('sync_storyline_doc', { check: true })).status).toBe('ok');
+        await call('patch_mission_graph', {
+            missionId: 'act1.pinkslip',
+            ops: [{ op: 'set_fields', fields: { title: 'PINK SLIP II' } }]
+        });
+        expect((await call('sync_storyline_doc', { check: true })).status).toBe('stale');
+        expect(await call('sync_storyline_doc')).toMatchObject({ ok: true, status: 'ok', written: true });
+        expect(await readFile(docs, 'utf8')).toContain('PINK SLIP II');
+        expect((await call('sync_storyline_doc', { check: true })).status).toBe('ok');
+    });
+
+    it('sync_storyline_doc refuses a campaign with validation errors', async () => {
+        const m = NEW();
+        m.steps.nodes.a.type = 'go_to';
+        m.steps.nodes.a.next = 'ghost';
+        await call('upsert_mission', { mission: m });
+        expect((await call('sync_storyline_doc')).error).toBe('invalid-campaign');
+    });
+});
+
+describe('studio mcp: prompts', () => {
+    it('pitch_new_mission grounds the brainstorm in unused landmarks, contacts and flags', async () => {
+        const p = await client.getPrompt({ name: 'pitch_new_mission', arguments: { borough: 'harbor' } });
+        const t = p.messages[0].content.text;
+        expect(t).toContain('Landmarks no mission uses');
+        expect(t).toContain('mama-volta');
+        expect(t).toContain('faction.volta');
+    });
+
+    it('author_dialogue_scene injects the speaker, the moods and the four-choice rule', async () => {
+        const p = await client.getPrompt({
+            name: 'author_dialogue_scene',
+            arguments: { missionId: 'act1.pinkslip', speakerId: 'mama-volta' }
+        });
+        const t = p.messages[0].content.text;
+        expect(t).toContain('at most 4 choices');
+        expect(t).toContain('smirk');
+        expect(t).toContain('MAMA VOLTA');
+        await expect(
+            client.getPrompt({
+                name: 'author_dialogue_scene',
+                arguments: { missionId: 'act1.pinkslip', speakerId: 'nobody' }
+            })
+        ).rejects.toThrow();
+    });
+
+    it('audit_campaign carries the unlock bottlenecks, borough balance and warnings by code', async () => {
+        const t = (await client.getPrompt({ name: 'audit_campaign', arguments: {} })).messages[0].content.text;
+        expect(t).toContain('Unlock bottlenecks');
+        expect(t).toContain('Borough balance');
+        expect(t).toContain('act1.pinkslip');
+    });
+});
+
+describe('studio mcp: the stdio entry', () => {
+    it('speaks clean JSON-RPC on stdout (nothing else may print there) against STUDIO_DATA_DIR', async () => {
+        const transport = new StdioClientTransport({
+            command: process.execPath,
+            args: [join(ROOT, 'studio', 'mcp', 'index.mjs')],
+            env: { ...process.env, STUDIO_DATA_DIR: dir, STUDIO_DOCS_FILE: docs },
+            stderr: 'pipe'
+        });
+        const child = new Client({ name: 'stdio-test', version: '1' });
+        await child.connect(transport);
+        try {
+            expect((await child.listTools()).tools.length).toBe(12);
+            const r = await child.callTool({ name: 'get_campaign_overview', arguments: {} });
+            expect(r.structuredContent.totals.missions).toBe(3);
+            const w = await child.callTool({ name: 'upsert_mission', arguments: { mission: NEW() } });
+            expect(w.structuredContent.created).toBe(true);
+            expect(await readdir(join(dir, 'missions'))).toContain('act2.test_job.json'); // wrote to the temp dir, not src/data
+        } finally {
+            await child.close();
+        }
+    }, 60_000);
+});

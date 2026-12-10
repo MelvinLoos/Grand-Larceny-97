@@ -102,7 +102,7 @@ export function placeMissing({ ids, pairs, have }) {
     return out;
 }
 
-/** Fills in `ui` on every step (and `steps.ui` for ENTRY) that has none. Mutates `mission`; returns the placed ids. */
+/** Fills in `ui` on every step (and `steps.ui` for ENTRY) that has none. Mutates `mission`; returns the placed ids (`ENTRY` for the entry node). */
 export function layoutStepsMissing(mission, { all = false } = {}) {
     const { ids, pairs } = stepLayoutInput(mission);
     const nodes = mission.steps.nodes ?? {};
@@ -114,7 +114,7 @@ export function layoutStepsMissing(mission, { all = false } = {}) {
         if (id === ENTRY_ID) mission.steps.ui = p;
         else nodes[id].ui = p;
     }
-    return Object.keys(placed);
+    return Object.keys(placed).map((id) => (id === ENTRY_ID ? 'ENTRY' : id));
 }
 
 export function layoutDialogueMissing(mission, key, { all = false } = {}) {
@@ -129,7 +129,7 @@ export function layoutDialogueMissing(mission, key, { all = false } = {}) {
 
 /** Every graph a mission owns: its step DAG and each dialogue. Returns the placed ids as `step`/`dialogue:key/node`. */
 export function layoutMissionMissing(mission, opts) {
-    const out = layoutStepsMissing(mission, opts).map((id) => (id === ENTRY_ID ? 'ENTRY' : id));
+    const out = layoutStepsMissing(mission, opts);
     for (const key of Object.keys(mission.dialogues ?? {})) {
         out.push(...layoutDialogueMissing(mission, key, opts).map((id) => `dialogue:${key}/${id}`));
     }

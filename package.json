@@ -10,6 +10,7 @@
         "build": "vite build",
         "preview": "vite preview",
         "studio": "vite --config vite.studio.config.js",
+        "studio:mcp": "node studio/mcp/index.mjs",
         "lint": "eslint .",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
@@ -29,6 +30,8 @@
     "devDependencies": {
         "@dagrejs/dagre": "^3.1.4",
         "@eslint/js": "^10.0.1",
+        "@modelcontextprotocol/client": "^2.5.0",
+        "@modelcontextprotocol/server": "^2.5.0",
         "@playwright/test": "^1.64.0",
         "@vitejs/plugin-react": "^6.3.1",
         "@xyflow/react": "^13.0.3",
@@ -40,7 +43,8 @@
         "typescript": "^7.0.2",
         "vite": "^8.3.8",
         "vite-plugin-pwa": "^2.0.0",
-        "vitest": "^5.1.2"
+        "vitest": "^5.1.2",
+        "zod": "^4.6.7"
     },
     "dependencies": {
         "bitecs": "^0.4.0",

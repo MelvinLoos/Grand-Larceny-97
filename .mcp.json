@@ -1,0 +1,8 @@
+{
+    "mcpServers": {
+        "mission-studio": {
+            "command": "node",
+            "args": ["studio/mcp/index.mjs"]
+        }
+    }
+}
