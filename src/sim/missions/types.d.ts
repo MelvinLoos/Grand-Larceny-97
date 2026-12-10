@@ -103,6 +103,10 @@ export interface RawCampaign {
     flags: { schemaVersion: number; flags: Record<string, any> };
     factions: { schemaVersion: number; factions: Record<string, any> };
     missions: Record<string, MissionFile>;
+    /** src/data/world.json (optional: omitted, the world rule checks are skipped) */
+    world?: { schemaVersion: number; [collection: string]: any };
+    /** src/data/favors.json */
+    favors?: { schemaVersion: number; favors: Record<string, any> };
 }
 
 export interface ValidationWorld {
@@ -116,4 +120,14 @@ export interface ValidationWorld {
         tx: number,
         ty: number
     ) => { solid: boolean; walkable: boolean; drivable: boolean; road?: boolean } | null;
+    /** Phase 6: what the world rule checks know about the built city. All optional; without them those checks are off. */
+    tileFacts?: (tx: number, ty: number) => import('../consequences/evaluate.js').TileFacts;
+    services?: { id: string; kind: string; borough: string }[];
+    compounds?: { id: string }[];
+    bridges?: { id: string }[];
+    lots?: { id: string }[];
+    payphones?: { id: string }[];
+    vehicleModels?: string[];
+    /** The tile a LocationRef resolves to (a rect: its centre), or null. */
+    locTile?: (ref: any) => { tx: number; ty: number } | null;
 }

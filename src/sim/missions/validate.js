@@ -17,6 +17,8 @@ import {
     STEP_MODIFIERS
 } from './schema.js';
 import { inTimeWindow, nextTargets, unlockSummary } from './conditions.js';
+import { VEHICLE_MODELS } from '../consequences/schema.js';
+import { validateConsequences } from '../consequences/validate.js';
 
 // --- CAMPAIGN VALIDATOR (pure) ---
 // One validator for CI (scripts/missions-graph.mjs), the vitest suite and the Studio's POST /validate. It reads the raw
@@ -103,6 +105,10 @@ export function validateCampaign(raw, world) {
                 break;
             case 'npcId':
                 if (typeof v !== 'string' || !npcs[v]) err('unknown-npc', path, `"${v}" is not a known NPC`);
+                break;
+            case 'vehicle':
+                if (typeof v !== 'string' || !(world.vehicleModels ?? VEHICLE_MODELS).includes(v))
+                    err('unknown-vehicle', path, `"${v}" is not a vehicle model`);
                 break;
             case 'flagKey':
                 if (typeof v !== 'string' || !flags[v]) err('unknown-flag', path, `flag "${v}" is not in flags.json`);
@@ -307,11 +313,16 @@ export function validateCampaign(raw, world) {
             for (const k of ['startHour', 'endHour']) checkField({ kind: 'hour' }, s[k], `${p}/${k}`, k);
             if (s.location == null) err('missing-field', `${p}/location`, 'schedule entry needs a location');
             else checkLoc(s.location, `${p}/location`);
+            if (s.when !== undefined) {
+                // a conditional entry is a branch, not part of the unconditional day: it is left out of the overlap / gap check
+                checkCond(s.when, `${p}/when`);
+                return;
+            }
             if (Number.isInteger(s.startHour) && Number.isInteger(s.endHour)) {
                 for (let h = 0; h < 24; h++) if (inTimeWindow(h, s.startHour, s.endHour)) covered[h]++;
             }
         });
-        if (schedule.length) {
+        if (schedule.some((/** @type {any} */ s) => s.when === undefined)) {
             if (covered.some((c) => c > 1)) err('schedule-overlap', `${base}/schedule`, 'schedule entries overlap');
             if (covered.some((c) => c === 0)) {
                 warn(
@@ -625,6 +636,9 @@ export function validateCampaign(raw, world) {
         state.set(id, 2);
     };
     for (const id of Object.keys(missions)) visit(id, []);
+
+    // ---- world.json / favors.json (consequences) ---------------------------------------------------------------------
+    validateConsequences({ raw, world, err, warn, checkFields });
 
     return issues;
 }

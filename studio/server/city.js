@@ -15,6 +15,7 @@ import {
 import { DISTRICTS, districtAtTile } from '../../src/districts.js';
 import { buildCity } from '../../src/city.js';
 import { seed } from '../../src/sim/rng.js';
+import { consequenceWorld as buildConsequenceWorld } from '../../src/world/services.js';
 import { isRoadTileType } from '../../src/world/lanes.js';
 import { highway, mapGrid } from '../../src/world/grid.js';
 
@@ -78,4 +79,10 @@ export function tileInfo(tx, ty) {
 export function tileAt(tx, ty) {
     const i = tileInfo(tx, ty);
     return i && { solid: i.solid, walkable: i.walkable, drivable: i.drivable, road: i.road };
+}
+
+/** What the world / favor rule checks need to know about the built city (services, compounds, tile facts...). */
+export function consequenceWorld() {
+    ensureCity();
+    return buildConsequenceWorld();
 }

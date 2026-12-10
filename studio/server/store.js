@@ -26,7 +26,9 @@ export const STRUCTURAL = new Set([
     'id-mismatch',
     'unknown-step-type',
     'unknown-effect',
-    'unknown-condition'
+    'unknown-condition',
+    'bad-world-file',
+    'bad-favor-file'
 ]);
 
 export const MISSION_KEYS = [
@@ -76,7 +78,7 @@ export const STEP_KEYS = [
     'ui'
 ];
 
-export const REGISTRIES = ['npcs', 'flags', 'factions'];
+export const REGISTRIES = ['npcs', 'flags', 'factions', 'world', 'favors'];
 
 export const sha1 = (text) => `"${createHash('sha1').update(text).digest('hex')}"`;
 export const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -113,7 +115,9 @@ export function createStore({ dataDir, format, validate, getWorld }) {
     const fileOf = {
         npcs: join(dataDir, 'npcs.json'),
         flags: join(dataDir, 'flags.json'),
-        factions: join(dataDir, 'factions.json')
+        factions: join(dataDir, 'factions.json'),
+        world: join(dataDir, 'world.json'),
+        favors: join(dataDir, 'favors.json')
     };
     const missionFile = (id) => join(dataDir, 'missions', `${id}.json`);
     const fileFor = (kind, id) => (kind === 'mission' ? missionFile(id) : fileOf[kind]);
@@ -162,13 +166,13 @@ export function createStore({ dataDir, format, validate, getWorld }) {
         return v(raw, await getWorld());
     }
 
-    /** `npcs` | `flags` | `factions` | `m:<id>` for a path under the data dir, else null. */
+    /** `npcs` | `flags` | `factions` | `world` | `favors` | `m:<id>` for a path under the data dir, else null. */
     function keyOf(abs) {
         const rel = relative(dataDir, abs).split(sep).join('/');
         if (rel.startsWith('..')) return null;
         const m = /^missions\/([^/]+)\.json$/.exec(rel);
         if (m) return validId(m[1]) ? `m:${m[1]}` : null;
-        const reg = /^(npcs|flags|factions)\.json$/.exec(rel);
+        const reg = /^(npcs|flags|factions|world|favors)\.json$/.exec(rel);
         return reg ? reg[1] : null;
     }
 

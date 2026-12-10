@@ -9,7 +9,7 @@ import { STRUCTURAL, canonicalMission, createStore, isObj, validId } from './sto
 //   PUT    /missions/:id            write it   (If-Match required)
 //   POST   /missions                create a draft { id, title? }
 //   DELETE /missions/:id            delete it   (If-Match required)
-//   GET|PUT /npcs | /flags | /factions
+//   GET|PUT /npcs | /flags | /factions | /world | /favors
 //   POST   /validate                validate an unsaved draft campaign
 //
 // Guards: loopback peers and a localhost Host header only, JSON bodies only for writes (blocks cross-site form posts),
@@ -34,7 +34,7 @@ const fail = (status, error, extra = {}) => json(status, { error, ...extra });
  */
 export function createApi({ dataDir, format, validate, getWorld }) {
     const store = createStore({ dataDir, format, validate, getWorld });
-    const REGISTRIES = new Set(['npcs', 'flags', 'factions']);
+    const REGISTRIES = new Set(['npcs', 'flags', 'factions', 'world', 'favors']);
 
     // A store result -> the HTTP response the Studio has always received.
     const reply = (r) =>
