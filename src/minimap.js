@@ -12,9 +12,22 @@ import { simClock } from './sim/clock.js';
 import { trophyPos } from './sim/trophy.js';
 import { refreshSurfaces } from './records.js';
 import { PX, bakeCityCanvas } from './citybake.js';
+import { tileDirty } from './world/grid.js';
 
 // --- RADAR + FOLD-OUT CITY MAP ---
 let bake = null;
+let bakeVersion = 0;
+// A world scar changed tiles (patches.js): the next draw re-bakes the radar and the fold-out map once.
+export const invalidateCityBake = () => {
+    bake = null;
+};
+const freshBake = () => {
+    if (bakeVersion !== tileDirty.version) {
+        bakeVersion = tileDirty.version;
+        bake = null;
+    }
+    return (bake ||= bakeCityCanvas(document.createElement('canvas')));
+};
 
 const ICONS = () => [
     ...bays.map((b) => ({ x: b.x, y: b.y, kind: b.type })),
@@ -329,7 +342,7 @@ let radarCtx = null;
 export function drawRadar(nowSec) {
     const cv = document.getElementById('radar');
     if (!cv || game.state === 'title') return;
-    bake ||= bakeCityCanvas(document.createElement('canvas'));
+    freshBake();
     const W = cv.width;
     radarCtx ||= cv.getContext('2d');
     const g = radarCtx;
@@ -552,7 +565,7 @@ function drawCityMap(now) {
         mapView = clampMapView(mapView);
     }
 
-    bake ||= bakeCityCanvas(document.createElement('canvas'));
+    freshBake();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#0f2d40'; // deep harbour water behind the island
     g.fillRect(0, 0, vw, vh);

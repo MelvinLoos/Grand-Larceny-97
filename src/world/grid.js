@@ -63,8 +63,15 @@ export const isParkingApron = (v) => v >= APRON.LOT_DOWNTOWN && v <= APRON.LOT_H
 export const mapGrid = Array.from({ length: MAP_SIZE }, (_, y) => tileType.subarray(y * MAP_SIZE, (y + 1) * MAP_SIZE));
 export const bldgMeta = Array.from({ length: MAP_SIZE }, () => new Array(MAP_SIZE).fill(null));
 
+// World-rule scars (src/sim/consequences/patches.js): tiles whose type changed after the build, and the decal each shows.
+// `version` moves on every change; the ground pages, roof cache and the radar/map bake poll it. Empty in a new game.
+export const tileDirty = { version: 0, tiles: new Set() };
+export const worldOverlay = new Map(); // tile index -> 'scorch' | 'rubble' | 'tape' | 'hoarding'
+
 // Everything back to open sea
 export function resetGrid() {
+    tileDirty.tiles.clear();
+    worldOverlay.clear();
     tileType.fill(T_WATER);
     buildingId.fill(0);
     zProfile.fill(Z.FLAT);

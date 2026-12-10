@@ -4,7 +4,7 @@ import { HAZARD, INK, PAPER, WATER } from './palette.js';
 import { isChannel } from './river.js';
 import { QUAYS } from './sim/barge.js';
 import { bldgMeta, mapGrid } from './state.js';
-import { APRON, apron, isHighwayTile, isParkingApron } from './world/grid.js';
+import { APRON, apron, isHighwayTile, isParkingApron, worldOverlay } from './world/grid.js';
 import { isRoadTileType } from './world/lanes.js';
 import { isArterialRoad } from './world/roadclass.js';
 import { GARAGES } from './world/garages.js';
@@ -76,6 +76,13 @@ function paintPlate(g, tx, ty, m, X, Y) {
 }
 
 /** Paints the whole city base onto `c` (any canvas). Reads only grid/plan state; paint only. */
+const OVERLAY_TINT = {
+    scorch: 'rgba(30, 24, 22, 0.78)',
+    rubble: 'rgba(168, 120, 84, 0.9)',
+    tape: 'rgba(255, 212, 0, 0.55)',
+    hoarding: 'rgba(120, 130, 140, 0.7)'
+};
+
 export function bakeCityCanvas(c) {
     c.width = c.height = MAP_SIZE * PX;
     const g = c.getContext('2d');
@@ -123,6 +130,11 @@ export function bakeCityCanvas(c) {
             } else if (isRoadTileType(t)) paintCasing(g, tx, ty, X, Y, roadClass(tx, ty, t));
             else if (t === T_BLDG) paintPlate(g, tx, ty, meta, X, Y);
         }
+    }
+    // World-rule scars (empty in a new game): a tint per decal so a crater or a cut-through reads on the radar and the map
+    for (const [i, kind] of worldOverlay) {
+        g.fillStyle = OVERLAY_TINT[kind] ?? 'rgba(0,0,0,0)';
+        g.fillRect((i % MAP_SIZE) * PX, Math.floor(i / MAP_SIZE) * PX, PX, PX);
     }
     // Permanent Ro-Ro piers are ground art, not mapGrid tiles: paint their concrete slabs so they show on the radar
     // and the fold-out map too (PR 17).

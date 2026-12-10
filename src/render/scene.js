@@ -6,6 +6,7 @@ import { bldgMeta, camera, foliageGrid, game, mapGrid, view } from '../state.js'
 import { HAZARD, INK } from '../palette.js';
 import { litFraction, worldClock } from '../sim/worldclock.js';
 import { PageCache } from './decalpages.js';
+import { tileDirty } from '../world/grid.js';
 import { cssTint, lightFrames, lights } from './light.js';
 import { getLamps } from '../world/lamps.js';
 import { particleFrames } from './particlepool.js';
@@ -87,6 +88,7 @@ function glowTexture(variant, level) {
 }
 
 const roofCache = new PageCache(900);
+let seenTileDirty = 0;
 function roofTexture(b, fp) {
     const key = b.ty * 4096 + b.tx;
     return roofCache.touch(key, () => {
@@ -343,6 +345,11 @@ export class Scene {
         const list = [];
         const trees = [];
         frameStamp++;
+        if (seenTileDirty !== tileDirty.version) {
+            // a world scar changed tiles: their baked roofs are stale
+            seenTileDirty = tileDirty.version;
+            for (const i of tileDirty.tiles) roofCache.delete(Math.floor(i / MAP_SIZE) * 4096 + (i % MAP_SIZE));
+        }
         for (let ty = minTY; ty <= maxTY; ty++)
             for (let tx = minTX; tx <= maxTX; tx++) {
                 const fl = foliageGrid.get(ty * MAP_SIZE + tx);

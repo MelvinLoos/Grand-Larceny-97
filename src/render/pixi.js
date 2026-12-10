@@ -35,6 +35,8 @@ import {
     view
 } from '../state.js';
 import { barrierDirty } from '../world/barriers.js';
+import { tileDirty, worldOverlay } from '../world/grid.js';
+import { drawScar } from './scars.js';
 import { CHUNKS_X, CHUNK_PX, chunks } from '../world/chunks.js';
 import { colorStr } from '../world/colors.js';
 import { ANGLE_STEP, DT, RING, ring, ringStart } from '../world/decals.js';
@@ -118,6 +120,7 @@ const COARSE = typeof matchMedia !== 'undefined' && matchMedia('(any-pointer: co
 const groundPages = new PageCache(COARSE ? 40 : 90);
 const decalPages = new PageCache(40);
 let seenBarrierDirty = 0;
+let seenTileDirty = 0;
 const dirtyDecal = new Set();
 const seenWrites = new Uint32Array(chunks.decalCount.length);
 const tintCache = new Map();
@@ -240,6 +243,8 @@ function bakeGround(px, py) {
         for (let ty = ty0; ty < Math.min(MAP_SIZE, ty0 + GROUND_TILES); ty++)
             for (let tx = tx0; tx < Math.min(MAP_SIZE, tx0 + GROUND_TILES); tx++) {
                 drawGroundTile(tx, ty, mapGrid[ty][tx], tx * TILE, ty * TILE, 0, 0, null);
+                const scar = worldOverlay.get(ty * MAP_SIZE + tx);
+                if (scar) drawScar(g, scar, tx * TILE, ty * TILE);
                 const fl = foliageGrid.get(ty * MAP_SIZE + tx);
                 if (fl) foliage.push(...fl);
             }
@@ -297,6 +302,16 @@ function updateGround(rects) {
             groundPages.delete(key);
         }
         barrierDirty.n = 0;
+    }
+    // A world scar changed tiles: re-bake only the pages that hold them
+    if (seenTileDirty !== tileDirty.version) {
+        seenTileDirty = tileDirty.version;
+        for (const i of tileDirty.tiles) {
+            const key =
+                Math.floor(Math.floor(i / MAP_SIZE) / GROUND_TILES) * PAGES_STRIDE +
+                Math.floor((i % MAP_SIZE) / GROUND_TILES);
+            groundPages.delete(key);
+        }
     }
     // Pages outside every view are hidden rather than re-baked (render-group friendly)
     cullPages(
