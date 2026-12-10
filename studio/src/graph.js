@@ -1,26 +1,8 @@
 // Draft campaign -> React Flow nodes/edges, plus the auto layout. Pure: no React, no DOM.
-import dagre from '@dagrejs/dagre';
 import { nextTargets, unlockSummary } from '@game/sim/missions/conditions.js';
+import { ENTRY_ID, autoLayout, dialogueLayoutInput, macroLayoutInput, stepLayoutInput } from '../shared/layout.js';
 
-export const ENTRY_ID = '__entry';
-const NODE_W = 220;
-const NODE_H = 84;
-
-/** Positions for nodes that have no stored `ui`. Edges are [source, target] pairs. */
-export function autoLayout(ids, edges, dir = 'LR') {
-    const g = new dagre.graphlib.Graph();
-    g.setGraph({ rankdir: dir, nodesep: 40, ranksep: 90 });
-    g.setDefaultEdgeLabel(() => ({}));
-    for (const id of ids) g.setNode(id, { width: NODE_W, height: NODE_H });
-    for (const [a, b] of edges) if (g.hasNode(a) && g.hasNode(b)) g.setEdge(a, b);
-    dagre.layout(g);
-    const out = {};
-    for (const id of ids) {
-        const n = g.node(id);
-        out[id] = { x: Math.round(n.x - NODE_W / 2), y: Math.round(n.y - NODE_H / 2) };
-    }
-    return out;
-}
+export { ENTRY_ID, autoLayout };
 
 /** Number of errors / warnings whose JSON pointer is `path` or below it. */
 export function issueCounts(issues, path) {
@@ -85,17 +67,14 @@ export function macroGraph(draft, issues, group) {
             }
         }
     }
-    const ids = missions.map((m) => m.id);
     const laneOf = (m) =>
         group === 'act'
             ? `Act ${m.act ?? 1}`
             : group === 'faction'
               ? (draft.npcs.npcs[m.giverId]?.faction ?? 'no faction')
               : null;
-    const auto = autoLayout(
-        ids,
-        edges.map((e) => [e.source, e.target])
-    );
+    const macro = macroLayoutInput(missions);
+    const auto = autoLayout(macro.ids, macro.pairs);
     const nodes = [];
     const lanes = [];
     if (group !== 'none') {
@@ -161,11 +140,8 @@ export function stepGraph(mission, issues) {
             });
         }
     }
-    const ids = [ENTRY_ID, ...Object.keys(steps)];
-    const auto = autoLayout(
-        ids,
-        edges.map((e) => [e.source, e.target])
-    );
+    const input = stepLayoutInput(mission);
+    const auto = autoLayout(input.ids, input.pairs);
     const base = ptr('missions', mission.id, 'steps');
     const nodes = [
         {
@@ -212,11 +188,9 @@ export function dialogueGraph(mission, key, draft, issues) {
                 data: { kind: 'next', source: id }
             });
     }
-    const ids = Object.keys(d.nodes);
-    const auto = autoLayout(
-        ids,
-        edges.map((e) => [e.source, e.target])
-    );
+    const input = dialogueLayoutInput(d);
+    const ids = input.ids;
+    const auto = autoLayout(ids, input.pairs);
     const base = ptr('missions', mission.id, 'dialogues', key, 'nodes');
     const entry = d.entry ?? ids[0];
     const nodes = ids.map((id) => ({

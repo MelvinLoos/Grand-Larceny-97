@@ -1,7 +1,6 @@
-import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import * as prettier from 'prettier';
 import { createApi } from './api.js';
+import { makeFormat, portraitKeys } from './node-deps.js';
 
 // Vite dev-server middleware for the Studio (`apply: 'serve'`: it can never be part of a build). The validator, the
 // landmark table and the handler registry are loaded through the dev server's module graph, so editing the schema or the
@@ -16,23 +15,14 @@ export function missionStudioApi({ root }) {
             const load = (file) => server.ssrLoadModule(join(root, file));
             const api = createApi({
                 dataDir,
-                format: async (text, filepath) =>
-                    prettier.format(text, { ...(await prettier.resolveConfig(filepath)), filepath, parser: 'json' }),
+                format: makeFormat(root),
                 validate: async () => (await load('/src/sim/missions/validate.js')).validateCampaign,
-                getWorld: async () => {
-                    const portraitKeys = {};
-                    const dir = join(root, 'src', 'assets', 'sprites', 'portraits');
-                    for (const f of await readdir(dir)) {
-                        const m = /^(.+)__([a-z]+)\.png$/.exec(f);
-                        if (m) (portraitKeys[m[1]] ??= []).push(m[2]);
-                    }
-                    return {
-                        spotIds: (await load('/src/sim/missions/spots.js')).SPOT_IDS,
-                        handlerIds: Object.keys((await load('/src/sim/missions/handlers/index.js')).HANDLERS),
-                        mapSize: (await load('/src/config.js')).MAP_SIZE,
-                        portraitKeys
-                    };
-                }
+                getWorld: async () => ({
+                    spotIds: (await load('/src/sim/missions/spots.js')).SPOT_IDS,
+                    handlerIds: Object.keys((await load('/src/sim/missions/handlers/index.js')).HANDLERS),
+                    mapSize: (await load('/src/config.js')).MAP_SIZE,
+                    portraitKeys: await portraitKeys(root)
+                })
             });
 
             server.middlewares.use('/__studio/api', async (req, res) => {

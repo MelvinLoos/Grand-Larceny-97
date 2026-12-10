@@ -9,6 +9,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MAP_SIZE } from '../src/config.js';
+import { portraitKeys as portraitKeysOf } from '../studio/server/node-deps.js';
 import { unlockSummary } from '../src/sim/missions/conditions.js';
 import { HANDLERS } from '../src/sim/missions/handlers/index.js';
 import { buildCampaign, stepOrder } from '../src/sim/missions/load.js';
@@ -37,12 +38,7 @@ const raw = {
     missions: missionFiles
 };
 
-// Portrait art on disk: `<key>__<mood>.png` -> { key: [moods] }
-const portraitKeys = {};
-for (const f of readdirSync(join(ROOT, 'src', 'assets', 'sprites', 'portraits'))) {
-    const m = /^(.+)__([a-z]+)\.png$/.exec(f);
-    if (m) (portraitKeys[m[1]] ??= []).push(m[2]);
-}
+const portraitKeys = await portraitKeysOf(ROOT);
 
 // --- 2. VALIDATE (the same validator the Studio's POST /validate runs) -------------------------
 const world = { spotIds: SPOT_IDS, portraitKeys, handlerIds: Object.keys(HANDLERS), mapSize: MAP_SIZE };

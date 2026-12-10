@@ -42,8 +42,13 @@ export default [
         rules: { 'no-unused-vars': ['warn', { args: 'none', varsIgnorePattern: '^[A-Z_]' }] }
     },
     {
-        files: ['studio/server/**/*.js', 'vite.studio.config.js'],
+        files: ['studio/server/**/*.js', 'studio/mcp/**/*.{js,mjs}', 'vite.studio.config.js'],
         languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: globals.node }
+    },
+    {
+        // Pure helpers imported by both the browser Studio and the Node servers: no globals of either kind.
+        files: ['studio/shared/**/*.js'],
+        languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: {} }
     },
     {
         files: ['public/sw-*.js'],
