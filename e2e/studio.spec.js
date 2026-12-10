@@ -116,6 +116,8 @@ test('map picker: Pick on map rewrites a step location; the scrubber and portrai
     await page.getByTestId('scrubber').locator('input[type=checkbox]').check();
     await page.getByTestId('scrubber').locator('input[type=range]').fill('22');
     await expect(page.getByTestId('scrubber')).toContainText('22:00');
+    // the map is a centred panel over the canvas: close it to reach the graph again
+    await page.getByTestId('map-panel').getByRole('button', { name: '✕' }).click();
     // dialogue nodes carry a portrait canvas
     await page.getByRole('button', { name: 'Dialogues' }).click();
     await expect(page.locator('.react-flow__node .portrait').first()).toBeVisible();

@@ -11,7 +11,9 @@ export function MapPanel() {
     const ui = useUi();
     const [world, setWorld] = useState(null);
     const [err, setErr] = useState(null);
-    const [zoom, setZoom] = useState(0.6);
+    const [zoom, setZoom] = useState(1); // 1 = the whole city fits the panel
+    const [box, setBox] = useState(null); // size of the scroll area, to fit the city into it
+    const scroller = useRef(null);
     const [hover, setHover] = useState(null);
     const [drag, setDrag] = useState(null); // { a:{tx,ty}, b:{tx,ty} } while shift-dragging a rect
     const cv = useRef(null);
@@ -19,6 +21,20 @@ export function MapPanel() {
     useEffect(() => {
         loadWorld().then(setWorld, (e) => setErr(String(e?.message ?? e)));
     }, []);
+
+    // keep the whole city inside the panel (never cropped) however the window is sized
+    useEffect(() => {
+        const el = scroller.current;
+        if (!el) return undefined;
+        const measure = () =>
+            setBox((b) =>
+                b && b.w === el.clientWidth && b.h === el.clientHeight ? b : { w: el.clientWidth, h: el.clientHeight }
+            );
+        measure();
+        const ro = new ResizeObserver(measure);
+        ro.observe(el);
+        return () => ro.disconnect();
+    });
 
     const npcs = draft?.npcs?.npcs;
     const mission = draft?.missions?.[view.missionId];
@@ -159,9 +175,9 @@ export function MapPanel() {
                     <option value="campaign">whole campaign</option>
                     <option value="off">no footprint</option>
                 </select>
-                <button onClick={() => setZoom((z) => Math.max(0.3, z - 0.15))}>-</button>
+                <button onClick={() => setZoom((z) => Math.max(0.5, z / 1.25))}>-</button>
                 <span>{Math.round(zoom * 100)}%</span>
-                <button onClick={() => setZoom((z) => Math.min(1.5, z + 0.15))}>+</button>
+                <button onClick={() => setZoom((z) => Math.min(4, z * 1.25))}>+</button>
                 <span className="map-hint">
                     {ui.picking
                         ? `PICKING (${ui.picking.want}): click = landmark/tile, Alt = raw tile, Shift+drag = rect`
@@ -172,7 +188,7 @@ export function MapPanel() {
                 {ui.picking && <button onClick={ui.cancelPick}>Cancel pick</button>}
                 <button onClick={() => ui.setMapOpen(false)}>✕</button>
             </div>
-            <div className="map-scroll">
+            <div className="map-scroll" ref={scroller}>
                 {err && <div className="boot">Could not build the map: {err}</div>}
                 {!world && !err && <div className="boot">Building the city…</div>}
                 {world && (
@@ -180,7 +196,7 @@ export function MapPanel() {
                         ref={cv}
                         data-testid="map-canvas"
                         className={ui.picking ? 'picking' : ''}
-                        style={{ width: world.MAP_SIZE * world.PX * zoom }}
+                        style={{ width: Math.floor(Math.min(box?.w ?? 600, box?.h ?? 600) * zoom) - 2 }}
                         onPointerDown={onDown}
                         onPointerMove={onMove}
                         onPointerUp={onUp}
