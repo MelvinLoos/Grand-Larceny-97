@@ -47,49 +47,16 @@ describe('fullscreen map camera math', () => {
         expect(mapCanvasPixels(375, 667, 1.5)).toEqual({ w: 563, h: 1001, dpr: 1.5 });
     });
 
-    it('landscape opens filling the full width; portrait uses a comfortable overview', () => {
+    it('opens on the whole city: fit to the short axis, centred, never cropped', () => {
         for (const [, vw, vh] of VIEWPORTS) {
-            const z = mapDefaultZoom(vw, vh);
-            const { min, max } = mapZoomLimits(vw, vh);
-            expect(z).toBeGreaterThanOrEqual(min);
-            expect(z).toBeLessThanOrEqual(max);
-            if (vw > vh)
-                expect(z).toBeCloseTo(vw / WORLD_SIZE, 12); // no side gutters in landscape
-            else expect(z).toBeCloseTo((vw / WORLD_SIZE) * 1.15, 12); // portrait: fit on the short axis * 1.15
-        }
-        // 844x390: the city is exactly 844 world-scaled px wide, instead of 624 with 110px gutters.
-        expect(WORLD_SIZE * mapDefaultZoom(844, 390)).toBeCloseTo(844, 9);
-    });
-
-    it('initial framing centres on the player, clamped to the island + water margin', () => {
-        const desktop = computeInitialMapView(1440, 900, WORLD_SIZE / 2, WORLD_SIZE / 2);
-        expect(desktop.zoom).toBeCloseTo(1440 / WORLD_SIZE, 12);
-        expect(desktop.cx).toBeCloseTo(WORLD_SIZE / 2, 6);
-        expect(desktop.cy).toBeCloseTo(WORLD_SIZE / 2, 6);
-
-        const landscape = computeInitialMapView(844, 390, 300, 300);
-        expect(landscape.zoom).toBeCloseTo(844 / WORLD_SIZE, 12);
-        expect(landscape.cx).toBeCloseTo(WORLD_SIZE / 2 - WORLD_SIZE * 0.05, 6); // world exactly fills the width: clamped flush to the margin
-        expect(landscape.cy).toBeLessThan(WORLD_SIZE / 2); // clamped toward the top of the island
-
-        for (const [, vw, vh] of VIEWPORTS) {
-            const v = computeInitialMapView(vw, vh, 300, 300);
-            const { min, max } = mapZoomLimits(vw, vh);
-            expect(v.zoom).toBeGreaterThanOrEqual(min);
-            expect(v.zoom).toBeLessThanOrEqual(max);
-            const halfW = vw / (2 * v.zoom);
-            const halfH = vh / (2 * v.zoom);
-            const margin = WORLD_SIZE * 0.05;
-            if (2 * halfW >= WORLD_SIZE + 2 * margin) expect(v.cx).toBeCloseTo(WORLD_SIZE / 2, 6);
-            else {
-                expect(v.cx - halfW).toBeGreaterThanOrEqual(-margin - 1e-6);
-                expect(v.cx + halfW).toBeLessThanOrEqual(WORLD_SIZE + margin + 1e-6);
-            }
-            if (2 * halfH >= WORLD_SIZE + 2 * margin) expect(v.cy).toBeCloseTo(WORLD_SIZE / 2, 6);
-            else {
-                expect(v.cy - halfH).toBeGreaterThanOrEqual(-margin - 1e-6);
-                expect(v.cy + halfH).toBeLessThanOrEqual(WORLD_SIZE + margin + 1e-6);
-            }
+            const { fit } = mapZoomLimits(vw, vh);
+            expect(mapDefaultZoom(vw, vh)).toBeCloseTo(fit, 12);
+            const v = computeInitialMapView(vw, vh);
+            expect(v.cx).toBeCloseTo(WORLD_SIZE / 2, 6);
+            expect(v.cy).toBeCloseTo(WORLD_SIZE / 2, 6);
+            // the whole world fits inside the viewport on both axes
+            expect(WORLD_SIZE * v.zoom).toBeLessThanOrEqual(Math.min(vw, vh) + 1e-6);
+            expect(WORLD_SIZE * v.zoom).toBeLessThanOrEqual(Math.max(vw, vh) + 1e-6);
         }
     });
 
@@ -153,8 +120,9 @@ describe('fullscreen map camera math', () => {
 });
 
 describe('stepMapInput (keyboard / pad camera)', () => {
-    const start = computeInitialMapView(1440, 900, WORLD_SIZE / 2, WORLD_SIZE / 2);
-    const zoomed = zoomMapAt(start, 720, 450, 2.5);
+    const overview = computeInitialMapView(1440, 900);
+    const start = zoomMapAt(overview, 720, 450, 2); // zoomed in a little, so a pan actually moves the view
+    const zoomed = zoomMapAt(start, 720, 450, 1.5);
 
     it('does nothing with neutral input', () => {
         expect(stepMapInput(zoomed, { px: 0, py: 0, zoom: 0 }, 0.016)).toBe(zoomed);
