@@ -59,7 +59,7 @@ function desiredState(/** @type {any[]} */ active) {
             // defensive: the validator rejects these, the runtime simply refuses to touch them
             if (base.type !== T_BLDG && base.type !== T_GRASS && base.type !== T_PAVEMENT && base.type !== T_ALLEY)
                 continue;
-            if (kind && kind !== 'building') continue;
+            if (kind && kind !== 'building' && p.mode !== 'gate_open') continue; // a gate may breach a compound wing
             const decal = p.decals?.[0] ?? null;
             if (p.mode === 'crater') want.set(i, { type: T_GRASS, meta: null, decal: decal ?? 'scorch' });
             else if (p.mode === 'rubble_alley' || p.mode === 'gate_open')
