@@ -99,3 +99,17 @@ describe('cutscene validator', () => {
         expect(step.skippable).toBe(true);
     });
 });
+
+describe('storyline doc', () => {
+    it('lists a cutscene in the summary and in its own table, and leaves the doc alone when there is none', async () => {
+        const { renderStoryline } = await import('../scripts/lib/storyline.mjs');
+        const withCut = renderStoryline(buildCampaign(raw()));
+        expect(withCut).toContain('cutscene (14s) → go_to');
+        expect(withCut).toContain('## Cutscenes');
+        expect(withCut).toMatch(
+            /seats player in `getaway` \(rolling\), lift_bridge, set_wanted \| retry tail 3s → escape/
+        );
+        const none = renderStoryline(buildCampaign({ ...raw(), missions: {} }));
+        expect(none).not.toContain('## Cutscenes');
+    });
+});

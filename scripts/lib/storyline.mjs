@@ -70,6 +70,43 @@ export function renderStoryline(campaign) {
         return out;
     }
 
+    const stepLabel = (s) => (s.type === 'cutscene' ? `cutscene (${s.durationSec}s)` : s.type);
+
+    /** One row per cutscene step: how long, what it shows, where it hands the wheel back. Empty (so the doc is unchanged) without any. */
+    function cutscenes() {
+        const rows = [];
+        for (const m of MISSIONS) {
+            for (const id of stepOrder(m)) {
+                const s = m.steps.nodes[id];
+                if (s.type !== 'cutscene') continue;
+                const by = {};
+                for (const b of s.beats) by[b.type] = (by[b.type] ?? 0) + 1;
+                const beats = Object.entries(by)
+                    .map(([t, n]) => `${n} ${t}`)
+                    .join(', ');
+                const h = s.handoff;
+                const hand = [
+                    h.player ? `seats player in \`${h.player}\`${h.rolling ? ' (rolling)' : ''}` : 'no seat change',
+                    ...h.effects.map((e) => e.type)
+                ].join(', ');
+                const next = typeof s.next === 'string' ? s.next : s.next ? 'branches' : 'END';
+                rows.push(
+                    `| \`${m.id}\` · \`${id}\` | ${s.durationSec}s | ${s.camera.length} | ${beats || '—'} | ${hand} | retry tail ${h.retry.tailSec}s → ${next} |`
+                );
+            }
+        }
+        return rows.length
+            ? [
+                  '',
+                  '## Cutscenes',
+                  '',
+                  '| Step | Length | Camera keys | Beats | Hand-off | Retry → next |',
+                  '| --- | --- | --- | --- | --- | --- |',
+                  ...rows
+              ]
+            : [];
+    }
+
     function summary() {
         const out = [
             '| Mission | Act | Giver | Trigger | Steps | Reward | Requires |',
@@ -79,7 +116,7 @@ export function renderStoryline(campaign) {
             const t = m.startTrigger;
             const at = t.type === 'auto_chain' ? t.after : (t.at?.id ?? t.npcId);
             const steps = stepOrder(m)
-                .map((id) => m.steps.nodes[id].type)
+                .map((id) => stepLabel(m.steps.nodes[id]))
                 .join(' → ');
             const u = unlockSummary(m.unlockConditions);
             const reqs = [...u.requires, ...u.anyOf.map((x) => `any:${x}`)].join(', ') || '—';
@@ -110,6 +147,7 @@ export function renderStoryline(campaign) {
         '## Mission summary',
         '',
         ...summary(),
+        ...cutscenes(),
         ''
     ].join('\n');
 }
