@@ -45,6 +45,8 @@ jobs:
               env:
                   # The build reads this for absolute Open Graph URLs; empty on PRs (the step above is skipped).
                   SITE_URL: ${{ steps.pages.outputs.base_url }}
+            # The Studio, its MCP server and the editor libraries are dev-only: none may reach the production bundle.
+            - run: node scripts/check-dist.mjs
             - if: github.event_name != 'pull_request'
               uses: actions/upload-pages-artifact@v5
               with:
