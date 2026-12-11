@@ -67,22 +67,31 @@ export function footprint(raw, { hour, includeDrafts = true } = {}) {
     const world = { spots: spotTiles() };
     const npcs = raw.npcs?.npcs ?? {};
     const missions = Object.values(raw.missions).filter((m) => includeDrafts || m.status === 'live');
-    const byBorough = Object.fromEntries(BOROUGHS.map((b) => [b, { missions: 0, steps: 0, spawns: 0, triggers: 0 }]));
+    const byBorough = Object.fromEntries(
+        BOROUGHS.map((b) => [b, { missions: 0, steps: 0, spawns: 0, triggers: 0, cameraPoints: 0, pathPoints: 0 }])
+    );
     const spotUse = {};
     const cells = {}; // 12x12-tile cell -> refs inside it
     const CELL = 12;
     const used = [];
     for (const m of missions) {
         const seen = new Set();
-        for (const f of missionFootprint(m)) {
+        // a cutscene actor path is one footprint entry but several places on the map: count each waypoint
+        const points = missionFootprint(m).flatMap((f) =>
+            f.kind === 'path' ? f.refs.map((ref) => ({ ...f, ref })) : [f]
+        );
+        for (const f of points) {
             if (f.ref.type === 'landmark') spotUse[f.ref.id] = (spotUse[f.ref.id] ?? 0) + 1;
             const at = refTile(f.ref, world, npcs);
             if (!at) continue;
             const tx = Math.min(MAP_SIZE - 1, Math.max(0, Math.floor(at.tx)));
             const ty = Math.min(MAP_SIZE - 1, Math.max(0, Math.floor(at.ty)));
             const b = byBorough[boroughAt(tx, ty)];
-            if (f.label.endsWith(': start')) b.triggers++;
-            else if (f.label.includes('/')) b.spawns++;
+            const kind = f.kind ?? (f.label.endsWith(': start') ? 'trigger' : f.label.includes('/') ? 'spawn' : 'step');
+            if (kind === 'trigger') b.triggers++;
+            else if (kind === 'spawn') b.spawns++;
+            else if (kind === 'camera') b.cameraPoints++;
+            else if (kind === 'path') b.pathPoints++;
             else b.steps++;
             seen.add(boroughAt(tx, ty));
             const k = `${Math.floor(tx / CELL)},${Math.floor(ty / CELL)}`;
@@ -172,6 +181,103 @@ export function roster(raw, portraitMoods, handlerIds) {
     };
 }
 
+/** The `cutscene` step archetype: shape, beat vocabulary, hand-off rules and a worked example (studio://schema -> cutscene). */
+function describeCutscene() {
+    const tile = (tx, ty) => ({ type: 'tile', tx, ty });
+    return {
+        summary:
+            'A scripted widescreen sequence: input locked, player invulnerable, a keyframed camera and timed beats. The step always completes (it cannot fail) and then follows `next`.',
+        stepFields: schema.STEP_ARCHETYPES.cutscene.fields,
+        forbiddenOnStep: schema.CUTSCENE_FORBIDDEN,
+        anchor: 'A camera target / aim point: a LocationRef object, a spawned entity handle (string; tracked as it moves), or "player".',
+        camera: '[{ atSec, target: anchor, zoom?: number | "auto", ease?: one of easings, cut?: true }] in time order. An omitted zoom inherits the previous one; "auto" is the live gameplay zoom, so end on { target: "player", zoom: "auto" } to hand the camera back smoothly.',
+        easings: schema.EASINGS,
+        beats: schema.CUTSCENE_BEATS,
+        beatNote:
+            'Every beat also needs atSec (0..durationSec) and type. replay: S = state (rebuilt if a retry replays the scene tail), P = presentation (dropped when skipped), O = fires once (its flags persist).',
+        limits: { durationSec: '0.5..90 (a warning above 30)', retryTailSec: '0..30' },
+        handoffRules: [
+            "handoff.player: the vehicle handle the player is seated in when the scene ends. rolling (default true) keeps that car's rail speed, so steering returns at speed.",
+            'handoff.effects run on EVERY exit path: watched, skipped (a fast-forward of the same ticks) and a retry tail. Put anything that must happen exactly once per attempt there: set_wanted, add_wanted, lift_bridge, add_apb, mission_param, add_money, queue_call. The validator warns (cutscene-retry-effect) when one sits in a beat.',
+            'set_flag and spawn_entity are safe in beats: flags persist across a retry and spawns are rebuilt. A set_flag beat is how a world.json patch swaps on camera.',
+            'handoff.retry.tailSec (default 3): after the NEXT step fails, a retry replays the last tailSec of the scene (skippable) so the hand-off is live; 0 snaps straight to the hand-off. Earlier cutscenes on the path have their end state rebuilt, never replayed.',
+            'drive rails ignore collisions: pick waypoints on drivable tiles (the validator warns with cutscene-path-undrivable). A later drive of the same handle starts from where the previous one stood at that moment.',
+            'lift_bridge refuses while another bridge is open; a mission-raised bridge is put back when the mission fails or is retried.'
+        ],
+        issueCodes: [
+            'cutscene-duration',
+            'cutscene-bad-time',
+            'cutscene-camera-order',
+            'cutscene-unknown-beat',
+            'cutscene-bad-ease',
+            'cutscene-handle-early',
+            'cutscene-handle-kind',
+            'cutscene-drive-overlap',
+            'cutscene-modifier',
+            'cutscene-scheduled-spawn',
+            'unknown-bridge',
+            'cutscene-path-undrivable (warning)',
+            'cutscene-path-unwalkable (warning)',
+            'cutscene-handoff-solid (warning)',
+            'cutscene-handoff-stopped (warning)',
+            'cutscene-long (warning)',
+            'cutscene-no-camera (warning)',
+            'cutscene-retry-effect (warning)',
+            'cutscene-retry-route (warning)'
+        ],
+        example: {
+            type: 'cutscene',
+            objective: 'PIER 4 — 02:10',
+            durationSec: 14,
+            spawn: {
+                getaway: { entity: 'vehicle', model: 'blitz', at: tile(61, 74), angle: 0 },
+                van2: { entity: 'vehicle', model: 'hellcrab', at: tile(57, 70), angle: 1.57 },
+                gun1: { entity: 'ped', model: 'gangster', at: tile(56, 72), aiMode: 'hostile' }
+            },
+            suppress: { trafficRadiusPx: 900 },
+            camera: [
+                { atSec: 0, target: { type: 'landmark', id: 'hub:pier-4' }, zoom: 0.7 },
+                { atSec: 8, target: 'getaway', zoom: 1.05, ease: 'inOut' },
+                { atSec: 12.5, target: 'player', zoom: 'auto', ease: 'out' }
+            ],
+            beats: [
+                {
+                    atSec: 0.4,
+                    type: 'caption',
+                    speaker: 'cousin-ricky',
+                    mood: 'panicked',
+                    text: 'GO, GO!',
+                    durationSec: 3
+                },
+                { atSec: 3, type: 'gunfire', from: 'gun1', at: 'getaway', durationSec: 2.5 },
+                { atSec: 5.5, type: 'explode', at: 'van2', radiusPx: 120, wreck: true },
+                { atSec: 5.6, type: 'effects', effects: [{ type: 'set_flag', key: 'act1.pier4_burned', value: 1 }] },
+                { atSec: 7, type: 'seat_player', handle: 'getaway' },
+                {
+                    atSec: 7.2,
+                    type: 'drive',
+                    handle: 'getaway',
+                    path: [tile(64, 74), tile(68, 72), tile(70, 66)],
+                    speedPx: 420,
+                    fromSpeedPx: 0,
+                    accelSec: 2.5,
+                    then: 'cruise'
+                }
+            ],
+            handoff: {
+                player: 'getaway',
+                rolling: true,
+                effects: [
+                    { type: 'lift_bridge', bridge: 'bridge:70', holdSec: 20 },
+                    { type: 'set_wanted', stars: 2 }
+                ],
+                retry: { tailSec: 3 }
+            },
+            next: 'escape'
+        }
+    };
+}
+
 /** What the JSON may contain, with the units spelled out (studio://schema). */
 export function describeSchema(raw, template) {
     const firstDialogue = Object.values(raw.missions)
@@ -223,6 +329,7 @@ export function describeSchema(raw, template) {
             step: Object.values(firstStep)[0] ?? null,
             dialogue: firstDialogue ? { key: firstDialogue[0], dialogue: firstDialogue[1] } : null
         },
+        cutscene: describeCutscene(),
         consequences: describeConsequences(),
         missionTemplate: template
     };

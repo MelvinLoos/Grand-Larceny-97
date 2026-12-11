@@ -711,3 +711,59 @@ th {
     gap: 2px;
     text-align: left;
 }
+
+/* --- cutscene (Phase 7) --- */
+.node.kind-cutscene {
+    border-color: #6c5ce7;
+    background: linear-gradient(180deg, #000 0 9%, #232634 9% 91%, #000 91% 100%); /* letterbox bars */
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+.node.kind-cutscene.sel {
+    border-color: var(--accent);
+}
+.cut-timeline {
+    grid-column: 1 / -1;
+}
+.cut-track {
+    position: relative;
+    height: 26px;
+    margin: 4px 6px 6px;
+    background: #14161f;
+    border: 1px solid #3b3f55;
+    border-radius: 4px;
+}
+.cut-mark {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    line-height: 1;
+}
+.cut-mark.cam {
+    background: none;
+    color: #ffd43b;
+    font-size: 14px;
+    top: 5px;
+}
+.cut-mark.beat {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    top: 70%;
+}
+.cut-head {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #ff2d95;
+}
+.cutscene .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+}

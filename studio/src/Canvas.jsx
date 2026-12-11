@@ -76,7 +76,7 @@ function EntryNode({ data, selected }) {
 function StepNode({ data, selected }) {
     const s = data.step;
     return (
-        <div className={`node step${selected ? ' sel' : ''}${data.errors ? ' has-err' : ''}`}>
+        <div className={`node step kind-${s.type}${selected ? ' sel' : ''}${data.errors ? ' has-err' : ''}`}>
             <Handle type="target" position={Position.Left} />
             <div className="node-head">
                 <b>{data.id}</b>
@@ -84,6 +84,7 @@ function StepNode({ data, selected }) {
             </div>
             <div className="node-sub">
                 <code>{s.type}</code>
+                {s.type === 'cutscene' ? ` · ▶ ${s.durationSec ?? '?'}s · ${(s.beats ?? []).length} beats` : ''}
                 {s.optional ? ' · optional' : ''}
                 {s.timerSec ? ` · ${s.timerSec}s` : ''}
             </div>

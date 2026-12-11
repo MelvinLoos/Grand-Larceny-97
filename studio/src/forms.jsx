@@ -8,6 +8,7 @@ import {
 } from '@game/sim/missions/schema.js';
 import { VEHICLE_MODELS } from '@game/sim/consequences/schema.js';
 import { createContext, useContext } from 'react';
+import { spawnHandles } from './ops.js';
 import { useStudio } from './store.jsx';
 import { useUi } from './ui.jsx';
 
@@ -101,9 +102,7 @@ export const Check = ({ value, onChange, label }) => (
 export function useRefs(missionId) {
     const { draft } = useStudio();
     const mission = missionId ? draft.missions[missionId] : null;
-    const handles = new Set();
-    for (const s of Object.values(mission?.steps?.nodes ?? {}))
-        for (const h of Object.keys(s.spawn ?? {})) handles.add(h);
+    const handles = new Set(mission ? spawnHandles(mission) : []);
     return {
         npcIds: Object.keys(draft.npcs.npcs),
         flagKeys: Object.keys(draft.flags.flags),
@@ -180,6 +179,87 @@ export function LocationEditor({ value, onChange }) {
     );
 }
 
+// ---- cutscene pickers ----------------------------------------------------------------------------------------------
+/** A cutscene anchor: "player", a spawned entity handle, or a LocationRef (with its own pick-on-map). */
+export function AnchorPicker({ value, onChange, handles }) {
+    const kind = value === 'player' ? 'player' : typeof value === 'string' ? 'handle' : 'loc';
+    return (
+        <div className="loc">
+            <Select
+                value={kind}
+                onChange={(k) =>
+                    onChange(
+                        k === 'player'
+                            ? 'player'
+                            : k === 'handle'
+                              ? (handles[0] ?? '')
+                              : { type: 'tile', tx: 28, ty: 30 }
+                    )
+                }
+                options={['player', 'handle', 'loc']}
+            />
+            {kind === 'handle' && (
+                <Select value={value} onChange={onChange} options={handles} empty="(pick a handle)" />
+            )}
+            {kind === 'loc' && <LocationEditor value={value} onChange={onChange} />}
+        </div>
+    );
+}
+
+/** An ordered waypoint list: edit each LocationRef, reorder, or "Pick path on map" to click several in a row. */
+export function PathEditor({ value, onChange }) {
+    const ui = useUi();
+    const list = value ?? [];
+    const move = (i, d) => {
+        const n = [...list];
+        const [x] = n.splice(i, 1);
+        n.splice(i + d, 0, x);
+        onChange(n);
+    };
+    const picking = ui.picking?.many;
+    return (
+        <div className="list" data-testid="path-editor">
+            {list.map((p, i) => (
+                <div className="effect" key={i}>
+                    <div className="row">
+                        <b>#{i + 1}</b>
+                        <button className="mini" disabled={i === 0} onClick={() => move(i, -1)}>
+                            ↑
+                        </button>
+                        <button className="mini" disabled={i === list.length - 1} onClick={() => move(i, 1)}>
+                            ↓
+                        </button>
+                        <button className="mini" onClick={() => onChange(list.filter((_, j) => j !== i))}>
+                            ✕
+                        </button>
+                    </div>
+                    <LocationEditor value={p} onChange={(v) => onChange(list.map((x, j) => (j === i ? v : x)))} />
+                </div>
+            ))}
+            <div className="row">
+                <button
+                    type="button"
+                    className="pickbtn"
+                    data-testid="pick-path"
+                    onClick={() => {
+                        // each click appends a tile / landmark; the map stays armed until Done
+                        let acc = [...list];
+                        ui.requestPickMany('tile', (ref) => {
+                            acc = [...acc, ref];
+                            onChange(acc);
+                        });
+                    }}
+                >
+                    {picking ? 'Picking… (Done on the map)' : 'Pick path on map'}
+                </button>
+                <button className="mini" onClick={() => onChange([...list, { type: 'tile', tx: 28, ty: 30 }])}>
+                    + point
+                </button>
+            </div>
+        </div>
+    );
+}
+
 // ---- generic descriptor-driven fields ------------------------------------------------------------------------------
 export function FieldInput({ name, desc, value, onChange, refs }) {
     switch (desc.kind) {
@@ -215,6 +295,10 @@ export function FieldInput({ name, desc, value, onChange, refs }) {
             return <Select value={value} onChange={onChange} options={refs.dialogueKeys} empty="(pick a dialogue)" />;
         case 'handle':
             return <Select value={value} onChange={onChange} options={refs.handles} empty="(default)" />;
+        case 'anchor':
+            return <AnchorPicker value={value} onChange={onChange} handles={refs.handles} />;
+        case 'loc[]':
+            return <PathEditor value={value ?? []} onChange={onChange} />;
         default:
             return <span className="hint">edited in its own panel</span>;
     }
@@ -234,7 +318,7 @@ export function FieldsForm({ fields, value, onChange, missionId, skip = [] }) {
                         unit={d.unit}
                         hint={d.hint}
                         req={d.req}
-                        wide={['loc', 'cond', 'cond[]', 'effects'].includes(d.kind)}
+                        wide={['loc', 'cond', 'cond[]', 'effects', 'anchor', 'loc[]'].includes(d.kind)}
                     >
                         <FieldInput
                             name={name}

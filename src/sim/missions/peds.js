@@ -3,7 +3,7 @@ import { fireWeapon } from '../../combat.js';
 import { hasLineOfSight, isSolidAt } from '../../city.js';
 import { hash01 } from '../../loot.js';
 import { HAIR_COLORS, SKIN_TONES } from '../../palette.js';
-import { player } from '../../state.js';
+import { cutscene, player } from '../../state.js';
 import { simClock } from '../clock.js';
 import { resolveLocation } from './spots.js';
 
@@ -73,6 +73,8 @@ function walk(p, tx, ty, speed, dt) {
 
 /** One tick of a mission ped's behaviour (`aiMode`: stationary | wander | route | follow | hostile). */
 export function updateMissionPed(p, dt) {
+    // a cutscene puppets its actors: a railed ped is placed by the script, a hostile one holds fire (scripted `gunfire` beats stand in)
+    if (cutscene.active && (p.rail || p.aiMode === 'hostile')) return;
     const sp = SPEED[p.aiMode] ?? 0;
     switch (p.aiMode) {
         case 'route': {

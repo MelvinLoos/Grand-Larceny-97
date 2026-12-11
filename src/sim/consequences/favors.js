@@ -34,7 +34,7 @@ export function favorStatus(/** @type {string} */ id, /** @type {any} */ f) {
     return { ready: true, reason: '' };
 }
 
-const bridgeRow = (/** @type {string|undefined} */ id) => {
+export const bridgeRow = (/** @type {string|undefined} */ id) => {
     if (id && id !== 'nearest') return Number(id.split(':')[1]);
     let best = RIVER.bridges[0];
     for (const r of RIVER.bridges)

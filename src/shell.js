@@ -17,6 +17,7 @@ import {
 import { drain } from './sim/events.js';
 import { bark, closeDialogue, openDialogueFromSim } from './dialogue/index.js';
 import { persistIfDirty } from './dialogue/persist.js';
+import { hideCaption, showCaption } from './cutscene-view.js';
 
 // The shell end of the sim event bus: replays queued sim events into the existing audio / HUD / DOM handlers.
 function handle(name, a) {
@@ -38,6 +39,10 @@ function handle(name, a) {
             return closeDialogue();
         case 'bark':
             return bark(a[0], a[1], a[2]);
+        case 'caption':
+            return showCaption(a[0], a[1], a[2]);
+        case 'captionHide':
+            return hideCaption();
         case 'buzz':
             return buzz(a[0]);
         case 'breath':
@@ -56,9 +61,12 @@ function handle(name, a) {
     }
 }
 
-export const drainToShell = () => {
+export const deliverToShell = handle;
+
+/** `keep(name)`: optionally drop ops (a skipped cutscene's fast-forward delivers only what the player would still need). */
+export const drainToShell = (keep) => {
     updateClock(); // 24h time / weather / LIGHTS OFF, DOM writes only on change
     updateMissionClock(); // job countdown, one DOM write per whole second
     updatePtsDrawer(); // tuck the PTS drawer 3.5 s after the last score event (runs every frame)
-    drain(handle);
+    drain((name, a) => (keep && !keep(name) ? undefined : handle(name, a)));
 };

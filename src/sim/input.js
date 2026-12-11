@@ -1,4 +1,4 @@
-import { keys, mouse, pad, stick } from '../state.js';
+import { cutscene, keys, mouse, pad, stick } from '../state.js';
 
 // Input adapter: turns raw device state (keyboard, mouse, the analog touch stick and the virtual Fire / Brake keys
 // the touch buttons press) into what the player *means* this step. The simulation reads intent only, so keyboard
@@ -38,6 +38,12 @@ export const intent = {
 // Reads the devices into `intent`. `inCar`: is the player in a vehicle (Space is the fire key only on foot)
 export function readIntent(inCar) {
     const i = intent;
+    if (cutscene.lock) {
+        // A cutscene owns the controls: every axis and button reads as released (raw devices are left alone, so a key
+        // still held when the scene ends simply applies on the very next tick)
+        for (const k of Object.keys(i)) i[k] = typeof i[k] === 'boolean' ? false : 0;
+        return i;
+    }
     i.up = !!(keys['KeyW'] || keys['ArrowUp']);
     i.down = !!(keys['KeyS'] || keys['ArrowDown']);
     i.left = !!(keys['KeyA'] || keys['ArrowLeft']);

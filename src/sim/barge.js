@@ -209,6 +209,7 @@ export function resetBarge() {
         b.timer = 0;
         b.lift01 = 0;
         b.holdUntil = 0;
+        b.missionForced = false;
     }
     liftAtRow.fill(0);
     routeCost.fill(0);
@@ -349,6 +350,30 @@ export function forceBridge(row, holdSec) {
     b.holdUntil = until;
     setPhase(b, BRIDGE_PHASE.WARNING);
     return true;
+}
+
+/** `lift_bridge` (a mission raised it): like forceBridge, but remembered so a failed job / retry can put the span back. */
+export function forceBridgeForMission(row, holdSec) {
+    const b = bridgeByRow[row];
+    const wasClosed = !!b && b.phase === BRIDGE_PHASE.CLOSED;
+    const ok = forceBridge(row, holdSec);
+    if (ok && wasClosed) b.missionForced = true;
+    return ok;
+}
+
+/**
+ * Undoes every mission-raised bascule: dropped at once and closed, so a retry's hand-off always gets a fresh WARNING -> LIFTING
+ * cycle instead of an open chasm or a refused forceBridge. A span the barge is crossing only loses its hold (the barge owns it).
+ */
+export function resetMissionBridges() {
+    for (const b of BRIDGES) {
+        if (!b.missionForced) continue;
+        b.missionForced = false;
+        b.holdUntil = 0;
+        if (b.phase === BRIDGE_PHASE.CLOSED) continue;
+        if (bargeOnSpan(b)) routeCost[b.row] = BRIDGE_OPEN_COST;
+        else setPhase(b, BRIDGE_PHASE.CLOSED);
+    }
 }
 
 export const bridgeHeld = (row) => (bridgeByRow[row]?.holdUntil || 0) > simClock.now;

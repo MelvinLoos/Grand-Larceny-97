@@ -65,7 +65,10 @@ export const OPS = {
     // Story / dialogue: open a graph (id, mode), close it, or push a mid-mission bark (speaker, mood, text)
     dialogue: 'dialogue:oo',
     dialogueClose: 'dialogueClose:o',
-    bark: 'bark:ooo'
+    bark: 'bark:ooo',
+    // Phase 7 cutscene captions: sim-timed, appended last so earlier op indices never move
+    caption: 'caption:ooo', // speaker, mood, text
+    captionHide: 'captionHide:'
 };
 
 export const OP_NAMES = Object.keys(OPS);

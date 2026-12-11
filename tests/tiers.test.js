@@ -135,7 +135,7 @@ describe('wreck decay', () => {
             peak = Math.max(peak, cars.length);
         }
         expect(peak).toBeLessThan(150); // would reach 300 without decay
-    }, 30000);
+    }, 90_000); // ~8 s alone, 30+ s under the parallel suite (the default is 5 s)
 });
 
 describe('on-screen invariant (property)', () => {

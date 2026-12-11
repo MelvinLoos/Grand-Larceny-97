@@ -26,6 +26,7 @@ import {
 import { addNext, deleteStep, freshId, removeNext, renameStep, spawnHandles, stepIds } from './ops.js';
 import { ENTRY_ID } from './graph.js';
 import { liveBlockers, useStudio } from './store.jsx';
+import { CutsceneEditor } from './CutsceneEditor.jsx';
 
 const SKIP_COMMON = ['spawn', 'next', 'onFail', 'failIf', 'target'];
 
@@ -435,6 +436,7 @@ export function StepInspector({ missionId, stepId }) {
                 </div>
             )}
             <FieldsForm fields={desc?.fields ?? {}} value={s} onChange={setStep} missionId={missionId} />
+            {s.type === 'cutscene' && <CutsceneEditor missionId={missionId} step={s} upd={upd} />}
             <Field label="objective" hint="HUD line">
                 <TextInput
                     value={s.objective}

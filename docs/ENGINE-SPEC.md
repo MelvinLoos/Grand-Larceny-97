@@ -633,3 +633,47 @@ Each PR also runs a **manual mobile checklist**:
 > wicket, and its drive-out mouth is a two-tile breakable gate whose halves are linked (`linkBarriers`), so breaking
 > either end opens (and heals) the whole gate. A gate/heal pushes its tile into `barrierDirty`, and the Pixi ground
 > pass drops that baked page once — the only dynamic part of the lot art, and still zero per-frame draw calls.
+
+## 8. Cutscenes (Phase 7): the `cutscene` step archetype
+
+A mission step that takes over presentation and control for a fixed time, authored as pure JSON (`src/sim/missions/schema.js`:
+`STEP_ARCHETYPES.cutscene`, `CUTSCENE_BEATS`, `EASINGS`). Two uses: a playable cold open that rolls into the next step at speed, and an
+on-camera consequence reveal (an explosion plus a `set_flag` that swaps a `world.json` patch while the camera watches).
+
+**Shape.** `durationSec`, `camera[]` keyframes (`{ atSec, target, zoom?, ease?, cut? }`; a target is a LocationRef, a spawn handle or
+`"player"`), `beats[]` (`caption`, `drive`, `walk`, `seat_player`, `gunfire`, `explode`, `despawn`, `effects`), `suppress`
+(`trafficRadiusPx`), `skippable`, and `handoff` (`player`, `rolling`, `effects`, `retry.tailSec`). A cutscene never fails: it may not
+carry `timerSec`, `minHealthPct`, `maxWanted`, `requiredVehicle`, `optional`, `onFail`, `failIf`, `marker` or `target`.
+
+**Runtime** (`src/sim/missions/cutscene.js`, pure maths in `cutscene-math.js`).
+
+- Starts on the first tick the mission is active (a briefing never sits under it). Input is zeroed in `readIntent`, discrete actions
+  are refused, the player and their car take no damage, and the camera is the scripted pose until release.
+- Every actor pose is a closed-form function of cutscene time: a `drive`/`walk` beat is a _rail_ (accel ramp, then constant speed along the
+  waypoint polyline; heading from a look-ahead sample). Railed cars skip physics, AI and collision in `update.js`. Rails chain: a later
+  rail on the same handle starts where the earlier one stood at that moment.
+- Zero `simRand` draws from the cutscene itself: scripted blasts and gunfire use `hash01` streams seeded from
+  `<mission>:<step>:<beat>` (`triggerExplosion(..., rng, fxOnly)`), and ESLint bans importing `rng.js` in the cutscene modules. Ambient
+  traffic inside `suppress.trafficRadiusPx` is _ghosted_ (hidden and held, never respawned) and returns once it is off screen.
+- Inactive means invisible: no snapshot, golden run or event total changes when no cutscene runs.
+
+**Hand-off.** At `t >= durationSec`: seat `handoff.player`, release the rails (a rolling hand-off keeps the car's velocity), run
+`handoff.effects`, route `next`. The camera is released into the follow damper at gain `1/leadK`, easing to the normal rate over 0.8 s, so
+the camera's own velocity is continuous. `handoff.effects` runs on **every** exit path (watched, skipped, retry tail), so anything that must
+happen once per attempt (`set_wanted`, `lift_bridge`, `add_apb` ...) belongs there; `set_flag` and `spawn_entity` are safe in beats.
+
+**Skip.** Space / Esc / Enter, pad A/B or a tap on the letterbox: the first press arms "PRESS AGAIN TO SKIP", the second starts a
+_fast-forward_: the shell runs the remaining fixed ticks headless behind a black card (`src/cutscene-skip.js`), dropping only the sounds,
+captions and banners of ticks nobody saw. The sim has no skip code, so a skipped scene and a watched one end in the same world: clock, RNG,
+traffic, bridge phases, flags, poses (`tests/cutscene-skip.test.js` compares them at five skip times).
+
+**Retry.** `story.retry` is unchanged (`{ id, step, path }`). When the failed step follows a cutscene, `startMission` resumes _inside_ it:
+the last `handoff.retry.tailSec` (default 3 s) replays, skippable, with the state half of every earlier beat rebuilt (seat, spawns, wrecks,
+rails at `railPose(fromSec)`); `tailSec: 0` snaps straight to the hand-off. Cutscenes earlier on the path have their end state rebuilt, never
+replayed (their `onStart` spawns included). A bridge the mission raised (`lift_bridge`) is put back on fail / reset / retry, so the retry's
+hand-off always gets a fresh WARNING → LIFTING cycle.
+
+**Tooling.** The validator reports `cutscene-*` codes (times in range, camera order, handle existence and kind, waypoint drivability, a
+stopped rolling hand-off, effects that belong in the hand-off). The Studio has a timeline strip, keyframe and beat editors, a path picker
+that takes several map clicks, and a scrub preview that runs the game's own rail and camera maths; `studio://schema` carries a `cutscene`
+block with the beat table, hand-off rules and a worked example; `analyze_campaign_footprint` counts camera and waypoint points.

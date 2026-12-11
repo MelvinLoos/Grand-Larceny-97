@@ -3,7 +3,8 @@ import { isDialogueOpen } from '../dialogue/index.js';
 import { setRumbleTarget } from '../haptics.js';
 import { closeCityMap, openCityMap, recenterCityMap } from '../minimap.js';
 import { getPads, rumble } from '../platform/caps.js';
-import { game, pad, player } from '../state.js';
+import { cutscene, game, pad, player } from '../state.js';
+import { cutsceneKey, skip } from '../cutscene-skip.js';
 import { cycleRadio, cycleWeapon, hornTap, openManual } from '../ui.js';
 import { padTookOver } from '../touch.js';
 import { mapGamepad } from './gamepad-map.js';
@@ -93,6 +94,13 @@ function navigate(k, rising, now) {
 // Live game: pad buttons fire the same actions as the keyboard
 function act(rising) {
     if (player.deadTimer > 0) return;
+    if (cutscene.active) {
+        // A cutscene: A / B skip (press twice); Start still pauses, unless a fast-forward is already running
+        if (skip.running) return;
+        if (rising.accept || rising.back) cutsceneKey();
+        if (rising.pause) openManual();
+        return;
+    }
     if (rising.enter) triggerContextAction();
     if (rising.next) cycleWeapon(null, 1);
     if (rising.prev) cycleWeapon(null, -1);

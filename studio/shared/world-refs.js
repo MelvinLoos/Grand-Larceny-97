@@ -28,16 +28,55 @@ export function npcRefAt(npc, hour, ctx = null) {
 
 const STEP_COLORS = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#9775fa', '#f783ac'];
 
-/** Every LocationRef a mission uses, with a colour per step: the mission's footprint on the map. */
+const isLoc = (a) => !!a && typeof a === 'object' && !!a.type;
+
+/** Where each entity handle a cutscene step names first stands: its `spawn` map, or a beat's `spawn_entity` effect. */
+export function cutsceneHandleAt(step) {
+    const at = {};
+    for (const [h, sp] of Object.entries(step.spawn ?? {})) at[h] = sp.at;
+    for (const b of step.beats ?? [])
+        if (b.type === 'effects')
+            for (const e of b.effects ?? [])
+                if (e.type === 'spawn_entity' && e.handle && !at[e.handle]) at[e.handle] = e.at;
+    return at;
+}
+
+/** A cutscene's map marks: camera keyframe targets, actor waypoint paths, beat spawns and blasts. */
+function cutsceneFootprint(id, s, color, add, out) {
+    const handleAt = cutsceneHandleAt(s);
+    const anchor = (a) => (isLoc(a) ? a : typeof a === 'string' ? handleAt[a] : null);
+    for (const k of s.camera ?? []) add(anchor(k.target), `${id}: cam@${k.atSec}s`, color, undefined, 'camera');
+    const pos = { ...handleAt };
+    const beats = [...(s.beats ?? [])].sort((a, b) => a.atSec - b.atSec);
+    for (const b of beats) {
+        if (b.type === 'drive' || b.type === 'walk') {
+            const refs = [pos[b.handle], ...(b.path ?? [])].filter(Boolean);
+            if (refs.length)
+                out.push({ ref: refs[0], refs, label: `${id}/${b.handle} ${b.type}`, color, kind: 'path' });
+            if (b.path?.length) pos[b.handle] = b.path[b.path.length - 1];
+        } else if (b.type === 'explode') add(anchor(b.at), `${id}: boom@${b.atSec}s`, color, undefined, 'step');
+        else if (b.type === 'effects')
+            for (const e of b.effects ?? []) {
+                if (e.type === 'spawn_entity') add(e.at, `${id}/${e.handle}`, color, undefined, 'spawn');
+                if (e.type === 'map_tip') add(e.at, `${id}: tip`, color, undefined, 'tip');
+            }
+    }
+}
+
+/**
+ * Every LocationRef a mission uses, with a colour per step: the mission's footprint on the map.
+ * Entries carry a `kind`: trigger | step | spawn | tip | camera | path (a path also has `refs`, its ordered waypoints).
+ */
 export function missionFootprint(m) {
     const out = [];
-    const add = (ref, label, color, radiusPx) => ref && out.push({ ref, label, color, radiusPx });
-    add(m.startTrigger?.at, `${m.id}: start`, '#ffffff');
+    const add = (ref, label, color, radiusPx, kind = 'step') => ref && out.push({ ref, label, color, radiusPx, kind });
+    add(m.startTrigger?.at, `${m.id}: start`, '#ffffff', undefined, 'trigger');
     Object.entries(m.steps?.nodes ?? {}).forEach(([id, s], i) => {
         const color = STEP_COLORS[i % STEP_COLORS.length];
         add(s.at, `${id}`, color, s.radiusPx);
-        for (const [h, sp] of Object.entries(s.spawn ?? {})) add(sp.at, `${id}/${h}`, color);
-        for (const e of s.onStart ?? []) if (e.type === 'map_tip') add(e.at, `${id}: tip`, color);
+        for (const [h, sp] of Object.entries(s.spawn ?? {})) add(sp.at, `${id}/${h}`, color, undefined, 'spawn');
+        for (const e of s.onStart ?? []) if (e.type === 'map_tip') add(e.at, `${id}: tip`, color, undefined, 'tip');
+        if (s.type === 'cutscene') cutsceneFootprint(id, s, color, add, out);
     });
     return out;
 }

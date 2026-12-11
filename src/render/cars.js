@@ -299,7 +299,7 @@ export class CarLayer {
         if (this.fallbackUsed) this.fallback.clear();
         this.fallbackUsed = false;
         for (const c of cars) {
-            if (!seen(c.x, c.y, 200)) continue;
+            if (c.ghost || !seen(c.x, c.y, 200)) continue; // a ghosted traffic car is out of the scene (cutscene)
             const skin = skinOf(c);
             if (!skin) {
                 this.fallbackUsed = true;

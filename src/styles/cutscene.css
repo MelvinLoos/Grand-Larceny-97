@@ -1,0 +1,110 @@
+/* Widescreen cutscene presentation (src/cutscene-view.js). Everything here is inert until body.cutscene is set. */
+#letterbox {
+    position: absolute;
+    inset: 0;
+    z-index: 25; /* above the HUD (20), below the comms barks (29) and the dialogue (30) */
+    pointer-events: none;
+    visibility: hidden;
+}
+body.cutscene #letterbox {
+    visibility: visible;
+    pointer-events: auto; /* a tap anywhere on the scene arms / confirms the skip */
+}
+.lb-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 12%;
+    background: #000;
+    transition: transform 0.35s cubic-bezier(0.3, 0, 0.2, 1);
+}
+.lb-top {
+    top: 0;
+    transform: translateY(-100%);
+}
+.lb-bottom {
+    bottom: 0;
+    transform: translateY(100%);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 0 5%;
+}
+body.cutscene:not(.cut-out) .lb-top,
+body.cutscene:not(.cut-out) .lb-bottom {
+    transform: none;
+}
+body.cutscene #hud,
+body.cutscene #touch-controls,
+body.cutscene #radar {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    transition: opacity 0.2s;
+}
+#cut-caption {
+    display: none;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    color: #f4ecd6;
+    font:
+        600 clamp(12px, 1.9vh, 18px) / 1.25 system-ui,
+        sans-serif;
+    letter-spacing: 0.02em;
+}
+#cut-caption.on {
+    display: flex;
+}
+#cut-caption canvas {
+    height: calc(100% - 12px);
+    max-height: 9vh;
+    aspect-ratio: 1;
+    border: 2px solid var(--cap-accent, #ff6b2c);
+    border-radius: 3px;
+    background: #111;
+}
+#cut-caption b {
+    color: var(--cap-accent, #ff6b2c);
+    margin-right: 0.6em;
+    text-transform: uppercase;
+}
+#cut-skip {
+    position: absolute;
+    right: 3%;
+    bottom: calc(12% + 10px);
+    padding: 4px 10px;
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #cfc7b0;
+    font:
+        600 11px / 1 system-ui,
+        sans-serif;
+    letter-spacing: 0.08em;
+    opacity: 0;
+    transition: opacity 0.25s;
+}
+#cut-skip.on {
+    opacity: 0.85;
+}
+#cut-skip.armed {
+    color: #ffd400;
+    opacity: 1;
+}
+#cut-fade {
+    position: absolute;
+    inset: 0;
+    z-index: 26;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s linear;
+}
+#cut-fade.on {
+    opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+    .lb-bar,
+    #cut-fade {
+        transition: none;
+    }
+}

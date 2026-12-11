@@ -98,6 +98,7 @@ import {
 import { tankGeom } from './vehicles.js';
 import {
     camera,
+    cutscene,
     bldgMeta,
     cars,
     floatingTexts,
@@ -579,6 +580,16 @@ function updateCamera(dt) {
     camera.footY = player.y;
     camera.prevInCar = !!car;
 
+    // A cutscene owns the camera: the scripted pose is written as-is (the interpolator snaps a >200 px cut by itself)
+    if (cutscene.cam) {
+        camera.x = cutscene.cam.x;
+        camera.y = cutscene.cam.y;
+        camera.zoom = cutscene.cam.zoom;
+        camera.targetZoom = cutscene.cam.zoom;
+        camera.zoomHold = 0;
+        return;
+    }
+
     let zoomT = car
         ? driveZoomTarget(view.short, car.speed)
         : footZoomTarget(view.short, camera.footSpeed, inShopRectAt(player.x, player.y));
@@ -607,8 +618,15 @@ function updateCamera(dt) {
     camera.zoom = eased.zoom;
     camera.zoomHold = eased.hold;
     // view.shiftY lowers the player on screen when the HUD covers the top (camera centre stays the screen centre)
-    camera.x += (player.x + leadX - camera.x) * 6.5 * dt;
-    camera.y += (player.y + leadY - view.shiftY / camera.zoom - camera.y) * 6.5 * dt;
+    // Just after a cutscene the follow damper starts at 1/leadK (the gain whose steady pull equals the car's own speed, so the
+    // camera keeps moving exactly as the scripted one did) and eases up to the normal 6.5/s: no velocity jump on release
+    let rate = 6.5;
+    if (cutscene.relW > 0) {
+        rate = 6.5 - (6.5 - Math.min(6.5, 1 / leadK)) * cutscene.relW;
+        cutscene.relW = Math.max(0, cutscene.relW - dt / 0.8);
+    }
+    camera.x += (player.x + leadX - camera.x) * rate * dt;
+    camera.y += (player.y + leadY - view.shiftY / camera.zoom - camera.y) * rate * dt;
 }
 
 export function update(dt) {
@@ -679,7 +697,12 @@ export function update(dt) {
     const it = readIntent(!!player.inCar);
 
     if (player.deadTimer <= 0) {
-        if (player.inCar) {
+        if (player.inCar?.rail) {
+            // A cutscene rail drives this car kinematically (cutscene.js wrote its pose): just follow it
+            player.x = player.inCar.x;
+            player.y = player.inCar.y;
+            player.angle = player.inCar.angle;
+        } else if (player.inCar) {
             // Driving Physics
             const car = player.inCar;
             const spec = car.spec;
@@ -877,7 +900,7 @@ export function update(dt) {
             else depenetrateWalker(player); // ...or inside any other wall edge: out to the nearest walkable spot
 
             // Aim toward mouse when firing with mouse
-            if (mouse.down) {
+            if (mouse.down && !cutscene.lock) {
                 player.angle = Math.atan2(mouse.worldY - player.y, mouse.worldX - player.x);
             } else if (it.aimOn) {
                 player.angle = it.aimAngle; // right stick
@@ -921,6 +944,8 @@ export function update(dt) {
         const c = cars[i];
         if (c.hp <= 0) continue;
         if (c.doorT > 0) c.doorT -= dt;
+        // Cutscene extras: a ghosted traffic car is out of the scene entirely; a railed one is placed by the script
+        if (c.ghost || c.rail) continue;
 
         // Tank turret: slews toward the cursor (recent mouse) else back onto the hull heading
         if (c.spec.isTank || c.spec.turret) {

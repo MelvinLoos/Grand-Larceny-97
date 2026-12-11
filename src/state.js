@@ -67,6 +67,22 @@ export const camera = {
     zoomHold: 0
 };
 
+// Phase 7 cutscene runtime state (src/sim/missions/cutscene.js owns it). Inactive = every hook below is a no-op.
+export const cutscene = {
+    active: false,
+    runId: 0, // bumped per started cutscene; the shell's fast-forward watches it
+    stepId: null,
+    t: 0, // seconds into the step
+    dur: 0,
+    lock: false, // player input is zeroed (readIntent) and discrete actions are refused
+    cam: null, // { x, y, zoom } while the scripted camera is live
+    relW: 0, // 1 -> 0 after release: eases the follow damper in so the camera has no velocity jump
+    barsOut: false, // the letterbox bars retract (final 0.35 s)
+    skippable: true,
+    caption: null, // { speaker, mood, text, until } the shell mirrors from OP.caption / OP.captionHide
+    ghosts: [] // ambient traffic cars hidden for the scene (c.ghost); released once off screen
+};
+
 // Player: an ECS entity behind a write-through view (see ecs/player.js). The class installs its fields at
 // runtime via `installFields()`, which TypeScript cannot see; the cast pins the checked files to the record
 // shape in src/types.d.ts.

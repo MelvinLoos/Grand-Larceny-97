@@ -1,13 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStudio } from './store.jsx';
 import { useUi } from './ui.jsx';
-import { applySimulation, loadWorld, missionFootprint, npcRefAt, refTile, simCtx, simulateWorld } from './world.js';
+import {
+    applySimulation,
+    loadWorld,
+    missionFootprint,
+    npcRefAt,
+    previewAt,
+    refTile,
+    simCtx,
+    simulateWorld
+} from './world.js';
 
 // --- MAP DRAWER: the baked game city + landmark / mission-footprint / NPC overlays, and the click-to-pick tool ---
 const SNAP_TILES = 1.5;
 
 export function MapPanel() {
-    const { draft, view } = useStudio();
+    const { draft, view, selection } = useStudio();
     const ui = useUi();
     const [world, setWorld] = useState(null);
     const [err, setErr] = useState(null);
@@ -55,6 +64,17 @@ export function MapPanel() {
         return list.flatMap(missionFootprint);
     })();
 
+    // the selected cutscene step at the scrubbed time: actors on their rails and the camera frame, from the game's own maths
+    const selStep = selection?.kind === 'step' && mission ? mission.steps.nodes[selection.id] : null;
+    const scrub = (() => {
+        if (!world || ui.scrubT == null || selStep?.type !== 'cutscene') return null;
+        const toPx = (ref) => {
+            const t = refTile(ref, world, npcs);
+            return t ? { x: t.tx * world.TILE, y: t.ty * world.TILE } : null;
+        };
+        return { ...previewAt(selStep, ui.scrubT, toPx), t: ui.scrubT };
+    })();
+
     // paint
     useEffect(() => {
         if (!world || !cv.current) return;
@@ -72,12 +92,30 @@ export function MapPanel() {
                 g.fillText(s.label, s.tx * PX + 4, s.ty * PX - 3);
             }
         }
+        const lastCam = {};
         for (const p of prints) {
+            if (p.kind === 'path') {
+                drawPath(g, world, npcs, p);
+                continue;
+            }
             const t = refTile(p.ref, world, npcs);
             if (!t) continue;
             g.strokeStyle = p.color;
             g.fillStyle = `${p.color}55`;
             g.lineWidth = 2;
+            if (p.kind === 'camera') {
+                // a dashed line joins a scene's camera keyframes in time order
+                const key = p.label.split(':')[0];
+                const prev = lastCam[key];
+                g.setLineDash([5, 4]);
+                if (prev) {
+                    g.beginPath();
+                    g.moveTo(prev.tx * PX, prev.ty * PX);
+                    g.lineTo(t.tx * PX, t.ty * PX);
+                    g.stroke();
+                }
+                lastCam[key] = t;
+            }
             if (p.ref.type === 'rect') {
                 const r = p.ref;
                 g.fillRect(r.x0 * PX, r.y0 * PX, (r.x1 - r.x0 + 1) * PX, (r.y1 - r.y0 + 1) * PX);
@@ -89,9 +127,11 @@ export function MapPanel() {
                 g.fill();
                 g.stroke();
             }
+            g.setLineDash([]);
             g.fillStyle = '#14130f';
             g.fillText(p.label, t.tx * PX + 7, t.ty * PX + 4);
         }
+        if (scrub) drawScrub(g, world, npcs, scrub);
         if (simEv) drawBadges(g, world, draft, simEv);
         if (ui.hourOn || ui.sim.on) {
             const ctx = ui.sim.on ? simCtx(ui.sim, ui.hourOn ? ui.hour : 12) : null;
@@ -132,6 +172,7 @@ export function MapPanel() {
         ui.mapOpen,
         prints.length,
         JSON.stringify(prints),
+        JSON.stringify(scrub),
         npcs,
         ui.hour,
         ui.hourOn,
@@ -207,12 +248,16 @@ export function MapPanel() {
                 <button onClick={() => setZoom((z) => Math.min(4, z * 1.25))}>+</button>
                 <span className="map-hint">
                     {ui.picking
-                        ? `PICKING (${ui.picking.want}): click = landmark/tile, Alt = raw tile, Shift+drag = rect`
+                        ? `PICKING (${ui.picking.want}): click = landmark/tile, Alt = raw tile, Shift+drag = rect${ui.picking.many ? ' · each click adds a waypoint, Done ends' : ''}`
                         : hover
                           ? `tile ${hover.tx},${hover.ty}${spotHere ? ` · ${spotHere}` : ''}`
                           : 'hover the map'}
                 </span>
-                {ui.picking && <button onClick={ui.cancelPick}>Cancel pick</button>}
+                {ui.picking && (
+                    <button data-testid="pick-done" onClick={ui.cancelPick}>
+                        {ui.picking.many ? 'Done' : 'Cancel pick'}
+                    </button>
+                )}
                 <button onClick={() => ui.setMapOpen(false)}>✕</button>
             </div>
             <div className="map-scroll" ref={scroller}>
@@ -222,6 +267,8 @@ export function MapPanel() {
                     <canvas
                         ref={cv}
                         data-testid="map-canvas"
+                        data-paths={prints.filter((p) => p.kind === 'path').length}
+                        data-camera={prints.filter((p) => p.kind === 'camera').length}
                         className={ui.picking ? 'picking' : ''}
                         style={{ width: Math.floor(Math.min(box?.w ?? 600, box?.h ?? 600) * zoom) - 2 }}
                         onPointerDown={onDown}
@@ -236,6 +283,85 @@ export function MapPanel() {
             </div>
         </section>
     );
+}
+
+/** An actor's waypoint path: numbered points joined by arrows. */
+function drawPath(g, world, npcs, p) {
+    const { PX } = world;
+    const pts = (p.refs ?? []).map((r) => refTile(r, world, npcs)).filter(Boolean);
+    if (pts.length < 1) return;
+    g.strokeStyle = p.color;
+    g.fillStyle = p.color;
+    g.lineWidth = 3;
+    g.setLineDash([]);
+    g.beginPath();
+    pts.forEach((t, i) => (i ? g.lineTo(t.tx * PX, t.ty * PX) : g.moveTo(t.tx * PX, t.ty * PX)));
+    g.stroke();
+    if (pts.length > 1) {
+        const a = pts[pts.length - 2];
+        const b = pts[pts.length - 1];
+        const ang = Math.atan2(b.ty - a.ty, b.tx - a.tx);
+        g.beginPath();
+        g.moveTo(b.tx * PX, b.ty * PX);
+        g.lineTo(b.tx * PX - Math.cos(ang - 0.5) * 12, b.ty * PX - Math.sin(ang - 0.5) * 12);
+        g.lineTo(b.tx * PX - Math.cos(ang + 0.5) * 12, b.ty * PX - Math.sin(ang + 0.5) * 12);
+        g.closePath();
+        g.fill();
+    }
+    g.font = 'bold 10px sans-serif';
+    pts.forEach((t, i) => {
+        g.beginPath();
+        g.arc(t.tx * PX, t.ty * PX, 6, 0, Math.PI * 2);
+        g.fillStyle = '#14130f';
+        g.fill();
+        g.fillStyle = '#fff';
+        g.fillText(String(i), t.tx * PX - 3, t.ty * PX + 3);
+    });
+    g.font = 'bold 11px sans-serif';
+    g.fillStyle = '#14130f';
+    g.fillText(p.label, pts[0].tx * PX + 8, pts[0].ty * PX - 8);
+}
+
+/** The scrub preview: each actor where its rail puts it at `t`, and the camera's view rectangle. */
+function drawScrub(g, world, npcs, s) {
+    const { PX, TILE } = world;
+    for (const a of s.actors) {
+        const x = (a.x / TILE) * PX;
+        const y = (a.y / TILE) * PX;
+        g.save();
+        g.translate(x, y);
+        g.rotate(a.angle);
+        g.fillStyle = a.railed ? '#ff2d95' : '#ffffffcc';
+        g.strokeStyle = '#14130f';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(9, 0);
+        g.lineTo(-7, 6);
+        g.lineTo(-7, -6);
+        g.closePath();
+        g.fill();
+        g.stroke();
+        g.restore();
+        g.fillStyle = '#14130f';
+        g.font = 'bold 10px sans-serif';
+        g.fillText(a.handle, x + 10, y - 8);
+    }
+    if (s.cam) {
+        const w = (1280 / s.cam.zoom / TILE) * PX;
+        const h = (720 / s.cam.zoom / TILE) * PX;
+        const cx = (s.cam.x / TILE) * PX;
+        const cy = (s.cam.y / TILE) * PX;
+        g.setLineDash([]);
+        g.strokeStyle = '#ffd400';
+        g.lineWidth = 2;
+        g.strokeRect(cx - w / 2, cy - h / 2, w, h);
+        g.beginPath();
+        g.moveTo(cx - 6, cy);
+        g.lineTo(cx + 6, cy);
+        g.moveTo(cx, cy - 6);
+        g.lineTo(cx, cy + 6);
+        g.stroke();
+    }
 }
 
 const MODE_BADGE = {
