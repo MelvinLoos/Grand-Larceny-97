@@ -1,0 +1,126 @@
+{
+    "schemaVersion": 1,
+    "id": "act1.skyrun",
+    "title": "SKY RUN",
+    "act": 1,
+    "status": "live",
+    "giverId": "the-dentist",
+    "unlockConditions": { "type": "all", "of": [{ "type": "mission_completed", "id": "act1.hookline" }] },
+    "startTrigger": {
+        "type": "npc",
+        "npcId": "the-dentist",
+        "at": { "type": "landmark", "id": "safehouse:sh-midtown" }
+    },
+    "briefing": "intro",
+    "retryIntro": "retry",
+    "rewards": {
+        "cash": 12000,
+        "score": 12000,
+        "effects": [{ "type": "set_flag", "key": "faction.dentist", "value": 1 }]
+    },
+    "steps": {
+        "entry": "bike",
+        "nodes": {
+            "bike": {
+                "type": "steal_vehicle",
+                "objective": "TAKE THE VOLT RS-600 TO THE FINANCIAL GARAGE",
+                "marker": "goto",
+                "target": "bike",
+                "spawn": {
+                    "bike": {
+                        "entity": "vehicle",
+                        "model": "streetbike",
+                        "at": { "type": "landmark", "id": "financial-plaza" },
+                        "color": "#22e5ff"
+                    }
+                },
+                "onStart": [
+                    { "type": "banner", "title": "NEW JOB: SKY RUN", "sub": "THE DENTIST LEFT A BIKE ON THE PLAZA" }
+                ],
+                "next": "deck"
+            },
+            "deck": {
+                "type": "go_to",
+                "objective": "RIDE THE TOP DECK OF THE FINANCIAL GARAGE",
+                "marker": "goto",
+                "at": { "type": "landmark", "id": "garage:financial:2" },
+                "radiusPx": 120,
+                "level": 2,
+                "requiredVehicle": "any",
+                "onStart": [{ "type": "pager", "text": "THE DENTIST: TOP DECK. THEN SEND IT OFF THE KICKER." }],
+                "next": "jump"
+            },
+            "jump": {
+                "type": "stunt_jump",
+                "objective": "SEND THE BIKE OFF THE ROOF!",
+                "marker": "goto",
+                "at": { "type": "landmark", "id": "financial-plaza" },
+                "radiusPx": 420,
+                "minDistPx": 90,
+                "fromDeck": true,
+                "onStart": [
+                    { "type": "bark", "speaker": "the-dentist", "mood": "smirk", "text": "COMMIT. NO BRAKES." }
+                ],
+                "next": "lose_heat"
+            },
+            "lose_heat": {
+                "type": "lose_wanted",
+                "objective": "LOSE THE HEAT!",
+                "marker": "kill",
+                "timerSec": 120,
+                "onStart": [{ "type": "add_wanted", "amount": 1.5, "source": "scripted" }],
+                "next": null
+            }
+        }
+    },
+    "dialogues": {
+        "intro": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "the-dentist",
+                    "mood": "neutral",
+                    "lines": [
+                        "A CLIENT WANTS A VOLT RS-600 DELIVERED. NO TRAILER. NO WITNESSES.",
+                        "THE GARAGE ROOF IS YOUR RUNWAY. I LEFT THE BIKE ON THE PLAZA."
+                    ],
+                    "choices": [
+                        {
+                            "id": "ride",
+                            "label": "I CAN RIDE IT",
+                            "hint": "TOP DECK · KICKER",
+                            "effects": [{ "type": "mission_param", "key": "heat", "value": 1 }],
+                            "next": "go"
+                        },
+                        {
+                            "id": "nervous",
+                            "label": "I DON’T DO ROOFS",
+                            "hint": "LOWER PAYOUT",
+                            "effects": [{ "type": "mission_param", "key": "payout", "delta": -2000 }],
+                            "next": "go"
+                        }
+                    ]
+                },
+                "go": {
+                    "speaker": "the-dentist",
+                    "mood": "smirk",
+                    "lines": ["THE KICKER IS THE NORTH LIP. LAND IT OR THE BIKE IS MINE."],
+                    "completes": true
+                }
+            }
+        },
+        "retry": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "the-dentist",
+                    "mood": "angry",
+                    "lines": ["THE BIKE IS STILL ON THE PLAZA. THE ROOF IS STILL THERE. GO."],
+                    "completes": true
+                }
+            }
+        }
+    }
+}

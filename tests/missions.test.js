@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { mockFixtureCampaign } from './helpers/campaign-fixture.js';
 import { boot } from './harness.js';
+
+mockFixtureCampaign(); // the frozen placeholder campaign (tests/fixtures/campaign), never src/data
 
 // Boots a populated world and imports the mission modules from the same fresh module graph the sim uses.
 async function open(populate = true) {

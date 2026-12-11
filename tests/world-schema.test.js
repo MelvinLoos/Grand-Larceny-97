@@ -1,6 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CAR_TYPES, SHOP_ITEMS } from '../src/config.js';
 import { SHOP_ITEM_KEYS, VEHICLE_MODELS } from '../src/sim/consequences/schema.js';
@@ -14,9 +13,9 @@ import {
 } from '../src/sim/consequences/evaluate.js';
 import { validateCampaign } from '../src/sim/missions/validate.js';
 import { createNodeDeps } from '../studio/server/node-deps.js';
+import { FIXTURE_DIR } from './helpers/campaign-fixture.js';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const DATA = join(ROOT, 'src', 'data');
+const DATA = FIXTURE_DIR; // the frozen placeholder campaign (tests/fixtures/campaign)
 const read = (f) => JSON.parse(readFileSync(join(DATA, f), 'utf8'));
 
 let world;

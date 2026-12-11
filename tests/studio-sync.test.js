@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { initial, reducer } from '../studio/src/store.jsx';
 import { classify, pruneUi, text } from '../studio/src/sync.js';
+import { readFixture } from './helpers/campaign-fixture.js';
 
-const read = (rel) => JSON.parse(readFileSync(new URL(`../src/data/${rel}`, import.meta.url), 'utf8'));
+const read = readFixture;
 const campaign = () => ({
     npcs: read('npcs.json'),
     flags: read('flags.json'),

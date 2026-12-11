@@ -1,12 +1,14 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MAP_SIZE, T_ALLEY, TILE } from '../src/config.js';
+import { mockFixtureCampaign, readFixture } from './helpers/campaign-fixture.js';
 import { boot } from './harness.js';
 
-// The shipped Act-1 consequences (src/data/world.json, favors.json): inert in a new game, and with every demo flag forced the
+mockFixtureCampaign();
+
+// The FROZEN demo consequences (tests/fixtures/campaign/world.json, favors.json; the real story's twin is world-campaign.test.js): inert in a new game, and with every demo flag forced the
 // city still validates, the graphs are untouched and traffic keeps moving past the checkpoint and the patches.
 
-const read = (f) => JSON.parse(readFileSync(new URL(`../src/data/${f}`, import.meta.url), 'utf8'));
+const read = readFixture;
 
 async function setup() {
     const sim = await boot(1997);
@@ -17,7 +19,7 @@ async function setup() {
     return { sim, story, cw, sites, grid };
 }
 
-describe('shipped demo consequences', () => {
+describe('frozen demo consequences', () => {
     it('are inert in a new game', async () => {
         const t = await setup();
         const tiles = Uint8Array.from(t.grid.tileType);

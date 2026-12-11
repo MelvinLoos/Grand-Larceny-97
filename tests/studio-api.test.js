@@ -8,9 +8,10 @@ import { MAP_SIZE } from '../src/config.js';
 import { SPOT_IDS } from '../src/sim/missions/spots.js';
 import { validateCampaign } from '../src/sim/missions/validate.js';
 import { canonicalMission, createApi } from '../studio/server/api.js';
+import { FIXTURE_DIR } from './helpers/campaign-fixture.js';
 
-// The Studio API runs against a throwaway copy of src/data, never the real files. Prettier still uses the repo's config.
-const REPO_FILE = fileURLToPath(new URL('../src/data/npcs.json', import.meta.url));
+// The Studio API runs against a throwaway copy of the frozen placeholder campaign (tests/fixtures/campaign), never src/data. Prettier still uses the repo's config.
+const REPO_FILE = fileURLToPath(new URL('../src/data/npcs.json', import.meta.url)); // only locates the prettier config
 const formatJson = async (text, filepath) =>
     prettier.format(text, { ...(await prettier.resolveConfig(REPO_FILE)), filepath, parser: 'json' });
 const WORLD = { spotIds: SPOT_IDS, portraitKeys: {}, handlerIds: [], mapSize: MAP_SIZE };
@@ -19,7 +20,7 @@ let api;
 
 beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'gl97-studio-'));
-    await cp(new URL('../src/data', import.meta.url), dir, { recursive: true });
+    await cp(FIXTURE_DIR, dir, { recursive: true, filter: (p) => !p.endsWith('storyline.md') });
     api = createApi({
         dataDir: dir,
         format: formatJson,
