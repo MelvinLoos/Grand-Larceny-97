@@ -56,10 +56,10 @@ export const pier4Step = (t = tile) => ({
 });
 
 /** One mission file: opener (cutscene) -> escape (go_to, 25 s). `patch(step)` may edit the cutscene before it is returned. */
-export function pier4Mission(patch, t = tile) {
+export function pier4Mission(patch, t = tile, mutate) {
     const opener = pier4Step(t);
     patch?.(opener);
-    return {
+    const file = {
         schemaVersion: 1,
         id: 'fx.pier4',
         title: 'PIER 4',
@@ -83,4 +83,6 @@ export function pier4Mission(patch, t = tile) {
             }
         }
     };
+    mutate?.(file);
+    return file;
 }

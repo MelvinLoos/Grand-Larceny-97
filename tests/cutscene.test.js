@@ -191,4 +191,27 @@ describe('cutscene runtime', () => {
         expect(worst).toBeLessThan(12); // ~7 px/tick is the car itself at 420 px/s
         expect(worstAccel).toBeLessThan(2.5); // no step change in the camera's own speed
     });
+
+    it('a walk beat places the ped on its closed-form pose (same maths as the retry tail and the Studio preview)', async () => {
+        const w = await openPier4((s) => {
+            s.beats = [{ atSec: 1, type: 'walk', handle: 'gun1', path: [s.spawn.van1.at], speedPx: 90 }];
+            s.handoff = { effects: [] };
+        });
+        begin(w);
+        w.sim.tick(1);
+        const ped = w.mission.entities.gun1;
+        const start = { x: ped.x, y: ped.y, angle: ped.angle };
+        w.sim.tick(secs(3));
+        const want = w.math.poseOf(
+            w.math.compileCutscene(w.step),
+            'gun1',
+            w.cutscene.t,
+            start,
+            w.spots.resolveLocation
+        );
+        expect(want.railed).toBe(true);
+        expect(ped.x).toBeCloseTo(want.x, 6);
+        expect(ped.y).toBeCloseTo(want.y, 6);
+        expect(ped.rail).toBe(true);
+    });
 });

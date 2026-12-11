@@ -11,10 +11,13 @@ import { openRolodex, phoneHasFavors, rolodex } from '../consequences/rolodex.js
 import { resetSites } from '../consequences/sites.js';
 import { modsFor } from '../consequences/world.js';
 import { updateCalls } from './calls.js';
+import { resetMissionBridges } from '../barge.js';
 import {
     abortCutscene,
+    cutsceneRunning,
     finishCutscene,
     releaseCutscene,
+    restoreCutsceneState,
     startCutscene,
     tickCutscene,
     tickCutsceneGhosts
@@ -43,6 +46,10 @@ import { conditionCtx, storySeen } from './story.js';
 // Every mission is data (src/data/missions/*.json). This module spawns the entities a step names, keeps the
 // `state.mission` facade current for the renderer/HUD/heat, evaluates the step primitive every tick, routes along the
 // step graph (`next` edges) and applies the mission's rewards. Deterministic: no simRand draws, no DOM, no localStorage.
+
+// Where a cutscene step resumes (a retry tail re-enters near the end). It starts on the first tick the mission is active, not in
+// prepareStep, so a briefing that is still on screen never sits under the letterbox.
+let cutsceneFrom = 0;
 
 const CONTACT_RANGE = 90; // how close the player must stand to a contact before [ENTER] talks
 
@@ -142,7 +149,7 @@ function prepareStep(id, { fromSec = 0 } = {}) {
 
     // a cutscene retry tail re-enters mid-step: only the state half of onStart (its spawns) is rebuilt, the rest already ran
     applyEffects(fromSec > 0 ? step.onStart.filter((e) => e.type === 'spawn_entity') : step.onStart);
-    if (step.type === 'cutscene') startCutscene(step, { fromSec });
+    cutsceneFrom = step.type === 'cutscene' ? fromSec : 0;
     if (step.type === 'custom') HANDLERS[step.handlerId]?.start?.(api(0));
     updateHUD();
 }
@@ -182,9 +189,27 @@ export function startMission(id, { retry = false } = {}) {
     mission.stageDef = null;
     abortCutscene();
     mission.path = saved?.step ? saved.path.slice(0, -1) : [];
+    let entry = saved?.step ?? (typeof def.steps.entry === 'string' ? def.steps.entry : null);
+    let fromSec = 0;
+    if (resume) resetMissionBridges(); // a retry's hand-off must find the span down again
+    // A failed step that follows a cutscene resumes inside it: the scene's last `tailSec` replays (skippable) so the hand-off is live
+    const prevId = saved?.step ? mission.path[mission.path.length - 1] : null;
+    const prev = prevId ? def.steps.nodes[prevId] : null;
+    const tail = prev?.type === 'cutscene' ? prev.handoff.retry.tailSec : 0;
+    if (prev?.type === 'cutscene' && tail > 0) {
+        mission.path.pop();
+        entry = prevId;
+        fromSec = Math.max(0, prev.durationSec - tail);
+    }
     replaySpawns(mission.path);
-    const entry = saved?.step ?? (typeof def.steps.entry === 'string' ? def.steps.entry : null);
-    if (entry) prepareStep(entry);
+    // every cutscene earlier in the path has its end state rebuilt (a `tailSec: 0` retry also seats the player and re-runs the hand-off)
+    mission.path.forEach((id, i) => {
+        const s = def.steps.nodes[id];
+        if (s?.type !== 'cutscene') return;
+        const snap = id === prevId && i === mission.path.length - 1;
+        restoreCutsceneState(s, { seat: snap, effects: snap });
+    });
+    if (entry) prepareStep(entry, { fromSec });
     else {
         // A conditional entry resolves *after* the briefing, once its choices have set flags / knobs (updateMissions).
         mission.objective = def.title;
@@ -257,6 +282,7 @@ function failStep(reason) {
 export function failMission(reason) {
     if (!mission.active) return;
     abortCutscene();
+    resetMissionBridges();
     story.retry = { id: mission.id, step: mission.step, path: [...mission.path] };
     story.lastResult = 'failed';
     story.dirty = true;
@@ -351,6 +377,10 @@ export function updateMissions(dt) {
     const step = mission.stageDef;
 
     if (step.type === 'cutscene') {
+        if (!cutsceneRunning(step)) {
+            startCutscene(step, { fromSec: cutsceneFrom });
+            cutsceneFrom = 0;
+        }
         if (tickCutscene(step, dt)) {
             finishCutscene(step); // may set the flags the next edge tests, so route afterwards
             const id = routeNext(step.next, conditionCtx());
@@ -496,6 +526,7 @@ export function storyContextAction() {
 /** Full reset for a new run / populateWorld(): no active stage, no pins, no dialogue, no progress. */
 export function resetMissions() {
     abortCutscene();
+    resetMissionBridges();
     clearMissionCars();
     resetScheduledNpcs();
     resetSites();

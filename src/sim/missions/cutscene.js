@@ -76,6 +76,11 @@ function seatPlayer(car) {
         old.rail = false;
         old.vx = old.vy = old.speed = 0;
         player.inCar = null;
+        // the same handle respawned (a retry): the stale copy of the getaway car must not linger beside the fresh one
+        if (old.missionCar && old.missionTag && old.missionTag === car.missionTag) {
+            const i = cars.indexOf(old);
+            if (i >= 0) freeCar(cars.splice(i, 1)[0]);
+        }
     }
     boardCar(car);
     player.x = car.x;
@@ -289,6 +294,41 @@ export function startCutscene(step, { fromSec = 0 } = {}) {
         camera.zoom = camera.targetZoom = cutscene.cam.zoom;
     }
     updateGhosts();
+}
+
+/** Is `step` the scene currently running? (The runner starts a cutscene lazily, on the first tick the mission is active.) */
+export const cutsceneRunning = (step) => run?.step === step;
+
+/**
+ * Rebuilds the END state of a cutscene without playing it: its onStart spawns, the state half of every beat, the actors at
+ * their final rail poses (at rest). Used for a retry with `tailSec: 0` and for cutscenes earlier in the path of a resumed mission.
+ * `seat` also seats the player (handoff.player / seat_player beats); `effects` also runs handoff.effects.
+ * @param {any} step @param {{ seat?: boolean, effects?: boolean }} [o]
+ */
+export function restoreCutsceneState(step, { seat = false, effects = false } = {}) {
+    const keep = run;
+    run = {
+        step,
+        c: compiled(step),
+        keys: [],
+        fired: 0,
+        starts: {},
+        fires: [],
+        captionUntil: 0,
+        ghostXY: null,
+        mid: mission.id ?? ''
+    };
+    applyEffects(spawnsOnly(step.onStart));
+    for (const b of run.c.beats) if (b.type !== 'seat_player' || seat) applyStateBeat(b);
+    applyRails(step.durationSec);
+    for (const e of Object.values(mission.entities)) {
+        if (!e?.rail) continue;
+        e.rail = false;
+        if (e.spec) e.vx = e.vy = e.speed = 0;
+    }
+    if (seat && step.handoff?.player) seatPlayer(mission.entities[step.handoff.player]);
+    if (effects) applyEffects(step.handoff?.effects ?? []);
+    run = keep;
 }
 
 /** Advances one fixed tick. Returns true on the tick the scene reaches its end (the runner then hands off). */

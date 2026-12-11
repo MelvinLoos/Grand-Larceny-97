@@ -18,7 +18,7 @@ function openRun(city, len) {
     throw new Error('no open run');
 }
 
-export async function openPier4(patch, { seed = 1997 } = {}) {
+export async function openPier4(patch, { seed = 1997, mutate } = {}) {
     const sim = await boot(seed, { populate: false });
     const run = openRun(sim.city, 17 * TILE);
     // the authored scene spans x 55..70: lay it flat along the run
@@ -31,7 +31,7 @@ export async function openPier4(patch, { seed = 1997 } = {}) {
     const barge = await import('../../src/sim/barge.js');
     const dialogue = await import('../../src/sim/missions/dialogue.js');
     const combat = await import('../../src/combat.js');
-    const file = pier4Mission(patch, flat);
+    const file = pier4Mission(patch, flat, mutate);
     const campaign = buildCampaign({
         npcs,
         flags: { ...flags, flags: { ...flags.flags, ...FLAG_ADD.flags } },

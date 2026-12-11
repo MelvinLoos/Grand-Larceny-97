@@ -4,7 +4,7 @@ import { useFavor } from '../consequences/favors.js';
 import { rolodex } from '../consequences/rolodex.js';
 import { addApb, clearApb } from '../consequences/world.js';
 import { bridgeRow } from '../consequences/favors.js';
-import { forceBridge } from '../barge.js';
+import { forceBridgeForMission } from '../barge.js';
 import { OP, emit } from '../events.js';
 import { contactById, dialogueById } from './registry.js';
 import { evalCondition } from './conditions.js';
@@ -117,7 +117,7 @@ export function applyEffects(effects = []) {
                 queueCall(e);
                 break;
             case 'lift_bridge':
-                if (!forceBridge(bridgeRow(e.bridge), e.holdSec ?? 0))
+                if (!forceBridgeForMission(bridgeRow(e.bridge), e.holdSec ?? 0))
                     emit(OP.pager, "THE BRIDGE WON'T GO UP RIGHT NOW");
                 break;
             case 'banner':
