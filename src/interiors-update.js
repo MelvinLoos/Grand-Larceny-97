@@ -25,7 +25,7 @@ import { audio } from './sim/audio.js';
 import { OP, emit } from './sim/events.js';
 import { simClock } from './sim/clock.js';
 import { worldClock } from './sim/worldclock.js';
-import { game, cars, emergency, peds, player } from './state.js';
+import { game, cars, cutscene, emergency, peds, player } from './state.js';
 import { sweepCashInRect, sweepTransientDrops } from './loot.js';
 import { createCar, addCar } from './entities.js';
 import { freeCar } from './ecs/cars.js';
@@ -111,6 +111,7 @@ export function promptText(shop, zone, touch = game.touchMode) {
 
 // F / E / Enter (ui.js) and #touch-car (touch.js) route through here: interact indoors, else enter/exit a car.
 export function triggerContextAction() {
+    if (cutscene.lock) return;
     if (storyContextAction()) return; // a contact mission at the safehouse door wins over the house menu
     if (safehouseContextAction()) return; // PR 23: buy / rest / stash / swap / retrieve
     if (player.inCar || player.deadTimer > 0) return toggleEnterExitVehicle();

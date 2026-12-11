@@ -8,6 +8,7 @@ import './styles/touch.css';
 import './styles/manual.css';
 import './styles/responsive.css';
 import './styles/tv.css';
+import './styles/cutscene.css';
 import * as city from './city.js';
 import * as river from './river.js';
 import * as emergency from './emergency.js';
@@ -26,7 +27,10 @@ import { canvas } from './canvas.js';
 import * as state from './state.js';
 import { camera, game, pad, player, view } from './state.js';
 import { handleResize, setCastMode, setupEvents } from './ui.js';
-import { drainToShell } from './shell.js';
+import { deliverToShell, drainToShell } from './shell.js';
+import { initCutsceneView, syncCutsceneView } from './cutscene-view.js';
+import { fastForward, skip } from './cutscene-skip.js';
+import { drain } from './sim/events.js';
 import { tickTelemetry } from './telemetry.js';
 import { applyInterp, restoreInterp, snapshotPrev } from './sim/interp.js';
 import { createStepper } from './sim/loop.js';
@@ -105,7 +109,24 @@ function gameLoop(timestamp) {
     // dialogue's voice blips and the dimmed live city keep running. `comms` barks never freeze anything.
     const modal = game.dialogue?.mode === 'modal';
     let alpha = 1; // render interpolation between the last two sim steps
-    if (game.state !== 'paused' && !modal) {
+    if (skip.requested && state.cutscene.active && !skip.running) skip.running = state.mission.step; // a confirmed cutscene skip
+    if (skip.running) {
+        // Skipping: run the scene's remaining ticks headless behind the black card (a few ms per frame), drop the sounds and
+        // captions of ticks nobody watched, and deliver the hand-off tick as normal. The sim never knows.
+        const done = fastForward({
+            tick: (step) => {
+                snapshotPrev();
+                update(step);
+            },
+            drain,
+            deliver: deliverToShell
+        });
+        if (done) {
+            stepper.reset(); // no catch-up burst, no interpolation smear across the cut
+            snapshotPrev();
+        }
+        alpha = 1;
+    } else if (game.state !== 'paused' && !modal) {
         stepper.frame(raw / 1000, (step) => {
             snapshotPrev();
             update(step);
@@ -126,11 +147,15 @@ function gameLoop(timestamp) {
             LANDMARKS.parkCenter.x + Math.sin(t * 0.05) * 1900 - (game.attractWindow.x - view.w / 2) / camera.zoom;
         camera.y = LANDMARKS.parkCenter.y + Math.sin(t * 0.1) * 700 - (game.attractWindow.y - view.h / 2) / camera.zoom;
     }
-    applyInterp(alpha, game.state !== 'title');
-    try {
-        pixi.renderPixi();
-    } finally {
-        restoreInterp();
+    syncCutsceneView(timestamp);
+    if (!skip.running) {
+        // (a fast-forward hides the world behind the black card, so the frame is not worth drawing)
+        applyInterp(alpha, game.state !== 'title');
+        try {
+            pixi.renderPixi();
+        } finally {
+            restoreInterp();
+        }
     }
     tickTelemetry(raw); // F3 overlay: no-op (one boolean test) while hidden
     requestAnimationFrame(gameLoop);
@@ -174,6 +199,7 @@ async function init() {
     game.tv = mode.tv;
     setCastMode(mode.cast); // after setupEvents: it owns the DPR cap
     handleResize();
+    initCutsceneView();
     updateHUD();
     document.getElementById('btn-start-game').focus({ preventScroll: true });
     game.lastFrameTime = performance.now();
@@ -205,6 +231,33 @@ if (import.meta.env.DEV) {
         },
         popTires: (n = 2) => state.player.inCar && lawforce.popTires(state.player.inCar, n),
         roadblock: () => lawforce.spawnRoadblock(true),
+        // Registers a fixture mission file (raw JSON, e.g. a cutscene under test) so `__gl.missions.startMission(id)` can run it
+        async registerMission(file) {
+            const [{ buildCampaign }, registry, npcs, flags, factions] = await Promise.all([
+                import('./sim/missions/load.js'),
+                import('./sim/missions/registry.js'),
+                import('./data/npcs.json'),
+                import('./data/flags.json'),
+                import('./data/factions.json')
+            ]);
+            const c = buildCampaign({
+                npcs: npcs.default,
+                flags: flags.default,
+                factions: factions.default,
+                missions: { [file.id]: file }
+            });
+            for (const m of c.missions) {
+                const i = registry.MISSIONS.findIndex((x) => x.id === m.id);
+                if (i >= 0) registry.MISSIONS.splice(i, 1);
+                registry.MISSIONS.push(m);
+                registry.MISSION_BY_ID.set(m.id, m);
+            }
+            for (const d of c.dialogues) {
+                registry.DIALOGUES.push(d);
+                registry.DIALOGUE_BY_ID.set(d.id, d);
+            }
+            return c.missions.map((m) => m.id);
+        },
         wreckNear() {
             const { cars, player } = state;
             const c = cars

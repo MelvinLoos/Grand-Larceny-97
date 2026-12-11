@@ -32,7 +32,8 @@ import {
     player,
     roadblocks,
     spikeStrips,
-    view
+    view,
+    cutscene
 } from '../state.js';
 import { barrierDirty } from '../world/barriers.js';
 import { tileDirty, worldOverlay } from '../world/grid.js';
@@ -562,6 +563,7 @@ function updateItems(nowSec, halfW, halfH) {
 // --- HUD: nav arrows and danger chevrons are pooled sprites of baked glyphs (render/hud.js) ---
 function updateHud(shakeX, shakeY, nowSec) {
     hud.begin();
+    if (cutscene.active) return hud.end(); // the letterbox owns the screen: no nav arrows or chevrons
     drawNavigationArrows(shakeX, shakeY, hud.out);
     drawDangerChevrons(shakeX, shakeY, nowSec, hud.out);
     hud.end();
@@ -719,5 +721,5 @@ export function renderPixi() {
     pixiStats.build += (t1 - t0 - pixiStats.build) * 0.1;
     pixiStats.scene += (t2 - t1 - pixiStats.scene) * 0.1;
     pixiStats.draw += (t3 - t2 - pixiStats.draw) * 0.1;
-    drawRadar(nowSec);
+    if (!cutscene.active) drawRadar(nowSec);
 }

@@ -7,7 +7,8 @@ import { spawnFloatingText } from './feedback.js';
 import { HAZARD } from './palette.js';
 import { canvas } from './canvas.js';
 import { simClock } from './sim/clock.js';
-import { game, keys, mouse, pad, player, view, camera } from './state.js';
+import { game, keys, mouse, pad, player, view, camera, cutscene } from './state.js';
+import { cutsceneKey, skip } from './cutscene-skip.js';
 import { dialogueKey, initDialogue, isDialogueOpen } from './dialogue/index.js';
 import { clearStory, loadStory } from './dialogue/persist.js';
 import {
@@ -111,6 +112,7 @@ export function measureHud() {
 // Cycle the eight-slot bar through weapons you can actually fire (ammo > 0, or fists). In a regular car the bar becomes a
 // pistol <-> uzi toggle, which is exactly what a drive-by can use.
 export function cycleWeapon(nextIdx = null, dir = 1) {
+    if (cutscene.lock) return;
     audio.init();
     const car = player.inCar;
     if (nextIdx !== null) {
@@ -141,6 +143,7 @@ export function cycleWeapon(nextIdx = null, dir = 1) {
 
 // R: next station in a civilian car; cop cars and the tank only flip their own channel on and off
 export function cycleRadio() {
+    if (cutscene.lock) return;
     const car = player.inCar;
     if (!car) return;
     const own = car.spec.isTank ? 'army' : 'nbpd';
@@ -152,6 +155,7 @@ export function cycleRadio() {
 
 // L / hold HORN: kill the headlamps at night. Crisp click + floating text; the light table and heat both read the flag.
 export function toggleHeadlights() {
+    if (cutscene.lock) return false;
     const car = player.inCar;
     if (!car) return false;
     car.headlightsOff = !car.headlightsOff;
@@ -168,6 +172,7 @@ export function toggleHeadlights() {
 
 // H / controller L3: honk (cop and emergency cars also toggle the siren)
 export function hornTap() {
+    if (cutscene.lock) return;
     const car = player.inCar;
     if (!car) return;
     if (car.spec.isPolice || car.spec.isEmergency) car.sirenOn = !car.sirenOn;
@@ -386,6 +391,25 @@ export function setupEvents() {
                 e.preventDefault();
                 startGame();
             }
+            return;
+        }
+        if (cutscene.active) {
+            // A cutscene owns the keyboard: Space / Esc / Enter skip (press twice), P still pauses, movement keys are remembered
+            // (so a key held through the hand-off steers on the very next tick) but every discrete action is refused.
+            if (skip.running) return; // a fast-forward is already under way
+            if (e.code === 'Space' || e.code === 'Escape' || e.code === 'Enter') {
+                e.preventDefault();
+                if (!e.repeat) cutsceneKey();
+                return;
+            }
+            if (e.code === 'KeyP') {
+                e.preventDefault();
+                openManual();
+                return;
+            }
+            if (e.code === 'KeyM') return;
+            keys[e.code] = true;
+            if (e.code.startsWith('Arrow')) e.preventDefault();
             return;
         }
         if (e.code === 'KeyM') {
