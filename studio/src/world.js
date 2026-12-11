@@ -73,3 +73,4 @@ export function applySimulation(world, draft, ev) {
     if (changed) world.rebake();
     return changed;
 }
+export * from '../shared/cutscene-preview.js';

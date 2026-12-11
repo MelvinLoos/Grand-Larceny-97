@@ -91,7 +91,9 @@ function MacroView() {
 const defaultStep = (type) => {
     const s = { type, objective: '', next: null };
     for (const [k, f] of Object.entries(STEP_ARCHETYPES[type].fields)) {
-        if (f.kind === 'loc' && f.req) s[k] = { type: 'tile', tx: 48, ty: 48 };
+        if (f.default !== undefined)
+            s[k] = structuredClone(f.default); // e.g. a cutscene's durationSec / camera / beats
+        else if (f.kind === 'loc' && f.req) s[k] = { type: 'tile', tx: 48, ty: 48 };
         else if (f.kind === 'dialogueKey' && f.req) s[k] = '';
         else if (f.kind === 'str' && f.req) s[k] = '';
         else if (f.kind === 'int' && f.req) s[k] = f.min ?? 1;

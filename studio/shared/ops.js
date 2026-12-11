@@ -108,7 +108,20 @@ export function removeRequirement(mission, source) {
 
 /** Every step id a mission's graph can reach, for selects. */
 export const stepIds = (mission) => Object.keys(mission.steps?.nodes ?? {});
-export const spawnHandles = (mission) => [
-    ...new Set(Object.values(mission.steps?.nodes ?? {}).flatMap((s) => Object.keys(s.spawn ?? {})))
-];
+/** Every entity handle a mission names: step `spawn` maps and `spawn_entity` effects anywhere (onStart, cutscene beats, dialogues, rewards). */
+export const spawnHandles = (mission) => {
+    const out = new Set();
+    for (const s of Object.values(mission.steps?.nodes ?? {})) for (const h of Object.keys(s.spawn ?? {})) out.add(h);
+    const scan = (v) => {
+        if (Array.isArray(v)) v.forEach(scan);
+        else if (v && typeof v === 'object') {
+            if (v.type === 'spawn_entity' && typeof v.handle === 'string') out.add(v.handle);
+            Object.values(v).forEach(scan);
+        }
+    };
+    scan(mission.steps?.nodes);
+    scan(mission.dialogues);
+    scan(mission.rewards);
+    return [...out];
+};
 export { nextTargets };

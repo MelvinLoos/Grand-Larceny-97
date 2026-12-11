@@ -275,3 +275,53 @@ test('an NPC schedule entry can carry a story condition', async ({ page }) => {
     await expect(page.getByLabel('when')).toBeVisible();
     await expect(page.getByTestId('save')).toContainText('(1)');
 });
+
+test('cutscene authoring: a cutscene node, camera keyframe and waypoint path picked on the map', async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await openPinkslip(page);
+    await page.getByLabel('new step type').selectOption('cutscene');
+    await page.getByRole('button', { name: '+ step' }).click();
+    const node = page.locator('.react-flow__node.selected, .react-flow__node .node.kind-cutscene').first();
+    await expect(node).toBeVisible();
+    await expect(page.locator('.node.kind-cutscene')).toContainText('cutscene');
+    await expect(page.getByTestId('cutscene-editor')).toBeVisible();
+
+    // a camera keyframe aimed at a location picked on the map
+    await page.getByRole('button', { name: '+ keyframe' }).click();
+    const key = page.getByTestId('cam-key').first();
+    await key.locator('.loc').first().locator('select').first().selectOption('loc');
+    await key.getByTestId('pick-on-map').click();
+    const map = page.getByTestId('map-canvas');
+    await expect(map).toBeVisible({ timeout: 30_000 });
+    let box = await map.boundingBox();
+    await page.keyboard.down('Alt');
+    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.3);
+    await page.keyboard.up('Alt');
+    await expect(map).toHaveAttribute('data-camera', '1');
+    await page.getByTestId('map-panel').getByRole('button', { name: '✕' }).click(); // the map is a panel over the inspector
+
+    // a drive beat with a three-point path: the map stays armed until Done
+    await page.getByTestId('add-beat').click();
+    await page.getByTestId('cut-beat').first().locator('select').first().selectOption('drive');
+    await page.getByTestId('pick-path').click();
+    await expect(map).toBeVisible();
+    box = await map.boundingBox();
+    for (const [x, y] of [
+        [0.3, 0.5],
+        [0.4, 0.5],
+        [0.5, 0.5]
+    ]) {
+        await page.keyboard.down('Alt');
+        await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+        await page.keyboard.up('Alt');
+    }
+    await page.getByTestId('pick-done').click();
+    await expect(map).toHaveAttribute('data-paths', '1');
+    await page.getByTestId('map-panel').getByRole('button', { name: '✕' }).click();
+    await expect(page.getByTestId('path-editor').locator('.effect')).toHaveCount(3);
+
+    // scrubbing the timeline previews on the map without errors
+    await page.getByTestId('cut-scrub').fill('3');
+    expect(errors).toEqual([]);
+});
