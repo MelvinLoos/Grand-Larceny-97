@@ -164,7 +164,7 @@ describe('on-screen invariant (property)', () => {
         expect(bad).toEqual([]);
         expect(st.dehydrated + st.rehydrated + st.decayed).toBeGreaterThan(10); // the test did exercise it
         expect(cars.length + st.records).toBeGreaterThan(0);
-    }, 30_000); // ~8 s alone, far more under the parallel suite (default is 5 s)
+    }, 90_000); // ~8 s alone, 30+ s under the parallel suite (the default is 5 s)
 
     it('is deterministic: the same script gives the same shelving', async () => {
         const run = async () => {
