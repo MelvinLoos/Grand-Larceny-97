@@ -135,7 +135,7 @@ describe('wreck decay', () => {
             peak = Math.max(peak, cars.length);
         }
         expect(peak).toBeLessThan(150); // would reach 300 without decay
-    }, 30000);
+    }, 90_000); // ~8 s alone, 30+ s under the parallel suite (the default is 5 s)
 });
 
 describe('on-screen invariant (property)', () => {
@@ -164,7 +164,7 @@ describe('on-screen invariant (property)', () => {
         expect(bad).toEqual([]);
         expect(st.dehydrated + st.rehydrated + st.decayed).toBeGreaterThan(10); // the test did exercise it
         expect(cars.length + st.records).toBeGreaterThan(0);
-    }, 90_000); // ~8 s alone, 30+ s under the parallel suite (the default is 5 s)
+    });
 
     it('is deterministic: the same script gives the same shelving', async () => {
         const run = async () => {
