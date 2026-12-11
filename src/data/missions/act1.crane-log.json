@@ -1,0 +1,197 @@
+{
+    "schemaVersion": 1,
+    "id": "act1.crane-log",
+    "title": "CRANE LOG",
+    "act": 1,
+    "status": "live",
+    "giverId": "kowalski",
+    "unlockConditions": {
+        "type": "all",
+        "of": [
+            { "type": "mission_completed", "id": "act1.fifth-cut" },
+            { "type": "time_window", "startHour": 8, "endHour": 18 }
+        ]
+    },
+    "startTrigger": { "type": "npc", "npcId": "kowalski" },
+    "briefing": "intro",
+    "retryIntro": "retry",
+    "rewards": { "cash": 2000, "score": 2000, "effects": [] },
+    "steps": {
+        "entry": "yard",
+        "nodes": {
+            "yard": {
+                "type": "go_to",
+                "objective": "GET TO THE YARD OFFICE",
+                "marker": "goto",
+                "at": { "type": "landmark", "id": "export-board" },
+                "radiusPx": 120,
+                "requiredVehicle": "any",
+                "onStart": [
+                    { "type": "banner", "title": "NEW JOB: CRANE LOG", "sub": "LOCAL 4 · THE YARD" },
+                    {
+                        "type": "queue_call",
+                        "callerId": "sal",
+                        "dialogueId": "sal_call",
+                        "trigger": { "afterDistanceTiles": 10, "minDelaySec": 6 }
+                    }
+                ],
+                "next": "log"
+            },
+            "log": {
+                "type": "pickup_item",
+                "objective": "PULL THE CRANE LOG FROM THE YARD OFFICE",
+                "marker": "goto",
+                "spawn": {
+                    "camvan": {
+                        "entity": "vehicle",
+                        "model": "van",
+                        "at": { "type": "landmark", "id": "payphone:harbor-yard" },
+                        "aiMode": "parked"
+                    }
+                },
+                "at": { "type": "landmark", "id": "harbor-drop" },
+                "radiusPx": 70,
+                "next": "camera",
+                "item": "log"
+            },
+            "camera": {
+                "type": "destroy_vehicle",
+                "objective": "WRECK THE GATE-CAMERA VAN (OPTIONAL)",
+                "marker": "kill",
+                "target": "camvan",
+                "timerSec": 45,
+                "optional": true,
+                "next": [
+                    { "when": { "type": "flag", "key": "act1.log_to_sal" }, "to": "drop_sal" },
+                    { "to": "drop_union" }
+                ],
+                "onFail": "camfail"
+            },
+            "camfail": {
+                "type": "lose_wanted",
+                "objective": "THE CAMERA VAN IS STILL RECORDING",
+                "marker": "kill",
+                "onStart": [
+                    { "type": "set_flag", "key": "loose.crane_cam", "value": 1 },
+                    { "type": "pager", "text": "THE GATE CAMERA GOT YOUR PLATE. THE HARBOR PRECINCT WON'T FORGET IT." }
+                ],
+                "next": [
+                    { "when": { "type": "flag", "key": "act1.log_to_sal" }, "to": "drop_sal" },
+                    { "to": "drop_union" }
+                ]
+            },
+            "drop_union": {
+                "type": "go_to",
+                "objective": "BRING THE LOG TO KOWALSKI AT UNION HALL",
+                "marker": "goto",
+                "at": { "type": "tile", "tx": 72, "ty": 56 },
+                "radiusPx": 130,
+                "onStart": [
+                    { "type": "set_flag", "key": "act1.log_to_kowalski", "value": 1 },
+                    { "type": "add_respect", "npcId": "kowalski", "amount": 10 }
+                ],
+                "next": null
+            },
+            "drop_sal": {
+                "type": "go_to",
+                "objective": "BRING THE LOG TO SAL AT PIER 9",
+                "marker": "goto",
+                "at": { "type": "tile", "tx": 72, "ty": 64 },
+                "radiusPx": 130,
+                "onStart": [
+                    { "type": "add_respect", "npcId": "sal", "amount": 10 },
+                    { "type": "add_money", "amount": 1500 },
+                    { "type": "pager", "text": "SAL: FIFTEEN HUNDRED, AS PROMISED. YOU DIDN'T SEE ME." }
+                ],
+                "next": null
+            }
+        }
+    },
+    "dialogues": {
+        "intro": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "kowalski",
+                    "mood": "neutral",
+                    "lines": [
+                        "THE CRANE GATE LOG FOR PIER 4 SAYS MY MEN WAVED A TRUCK THROUGH AT MIDNIGHT. MY MEN WERE AT HOME.",
+                        "SOMEBODY WROTE THAT PAGE. I WANT IT BACK BEFORE IT TRAVELS."
+                    ],
+                    "choices": [
+                        {
+                            "id": "take",
+                            "label": "I'LL GET IT",
+                            "hint": "THE YARD · UNION HALL",
+                            "effects": [],
+                            "next": "go"
+                        },
+                        { "id": "ask", "label": "WHO WOULD FORGE IT?", "hint": "ASK", "effects": [], "next": "ask" }
+                    ]
+                },
+                "ask": {
+                    "speaker": "kowalski",
+                    "mood": "neutral",
+                    "lines": ["SOMEONE WHO KNOWS WHICH SHIFT SIGNS WHAT. THAT'S A SHORT LIST."],
+                    "next": "go"
+                },
+                "go": {
+                    "speaker": "kowalski",
+                    "mood": "neutral",
+                    "lines": ["THE YARD OFFICE. IN AND OUT. THERE'S A CAMERA VAN ON THE GATE."],
+                    "completes": true
+                }
+            }
+        },
+        "retry": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "kowalski",
+                    "mood": "neutral",
+                    "lines": ["THE LOG IS STILL IN THE YARD OFFICE. GO."],
+                    "completes": true
+                }
+            }
+        },
+        "sal_call": {
+            "mode": "comms",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "sal",
+                    "mood": "smirk",
+                    "lines": [
+                        "THAT LOG IS MINE, DRIVER. BRING IT TO PIER 9 AND THERE'S FIFTEEN HUNDRED IN IT.",
+                        "KOWALSKI WON'T THANK YOU FOR IT ANYWAY."
+                    ],
+                    "choices": [
+                        {
+                            "id": "deal",
+                            "label": "PIER 9. FIFTEEN HUNDRED.",
+                            "hint": "SAL PAYS",
+                            "effects": [{ "type": "set_flag", "key": "act1.log_to_sal", "value": 1 }],
+                            "next": "ok"
+                        },
+                        {
+                            "id": "no",
+                            "label": "KOWALSKI PAID FIRST",
+                            "hint": "STAY LOYAL",
+                            "effects": [],
+                            "next": "cold"
+                        }
+                    ]
+                },
+                "ok": { "speaker": "sal", "mood": "smirk", "lines": ["SMART. PIER 9. BACK ROOM."], "completes": true },
+                "cold": {
+                    "speaker": "sal",
+                    "mood": "angry",
+                    "lines": ["THEN YOU'RE THE ONE WHO'LL BE EXPLAINING."],
+                    "completes": true
+                }
+            }
+        }
+    }
+}

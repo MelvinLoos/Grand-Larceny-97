@@ -1,0 +1,233 @@
+{
+    "schemaVersion": 1,
+    "id": "act1.transfer-slip",
+    "title": "PAPER TRAIL",
+    "act": 1,
+    "status": "live",
+    "giverId": "sterling",
+    "unlockConditions": {
+        "type": "all",
+        "of": [
+            { "type": "mission_completed", "id": "act1.fifth-cut" },
+            {
+                "type": "any",
+                "of": [
+                    {
+                        "type": "all",
+                        "of": [
+                            { "type": "mission_completed", "id": "act1.morning-after" },
+                            { "type": "mission_completed", "id": "act1.crane-log" }
+                        ]
+                    },
+                    {
+                        "type": "all",
+                        "of": [
+                            { "type": "mission_completed", "id": "act1.morning-after" },
+                            { "type": "mission_completed", "id": "act1.club-tape" }
+                        ]
+                    },
+                    {
+                        "type": "all",
+                        "of": [
+                            { "type": "mission_completed", "id": "act1.crane-log" },
+                            { "type": "mission_completed", "id": "act1.club-tape" }
+                        ]
+                    }
+                ]
+            },
+            { "type": "time_window", "startHour": 9, "endHour": 17 }
+        ]
+    },
+    "startTrigger": { "type": "payphone", "at": { "type": "landmark", "id": "payphone:financial-plaza" } },
+    "briefing": "intro",
+    "retryIntro": "retry",
+    "rewards": { "cash": 3000, "score": 3000, "effects": [] },
+    "steps": {
+        "entry": "tail",
+        "nodes": {
+            "tail": {
+                "type": "follow_vehicle",
+                "objective": "TAIL THE BANK COURIER. STAY BACK.",
+                "marker": "goto",
+                "target": "courier",
+                "spawn": {
+                    "courier": {
+                        "entity": "vehicle",
+                        "model": "armored_van",
+                        "at": { "type": "landmark", "id": "financial-plaza" },
+                        "aiMode": "traffic"
+                    }
+                },
+                "minDistPx": 100,
+                "holdSec": 22,
+                "onStart": [
+                    { "type": "banner", "title": "NEW JOB: PAPER TRAIL", "sub": "DOWNTOWN · THE COURIER" },
+                    {
+                        "type": "queue_call",
+                        "callerId": "nick",
+                        "dialogueId": "nick_call",
+                        "trigger": { "afterDistanceTiles": 5, "minDelaySec": 8 }
+                    }
+                ],
+                "next": "ram",
+                "maxDistPx": 700,
+                "graceSec": 4
+            },
+            "ram": {
+                "type": "ram_vehicle",
+                "objective": "RAM THE COURIER OFF THE ROAD",
+                "marker": "kill",
+                "target": "courier",
+                "minDamage": 60,
+                "timerSec": 90,
+                "next": "grab"
+            },
+            "grab": {
+                "type": "steal_vehicle",
+                "objective": "TAKE THE COURIER VAN",
+                "marker": "goto",
+                "target": "courier",
+                "next": [
+                    { "when": { "type": "flag", "key": "act1.nick_owes" }, "to": "to_nick" },
+                    { "to": "to_sterling" }
+                ]
+            },
+            "to_nick": {
+                "type": "deliver_vehicle",
+                "objective": "DRIVE THE VAN TO NICK AT THE RESERVE ANNEX",
+                "marker": "goto",
+                "target": "courier",
+                "at": { "type": "tile", "tx": 7, "ty": 28 },
+                "radiusPx": 120,
+                "timerSec": 220,
+                "failIf": { "targetDestroyed": true },
+                "onStart": [{ "type": "add_respect", "npcId": "nick", "amount": 10 }],
+                "next": "dump"
+            },
+            "to_sterling": {
+                "type": "deliver_vehicle",
+                "objective": "DRIVE THE VAN TO STERLING AT THE PLAZA",
+                "marker": "goto",
+                "target": "courier",
+                "at": { "type": "landmark", "id": "financial-plaza" },
+                "radiusPx": 120,
+                "timerSec": 220,
+                "failIf": { "targetDestroyed": true },
+                "onStart": [{ "type": "add_respect", "npcId": "sterling", "amount": 10 }],
+                "next": "dump"
+            },
+            "dump": {
+                "type": "destroy_vehicle",
+                "objective": "TORCH THE COURIER VAN (OPTIONAL)",
+                "marker": "kill",
+                "target": "courier",
+                "timerSec": 45,
+                "optional": true,
+                "next": null,
+                "onFail": "sloppy"
+            },
+            "sloppy": {
+                "type": "lose_wanted",
+                "objective": "THE COURIER VAN IS STILL OUT THERE",
+                "marker": "kill",
+                "onStart": [
+                    { "type": "add_apb", "model": "armored_van", "durationHours": 4 },
+                    { "type": "pager", "text": "NBPD HAS THE VAN ON A BULLETIN. GET OFF THE STREET." }
+                ],
+                "next": null
+            }
+        }
+    },
+    "dialogues": {
+        "intro": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "sterling",
+                    "mood": "neutral",
+                    "lines": [
+                        "A BANK COURIER CARRIES A WIRE SLIP THAT SHOULD NEVER LEAVE MY FLOOR. IT LEFT.",
+                        "I WANT IT BACK. THE VAN TOO. I DON'T LIKE LEAVING THINGS ON THE STREET."
+                    ],
+                    "choices": [
+                        {
+                            "id": "take",
+                            "label": "I'LL TAKE THE VAN",
+                            "hint": "DOWNTOWN · THE COURIER",
+                            "effects": [],
+                            "next": "go"
+                        },
+                        { "id": "ask", "label": "WHO'S THE COURIER?", "hint": "ASK", "effects": [], "next": "ask" }
+                    ]
+                },
+                "ask": {
+                    "speaker": "sterling",
+                    "mood": "neutral",
+                    "lines": ["A CLERK WHO'S ABOUT TO LEARN WHAT HE CARRIED. YOU DON'T NEED HIS NAME."],
+                    "next": "go"
+                },
+                "go": {
+                    "speaker": "sterling",
+                    "mood": "neutral",
+                    "lines": ["TAIL HIM. THEN TAKE THE VAN. I'LL BE AT THE PLAZA."],
+                    "completes": true
+                }
+            }
+        },
+        "retry": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "sterling",
+                    "mood": "neutral",
+                    "lines": ["THE COURIER IS STILL IN THE CITY. SO IS MY PATIENCE. BARELY."],
+                    "completes": true
+                }
+            }
+        },
+        "nick_call": {
+            "mode": "comms",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "nick",
+                    "mood": "angry",
+                    "lines": [
+                        "DON'T HAND THAT SLIP TO HIM. TO ME. I'LL MAKE IT WORTH IT.",
+                        "I OWE YOU THE KIND OF FAVOR THAT STOPS A DISPATCHER."
+                    ],
+                    "choices": [
+                        {
+                            "id": "deal",
+                            "label": "THE ANNEX. YOU OWE ME.",
+                            "hint": "NICK OWES YOU",
+                            "effects": [{ "type": "set_flag", "key": "act1.nick_owes", "value": 1 }],
+                            "next": "ok"
+                        },
+                        {
+                            "id": "no",
+                            "label": "STERLING SIGNS THE CHECKS",
+                            "hint": "STAY WITH STERLING",
+                            "effects": [],
+                            "next": "cold"
+                        }
+                    ]
+                },
+                "ok": {
+                    "speaker": "nick",
+                    "mood": "smirk",
+                    "lines": ["THE ANNEX. SIDE DOOR. DON'T BE LATE."],
+                    "completes": true
+                },
+                "cold": {
+                    "speaker": "nick",
+                    "mood": "angry",
+                    "lines": ["THEN YOU DON'T KNOW WHO'S WATCHING WHO."],
+                    "completes": true
+                }
+            }
+        }
+    }
+}

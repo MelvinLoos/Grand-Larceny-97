@@ -19,13 +19,13 @@ test('opens a modal briefing, picks a reply and resumes the sim', async ({ page 
     const started = await page.evaluate(() => {
         const g = window.__gl;
         if (!g || !g.missions) return false;
-        return g.missions.startMission('act1.pinkslip');
+        return g.missions.startMission('act1.fifth-cut');
     });
     expect(started).toBe(true);
 
     const frame = page.locator('#dialogue');
     await expect(frame).toBeVisible();
-    await expect(page.locator('#dlg-name')).toHaveText(/MAMA VOLTA/);
+    await expect(page.locator('#dlg-name')).toHaveText(/CANDY/);
     await expect(page.locator('#dlg-portrait')).toBeVisible();
 
     // First press completes the typewriter, second press advances to the next line, then choices appear.
@@ -58,7 +58,7 @@ test('opens a modal briefing, picks a reply and resumes the sim', async ({ page 
     expect(layout.frameBottom).toBeLessThanOrEqual(layout.viewportHeight);
     expect(layout.listHeight).toBeGreaterThan(60);
 
-    // Pick "HOT WHEELS" with the number row and finish the graph.
+    // Pick the second reply with the number row and finish the graph.
     await page.keyboard.press('Digit2');
     for (let i = 0; i < 6; i++) {
         if (!(await frame.isVisible())) break;
@@ -78,13 +78,13 @@ test('opens a modal briefing, picks a reply and resumes the sim', async ({ page 
 // dialogue and start the job silently, with no payout or heat chosen.
 test('opens the briefing even when a saved story marks it seen', async ({ page }) => {
     await page.addInitScript(() => {
-        localStorage.setItem('gl97_story_v1', JSON.stringify({ seenNodes: { 'act1.pinkslip.intro': 1 } }));
+        localStorage.setItem('gl97_story_v1', JSON.stringify({ seenNodes: { 'act1.fifth-cut.intro': 1 } }));
     });
     await page.goto('/');
     await expect(page.locator('#btn-start-game')).toBeFocused({ timeout: 60_000 });
     await page.locator('#btn-start-game').click();
     await expect(page.locator('#hud')).toHaveClass(/(^|\s)on(\s|$)/);
-    expect(await page.evaluate(() => window.__gl.missions.startMission('act1.pinkslip'))).toBe(true);
+    expect(await page.evaluate(() => window.__gl.missions.startMission('act1.fifth-cut'))).toBe(true);
     await expect(page.locator('#dialogue')).toBeVisible();
-    await expect(page.locator('#dlg-name')).toHaveText(/MAMA VOLTA/);
+    await expect(page.locator('#dlg-name')).toHaveText(/CANDY/);
 });

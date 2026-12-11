@@ -1,0 +1,177 @@
+{
+    "schemaVersion": 1,
+    "id": "act1.morning-after",
+    "title": "THE MORNING AFTER",
+    "act": 1,
+    "status": "live",
+    "giverId": "bishop",
+    "unlockConditions": {
+        "type": "all",
+        "of": [
+            { "type": "mission_completed", "id": "act1.fifth-cut" },
+            { "type": "time_window", "startHour": 6, "endHour": 16 }
+        ]
+    },
+    "startTrigger": { "type": "npc", "npcId": "bishop" },
+    "briefing": "intro",
+    "retryIntro": "retry",
+    "rewards": { "cash": 3000, "score": 3000, "effects": [] },
+    "steps": {
+        "entry": "tail",
+        "nodes": {
+            "tail": {
+                "type": "follow_vehicle",
+                "objective": "TAIL GAVIN'S HELLCRAB. STAY BACK.",
+                "marker": "goto",
+                "target": "gcar",
+                "spawn": {
+                    "gcar": {
+                        "entity": "vehicle",
+                        "model": "hellcrab",
+                        "at": { "type": "landmark", "id": "payphone:overlook" },
+                        "color": "#6fd36a",
+                        "aiMode": "traffic"
+                    }
+                },
+                "minDistPx": 110,
+                "holdSec": 40,
+                "onStart": [
+                    { "type": "banner", "title": "NEW JOB: THE MORNING AFTER", "sub": "TAIL GAVIN" },
+                    {
+                        "type": "queue_call",
+                        "callerId": "gavin",
+                        "dialogueId": "gavin_call",
+                        "trigger": { "afterDistanceTiles": 6, "minDelaySec": 14 }
+                    }
+                ],
+                "next": [
+                    { "when": { "type": "flag", "key": "act1.gavin_covered" }, "to": "report" },
+                    { "to": "pager" }
+                ],
+                "maxDistPx": 720,
+                "graceSec": 4
+            },
+            "pager": {
+                "type": "pickup_item",
+                "objective": "FOLLOW THE TRAIL TO THE LOT BY THE PARK",
+                "marker": "goto",
+                "at": { "type": "tile", "tx": 72, "ty": 28 },
+                "radiusPx": 60,
+                "onStart": [
+                    { "type": "set_flag", "key": "act1.gavin_exposed", "value": 1 },
+                    { "type": "add_respect", "npcId": "bishop", "amount": 10 },
+                    { "type": "add_respect", "npcId": "gavin", "amount": -10 },
+                    { "type": "pager", "text": "GAVIN LEFT A LOOKOUT'S PAGER IN THE PARK LOT. BISHOP NEEDS TO SEE IT." }
+                ],
+                "next": "return",
+                "item": "pager"
+            },
+            "return": {
+                "type": "go_to",
+                "objective": "SHOW BISHOP THE PAGER",
+                "marker": "goto",
+                "at": { "type": "landmark", "id": "hub:overlook-courts" },
+                "radiusPx": 130,
+                "next": null
+            },
+            "report": {
+                "type": "go_to",
+                "objective": "TELL BISHOP YOU FOUND NOTHING",
+                "marker": "goto",
+                "at": { "type": "landmark", "id": "hub:overlook-courts" },
+                "radiusPx": 130,
+                "onStart": [{ "type": "add_respect", "npcId": "bishop", "amount": -5 }],
+                "next": null
+            }
+        }
+    },
+    "dialogues": {
+        "intro": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "bishop",
+                    "mood": "neutral",
+                    "lines": [
+                        "A KID OF MINE DIDN'T COME HOME FROM PIER 4. HE WAS ONLY THERE TO WATCH THE STREET.",
+                        "GAVIN WAS ON THAT QUAY. HE'S MY BROTHER'S BOY. I NEED TO KNOW WHERE HE GOES, NOT WHAT HE SAYS."
+                    ],
+                    "choices": [
+                        {
+                            "id": "take",
+                            "label": "I'LL FOLLOW HIM",
+                            "hint": "TAIL · DON'T SPOOK HIM",
+                            "effects": [],
+                            "next": "go"
+                        },
+                        { "id": "ask", "label": "WHY ME?", "hint": "ASK", "effects": [], "next": "ask" }
+                    ]
+                },
+                "ask": {
+                    "speaker": "bishop",
+                    "mood": "neutral",
+                    "lines": ["IF THE BLOCK FINDS OUT BEFORE I DO, THE BLOCK GOES TO WAR."],
+                    "next": "go"
+                },
+                "go": {
+                    "speaker": "bishop",
+                    "mood": "neutral",
+                    "lines": ["STAY BEHIND HIM. IF HE SEES YOU, HE RUNS."],
+                    "completes": true
+                }
+            }
+        },
+        "retry": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "bishop",
+                    "mood": "neutral",
+                    "lines": ["HE'S STILL OUT THERE. FIND HIM."],
+                    "completes": true
+                }
+            }
+        },
+        "gavin_call": {
+            "mode": "comms",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "gavin",
+                    "mood": "angry",
+                    "lines": [
+                        "YOU'RE THE DRIVER. I KNOW YOU ARE.",
+                        "LOSE THE TAIL AND KEEP MY NAME OUT OF IT, AND I OWE YOU. TELL MY UNCLE AND I'M NOT THE ONLY ONE WHO BURNS."
+                    ],
+                    "choices": [
+                        {
+                            "id": "cover",
+                            "label": "WE NEVER MET",
+                            "hint": "GAVIN OWES YOU",
+                            "effects": [
+                                { "type": "set_flag", "key": "act1.gavin_covered", "value": 1 },
+                                { "type": "add_respect", "npcId": "gavin", "amount": 10 }
+                            ],
+                            "next": "ok"
+                        },
+                        { "id": "hang", "label": "HANG UP", "hint": "KEEP TAILING", "effects": [], "next": "cold" }
+                    ]
+                },
+                "ok": {
+                    "speaker": "gavin",
+                    "mood": "smirk",
+                    "lines": ["GOOD. YOU'RE SMARTER THAN YOU LOOK."],
+                    "completes": true
+                },
+                "cold": {
+                    "speaker": "gavin",
+                    "mood": "angry",
+                    "lines": ["THEN WE'RE DONE TALKING."],
+                    "completes": true
+                }
+            }
+        }
+    }
+}

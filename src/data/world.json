@@ -1,23 +1,72 @@
 {
     "schemaVersion": 1,
     "boroughRules": {
-        "dentist-dirty-dispatch": {
-            "label": "Dirty dispatch in Midtown",
+        "crane-cam-heat": {
+            "label": "Harbor cops know your face",
+            "borough": "harbor",
+            "when": {
+                "type": "flag",
+                "key": "loose.crane_cam"
+            },
+            "policeSpawnDelayMul": 0.8
+        },
+        "club-tape-skim": {
+            "label": "Midtown skims your pay",
             "borough": "midtown",
             "when": {
                 "type": "flag",
-                "key": "faction.dentist"
+                "key": "loose.club_tape"
             },
-            "crimeDelaySec": 20,
+            "skimPct": 0.15
+        },
+        "nick-dirty-dispatch": {
+            "label": "Nick's friends sit on Downtown dispatch",
+            "borough": "downtown",
+            "when": {
+                "type": "all",
+                "of": [
+                    {
+                        "type": "flag",
+                        "key": "act1.nick_owes"
+                    },
+                    {
+                        "type": "not",
+                        "cond": {
+                            "type": "flag",
+                            "key": "act1.fall_guy",
+                            "equals": 3
+                        }
+                    }
+                ]
+            },
+            "crimeDelaySec": 15,
             "maxMinorStars": 2
+        },
+        "harbor-union-skim": {
+            "label": "Local 4 takes its cut",
+            "borough": "harbor",
+            "when": {
+                "type": "flag",
+                "key": "betrayed.harbor"
+            },
+            "skimPct": 0.25
+        },
+        "parkside-cold-shoulder": {
+            "label": "Parkside cops look the other way",
+            "borough": "parkside",
+            "when": {
+                "type": "flag",
+                "key": "betrayed.parkside"
+            },
+            "policeSpawnDelayMul": 0.75
         }
     },
     "serviceRules": {
-        "volta-spray-trap": {
+        "parkside-spray-trap": {
             "label": "Parkside Spray-B-Gone is a setup",
             "when": {
                 "type": "flag",
-                "key": "faction.dentist"
+                "key": "betrayed.parkside"
             },
             "target": {
                 "id": "bay:spray-parkside"
@@ -30,60 +79,128 @@
                 }
             ],
             "bark": {
-                "speaker": "cop",
-                "text": "NBPD: GOT YOU, RIGHT WHERE WE WANTED YOU!"
+                "speaker": "gavin",
+                "mood": "angry",
+                "text": "THIS ONE'S FOR PARKSIDE, DRIVER!"
             }
+        },
+        "harbor-export-sting": {
+            "label": "The YARD exports are a sting",
+            "when": {
+                "type": "flag",
+                "key": "betrayed.harbor"
+            },
+            "target": {
+                "kind": "export",
+                "borough": "harbor"
+            },
+            "mode": "export",
+            "payoutMul": 0.8,
+            "stingEveryN": 3,
+            "effects": [
+                {
+                    "type": "set_wanted",
+                    "stars": 2
+                }
+            ]
+        },
+        "harbor-bomb-markup": {
+            "label": "Cold war bomb prices",
+            "when": {
+                "type": "flag",
+                "key": "act2.cold_war"
+            },
+            "target": {
+                "id": "bay:bomb-harbor"
+            },
+            "mode": "supply",
+            "priceMul": 2
+        },
+        "downtown-gun-lockout": {
+            "label": "Downtown guns dry up",
+            "when": {
+                "type": "flag",
+                "key": "act2.cold_war"
+            },
+            "target": {
+                "id": "shop:gun-w"
+            },
+            "mode": "supply",
+            "priceMul": 1.5,
+            "lockedItems": ["rocket", "grenade"]
         }
     },
     "patches": {
-        "hookline-scar": {
-            "label": "Harbor cut-through",
+        "scar-union-annex": {
+            "label": "Union Hall annex bombed",
             "when": {
-                "type": "mission_completed",
-                "id": "act1.hookline"
+                "type": "flag",
+                "key": "scar.union_annex_bombed"
             },
             "rect": {
                 "x0": 71,
-                "y0": 52,
+                "y0": 59,
                 "x1": 73,
-                "y1": 52
+                "y1": 61
+            },
+            "mode": "crater",
+            "decals": ["scorch", "rubble"]
+        },
+        "scar-parkside-ramraid": {
+            "label": "Maple block cut-through",
+            "when": {
+                "type": "flag",
+                "key": "scar.parkside_ramraid"
+            },
+            "rect": {
+                "x0": 59,
+                "y0": 8,
+                "x1": 61,
+                "y1": 8
+            },
+            "mode": "rubble_alley"
+        },
+        "scar-downtown-cut": {
+            "label": "Reserve block cut-through",
+            "when": {
+                "type": "flag",
+                "key": "scar.downtown_cut"
+            },
+            "rect": {
+                "x0": 16,
+                "y0": 27,
+                "x1": 16,
+                "y1": 29
             },
             "mode": "rubble_alley"
         }
     },
-    "gates": {
-        "precinct-east-yard": {
-            "label": "Harbor precinct breach",
-            "compound": "precinct-east",
-            "at": {
-                "x0": 52,
-                "y0": 75,
-                "x1": 52,
-                "y1": 75
-            },
-            "whenOpen": {
-                "type": "flag",
-                "key": "faction.dentist"
-            },
-            "whenHostile": {
-                "type": "flag",
-                "key": "faction.volta"
-            },
-            "guards": 2
-        }
-    },
+    "gates": {},
     "checkpoints": {
-        "harbor-bridge-70-east": {
+        "cw-bridge70-west": {
             "label": "Harbor bridge checkpoint",
             "when": {
                 "type": "flag",
-                "key": "faction.volta"
+                "key": "act2.cold_war"
             },
             "at": {
                 "bridge": "bridge:70",
+                "side": "west"
+            },
+            "scan": ["apbModel", "damagedVehicle"],
+            "heat": 1
+        },
+        "cw-bridge22-east": {
+            "label": "Maple bridge checkpoint",
+            "when": {
+                "type": "flag",
+                "key": "act2.cold_war"
+            },
+            "at": {
+                "bridge": "bridge:22",
                 "side": "east"
             },
-            "scan": ["damagedVehicle", "apbModel", "armedOnFoot"],
+            "scan": ["apbModel", "armedOnFoot"],
             "heat": 1
         }
     }
