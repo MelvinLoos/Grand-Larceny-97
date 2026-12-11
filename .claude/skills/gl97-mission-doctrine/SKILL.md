@@ -1,4 +1,7 @@
-Narrative, gameplay, and technical authoring doctrine for Grand Larceny '97 (Neon Bay 96x96 crime drama). Use whenever planning, pitching, writing, reviewing, or generating MCP prompts for acts, storylines, missions, branching dialogues, NPC schedules, payphone Rolodex favors, or persistent world.json consequences.
+---
+name: gl97-mission-doctrine
+description: "Narrative, gameplay, and technical authoring doctrine for Grand Larceny '97 (Neon Bay 96x96 crime drama). Use whenever planning, pitching, writing, reviewing, or generating MCP prompts for acts, storylines, missions, branching dialogues, NPC schedules, payphone Rolodex favors, or persistent world.json consequences."
+---
 
 Instructions
 GL97 Mission Doctrine
@@ -11,7 +14,7 @@ Designing persistent world consequences (world.json), NPC schedules (npcs.json),
 Writing prompts or tool workflows for the mission-studio MCP server
 Auditing narrative pacing, faction balance, or map footprint coverage
 Canonical Cast and Faction Web
-Keep the speaking cast anchored to the 4 established gangs and their 8 portrait-backed characters (bishop, gavin, kowalski, sal, mama_velvet, candy, sterling, nick). Do not invent or replace characters unless the user explicitly approves a strong structural reason. Earlier placeholder data (act1.pinkslip, act1.hookline, act1.skyrun, mama-volta, ricky, the-dentist) is disposable scaffolding.
+Keep the speaking cast anchored to the 4 established gangs and their 8 portrait-backed characters (bishop, gavin, kowalski, sal, mama_velvet, candy, sterling, nick). Do not invent or replace characters unless the user explicitly approves a strong structural reason. The old placeholder data (act1.pinkslip, act1.hookline, act1.skyrun, mama-volta, cousin-ricky, the-dentist) now lives only in tests/fixtures/campaign/ as a frozen test fixture; never reuse those ids in src/data.
 
 Street Gang (Leader: bishop, Lieutenant: nephew gavin): Neighborhood street crew with generational friction between veteran leadership and younger ambition.
 Harbor Blue-Collar Crew (Leader: kowalski, Lieutenant: sal): Dockworkers, port muscle, container pier control, YARD export pull, and bascule bridge leverage (harbor).
@@ -51,3 +54,15 @@ Heat points vs. stars: add_wanted.amount adds raw heat points, NOT stars. Use se
 Net step earnings: gather_money tracks net cash earned during that step, never existing wallet balance.
 Scheduled NPCs required for world presence: startTrigger: { type: "npc" } and LocationRef: { type: "npc" } require the NPC to have a non-empty schedule in npcs.json, or no world ped will spawn.
 queue_call distance origin: afterDistanceTiles measures distance from the player's snapped tile at the moment queue_call executes, not from the caller NPC's location.
+
+## "The Fifth Cut" Campaign Rules (added with the campaign rewrite)
+- **Portrait art on disk decides moods.** bishop, kowalski, mama_velvet and sterling only have `neutral`; gavin, sal, candy and nick have `neutral`, `smirk` and `angry`; nobody has `panicked`. List only those moods in `npcs.json` and write dialogue nodes and `bark` / `caption` moods only from them, or `portrait-mood-missing` fires.
+- **Night-spawn quarantine.** A scheduled NPC becomes a ped within 700 px of the player. The player spawns at tile (60.5, 15.7) at 16:30, so no schedule location (default branch or `when` branch) between 16:00 and 06:00 may be within 14 tiles of that spawn. `golden.test.js` and the Central Park soak depend on it.
+- **`bay:export-harbor` is a duplicate id** (two bays). Target export rules with `{ "kind": "export", "borough": "harbor" }`.
+- **Cutscene retry hygiene.** `set_wanted`, `add_wanted`, `lift_bridge`, `add_apb`, `add_money`, `mission_param` and `queue_call` after a cutscene belong in `handoff.effects`, never in a beat. `set_flag` in a beat is how a world patch swaps on camera.
+- **`queue_call` distance is measured from where the player stands when the effect runs**, not from the caller.
+- **Every `loose.*` flag needs teeth.** An optional cleanup step's `onFail` path sets it, and a world rule or favor must read it. No inert loose flags.
+- **Stage consequences with the missions that set them.** A flag, rule, patch or favor ships only in the batch whose missions set or unlock it (`rule-flag-never-set`, `favor-never-unlocks`, `rule-mission-unknown-chain` must stay at zero warnings).
+- **`hostile_bridge_lift` resolves its borough from the bridge at x=50**: `bridge:22` is Parkside, `bridge:70` is Harbor.
+- **Prefer `go_to` / `talk_to_npc` to hand back a picked-up item** unless a mission vehicle handle is spawned and required (`deliver_vehicle` needs a vehicle).
+- **Flag taxonomy:** `act1.*`, `act2.*`, `act3.*`, `loose.*`, `scar.*`, `betrayed.*`, `ending.*`.
