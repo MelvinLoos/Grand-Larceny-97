@@ -24,17 +24,17 @@ describe('check-dist', () => {
         expect(r.stdout).toContain('check-dist: ok');
     });
     it.each([
-        '@modelcontextprotocol/server',
-        'studio://schema',
-        '/__studio/api',
-        'xyflow',
-        'dagre',
-        'new ZodError',
-        '$zod'
-    ])('fails a bundle containing %s', (marker) => {
-        const r = check({ 'assets/index.js': `console.log(${JSON.stringify(marker)})` });
+        ['@modelcontextprotocol/server', '@modelcontextprotocol'],
+        ['studio://schema', 'studio://'],
+        ['/__studio/api', '__studio'],
+        ['xyflow', 'xyflow'],
+        ['dagre', 'dagre'],
+        ['new ZodError', 'ZodError'],
+        ['$zod', '$zod']
+    ])('fails a bundle containing %s', (text, marker) => {
+        const r = check({ 'assets/index.js': `console.log(${JSON.stringify(text)})` });
         expect(r.status).toBe(1);
-        expect(r.stderr).toContain(marker);
+        expect(r.stderr).toContain(`"${marker}"`);
     });
     it('fails (not passes) when there is nothing to scan', () => {
         const r = check({});
