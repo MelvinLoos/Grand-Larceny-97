@@ -84,6 +84,18 @@ function buildMission(f) {
         };
         if ((s.type === 'talk_to_npc' || s.type === 'answer_payphone') && s.dialogue)
             step.dialogueId = dialogueGlobalId(id, s.dialogue);
+        if (s.type === 'cutscene') {
+            step.skippable = s.skippable ?? true;
+            step.camera = s.camera ?? [];
+            step.beats = [...(s.beats ?? [])].sort((a, b) => a.atSec - b.atSec); // stable: ties keep authoring order
+            step.handoff = {
+                player: null,
+                rolling: true,
+                ...s.handoff,
+                effects: s.handoff?.effects ?? [],
+                retry: { tailSec: 3, ...s.handoff?.retry }
+            };
+        }
         nodes[sid] = step;
     }
     const cash = f.rewards?.cash ?? 0;

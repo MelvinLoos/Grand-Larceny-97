@@ -1,6 +1,10 @@
 // @ts-check
 import {
     CONDITION_TYPES,
+    CUTSCENE_BEATS,
+    CUTSCENE_FORBIDDEN,
+    CUTSCENE_HANDOFF_EFFECTS,
+    EASINGS,
     DIALOGUE_MODES,
     EFFECT_TYPES,
     ENTITY_KINDS,
@@ -96,6 +100,13 @@ export function validateCampaign(raw, world) {
             case 'cond':
                 checkCond(v, path);
                 break;
+            case 'loc[]':
+                if (!Array.isArray(v) || !v.length) return wrong('a non-empty list of locations');
+                v.forEach((r, i) => checkLoc(r, `${path}/${i}`));
+                break;
+            case 'anchor':
+                checkAnchor(v, path);
+                break;
             case 'cond[]':
                 if (!Array.isArray(v)) return wrong('a list');
                 v.forEach((c, i) => checkCond(c, `${path}/${i}`));
@@ -188,6 +199,14 @@ export function validateCampaign(raw, world) {
         }
     }
 
+    /** A cutscene anchor: "player", a spawn handle, or a LocationRef. @param {any} v @param {string} path */
+    function checkAnchor(v, path) {
+        if (typeof v === 'string') {
+            if (v !== 'player' && !M?.handles.has(v))
+                err('unknown-handle', path, `"${v}" is not "player" or a spawned entity handle`);
+        } else checkLoc(v, path);
+    }
+
     /**
      * Warns when something is placed on a tile that cannot hold it. Tile refs, and a rect's centre tile; a landmark has no
      * tile here, and a solid tile is already reported by `loc-solid`.
@@ -248,6 +267,11 @@ export function validateCampaign(raw, world) {
                 );
             }
             if (e.type === 'spawn_entity') checkSpawnSpec(e, p);
+            if (e.type === 'lift_bridge') {
+                const ids = world.bridges ? world.bridges.map((b) => b.id) : null;
+                if (typeof e.bridge === 'string' && (ids ? !ids.includes(e.bridge) : !/^bridge:\d+$/.test(e.bridge)))
+                    err('unknown-bridge', `${p}/bridge`, `"${e.bridge}" is not a bridge id`);
+            }
         });
     }
 
@@ -460,6 +484,7 @@ export function validateCampaign(raw, world) {
         }
         if ((s.type === 'follow_npc' || s.type === 'escort') && !s.npcId && !s.target)
             err('missing-field', path, `${s.type} needs an "npcId" or a spawned "target" ped`);
+        if (s.type === 'cutscene') checkCutscene(m, sid, s, path);
         checkNext(s.next, `${path}/next`);
         if (s.onFail != null) {
             if (typeof s.onFail !== 'string' || !M?.steps.has(s.onFail))
@@ -505,6 +530,223 @@ export function validateCampaign(raw, world) {
                 checkSpawnSpec(spec, p);
             }
         }
+    }
+
+    // ---- cutscene (Phase 7) ----------------------------------------------------------------------------------------
+    /** Which entity kind a handle names anywhere in the mission ('vehicle' | 'ped'), or null. @param {any} m @param {string} h */
+    function handleKind(m, h) {
+        let kind = null;
+        const walk = (/** @type {any} */ v) => {
+            if (Array.isArray(v)) return v.forEach(walk);
+            if (!isObj(v)) return;
+            if (v.type === 'spawn_entity' && v.handle === h) kind = v.entity;
+            Object.values(v).forEach(walk);
+        };
+        for (const s of Object.values(m.steps?.nodes ?? {})) {
+            if (isObj(s.spawn) && isObj(s.spawn[h])) kind = s.spawn[h].entity;
+        }
+        walk(m.steps?.nodes);
+        walk(m.dialogues);
+        walk(m.rewards);
+        return kind;
+    }
+
+    /** @param {any} ref @param {string} path @param {'walk'|'drive'} use @param {string} code */
+    function cutPlacement(ref, path, use, code) {
+        if (!world.tileAt || !isObj(ref) || ref.type !== 'tile') return;
+        const t = world.tileAt(ref.tx, ref.ty);
+        if (!t || t.solid) return;
+        if (use === 'drive' && !t.drivable) warn(code, path, `tile (${ref.tx}, ${ref.ty}) is not drivable`);
+        if (use === 'walk' && !t.walkable) warn(code, path, `tile (${ref.tx}, ${ref.ty}) cannot be walked on`);
+    }
+
+    /** @param {any} m @param {string} sid @param {any} s @param {string} path */
+    function checkCutscene(m, sid, s, path) {
+        const dur = typeof s.durationSec === 'number' ? s.durationSec : NaN;
+        for (const k of CUTSCENE_FORBIDDEN) {
+            if (k in s) err('cutscene-modifier', `${path}/${k}`, `a cutscene cannot carry "${k}": it never fails`);
+        }
+        if (Number.isFinite(dur) && (dur < 0.5 || dur > 90))
+            err('cutscene-duration', `${path}/durationSec`, 'durationSec must be 0.5..90');
+        if (dur > 30)
+            warn('cutscene-long', `${path}/durationSec`, 'a cutscene longer than 30 s is a long time to wait');
+        const inTime = (/** @type {any} */ t, /** @type {string} */ p) => {
+            if (typeof t !== 'number' || !Number.isFinite(t) || t < 0 || (Number.isFinite(dur) && t > dur))
+                err('cutscene-bad-time', p, `atSec must be a number within 0..durationSec (${dur})`);
+        };
+
+        // camera keyframes
+        const cam = s.camera ?? [];
+        if (!Array.isArray(cam)) err('bad-type', `${path}/camera`, 'camera must be a list of keyframes');
+        else {
+            if (!cam.length)
+                warn('cutscene-no-camera', `${path}/camera`, 'no camera keyframes: the camera stays on the player');
+            let prev = -Infinity;
+            cam.forEach((k, i) => {
+                const p = `${path}/camera/${i}`;
+                if (!isObj(k)) return err('bad-type', p, 'a keyframe must be an object');
+                inTime(k.atSec, `${p}/atSec`);
+                if (typeof k.atSec === 'number') {
+                    if (k.atSec < prev) err('cutscene-camera-order', `${p}/atSec`, 'keyframes must be in time order');
+                    prev = k.atSec;
+                }
+                if (k.target === undefined) err('missing-field', `${p}/target`, 'missing required "target"');
+                else checkAnchor(k.target, `${p}/target`);
+                if (k.zoom !== undefined && k.zoom !== 'auto' && !(typeof k.zoom === 'number' && k.zoom > 0))
+                    err('bad-type', `${p}/zoom`, 'zoom must be a positive number or "auto"');
+                if (k.ease !== undefined && !EASINGS.includes(k.ease))
+                    err('cutscene-bad-ease', `${p}/ease`, `ease must be one of ${EASINGS.join(', ')}`);
+                if (k.cut !== undefined && typeof k.cut !== 'boolean')
+                    err('bad-type', `${p}/cut`, '"cut" must be true or false');
+            });
+        }
+
+        if (s.suppress !== undefined) {
+            if (!isObj(s.suppress)) err('bad-type', `${path}/suppress`, 'suppress must be an object');
+            else {
+                if (s.suppress.trafficRadiusPx !== undefined)
+                    checkField(
+                        { kind: 'num', min: 0 },
+                        s.suppress.trafficRadiusPx,
+                        `${path}/suppress/trafficRadiusPx`,
+                        'trafficRadiusPx'
+                    );
+                if (s.suppress.center !== undefined) checkAnchor(s.suppress.center, `${path}/suppress/center`);
+            }
+        }
+
+        // beats
+        const beats = s.beats ?? [];
+        /** @type {Record<string, number>} */
+        const spawnedAt = {}; // handle -> atSec of the beat that spawns it (this step only)
+        const driveStarts = new Set();
+        /** @type {Record<string, any>} */
+        const lastDrive = {};
+        if (!Array.isArray(beats)) err('bad-type', `${path}/beats`, 'beats must be a list');
+        else {
+            beats.forEach((b, i) => {
+                if (isObj(b) && b.type === 'effects' && Array.isArray(b.effects))
+                    for (const e of b.effects)
+                        if (isObj(e) && e.type === 'spawn_entity' && typeof e.handle === 'string')
+                            spawnedAt[e.handle] = Math.min(spawnedAt[e.handle] ?? Infinity, b.atSec ?? 0);
+            });
+            beats.forEach((b, i) => {
+                const p = `${path}/beats/${i}`;
+                if (!isObj(b)) return err('bad-type', p, 'a beat must be an object');
+                const d = CUTSCENE_BEATS[b.type];
+                if (!d) return err('cutscene-unknown-beat', `${p}/type`, `unknown beat "${b.type}"`);
+                inTime(b.atSec, `${p}/atSec`);
+                checkFields(b, { atSec: { kind: 'num', req: true }, ...d.fields }, p, ['type']);
+                const early = (/** @type {any} */ h, /** @type {string} */ hp) => {
+                    if (
+                        typeof h === 'string' &&
+                        h in spawnedAt &&
+                        typeof b.atSec === 'number' &&
+                        b.atSec < spawnedAt[h]
+                    )
+                        err('cutscene-handle-early', hp, `"${h}" is not spawned until ${spawnedAt[h]}s`);
+                };
+                for (const k of ['handle', 'from', 'at']) if (typeof b[k] === 'string') early(b[k], `${p}/${k}`);
+                const wantKind = { drive: 'vehicle', seat_player: 'vehicle', walk: 'ped' }[
+                    /** @type {'drive'} */ (b.type)
+                ];
+                if (wantKind && typeof b.handle === 'string' && M?.handles.has(b.handle)) {
+                    const k = handleKind(m, b.handle);
+                    if (k && k !== wantKind)
+                        err(
+                            'cutscene-handle-kind',
+                            `${p}/handle`,
+                            `"${b.type}" needs a ${wantKind}, but "${b.handle}" is a ${k}`
+                        );
+                }
+                if (b.type === 'drive' && typeof b.handle === 'string') {
+                    const key = `${b.handle}@${b.atSec}`;
+                    if (driveStarts.has(key))
+                        err('cutscene-drive-overlap', p, `"${b.handle}" already has a drive starting at ${b.atSec}s`);
+                    driveStarts.add(key);
+                    lastDrive[b.handle] = b;
+                }
+                if ((b.type === 'drive' || b.type === 'walk') && Array.isArray(b.path)) {
+                    const use = b.type === 'drive' ? 'drive' : 'walk';
+                    b.path.forEach((r, j) =>
+                        cutPlacement(
+                            r,
+                            `${p}/path/${j}`,
+                            use,
+                            use === 'drive' ? 'cutscene-path-undrivable' : 'cutscene-path-unwalkable'
+                        )
+                    );
+                }
+                if (b.type === 'effects' && Array.isArray(b.effects)) {
+                    b.effects.forEach((e, j) => {
+                        if (!isObj(e)) return;
+                        const ep = `${p}/effects/${j}`;
+                        if (e.type === 'spawn_entity' && e.atHour !== undefined)
+                            err('cutscene-scheduled-spawn', `${ep}/atHour`, 'atHour is meaningless inside a cutscene');
+                        if (CUTSCENE_HANDOFF_EFFECTS.includes(e.type))
+                            warn(
+                                'cutscene-retry-effect',
+                                ep,
+                                `"${e.type}" in a beat is skipped by a retry tail: move it to handoff.effects`
+                            );
+                    });
+                }
+            });
+        }
+
+        // hand-off
+        const h = s.handoff;
+        if (h !== undefined) {
+            if (!isObj(h)) err('bad-type', `${path}/handoff`, 'handoff must be an object');
+            else {
+                checkFields(
+                    h,
+                    {
+                        player: { kind: 'handle' },
+                        rolling: { kind: 'bool' },
+                        effects: { kind: 'effects' },
+                        retry: { kind: 'json' }
+                    },
+                    `${path}/handoff`,
+                    []
+                );
+                if (h.retry !== undefined) {
+                    if (!isObj(h.retry)) err('bad-type', `${path}/handoff/retry`, 'retry must be an object');
+                    else if (h.retry.tailSec !== undefined)
+                        checkField(
+                            { kind: 'num', min: 0, max: 30 },
+                            h.retry.tailSec,
+                            `${path}/handoff/retry/tailSec`,
+                            'tailSec'
+                        );
+                }
+                if (typeof h.player === 'string') {
+                    const last = lastDrive[h.player];
+                    if (h.rolling !== false && (!last || last.then === 'stop' || last.then === undefined))
+                        warn(
+                            'cutscene-handoff-stopped',
+                            `${path}/handoff/rolling`,
+                            `"${h.player}" never drives on at the end, so a rolling hand-off hands over a stopped car`
+                        );
+                    const end = last?.path?.[last.path.length - 1];
+                    cutPlacement(end, `${path}/handoff/player`, 'drive', 'cutscene-handoff-solid');
+                }
+            }
+        }
+        // a retry tail re-enters the step: an edge that tests a knob a beat may have set routes differently
+        const edges = Array.isArray(s.next) ? s.next : [];
+        const usesParam = (/** @type {any} */ c) =>
+            isObj(c) &&
+            (c.type === 'mission_param' || (Array.isArray(c.of) && c.of.some(usesParam)) || usesParam(c.cond));
+        edges.forEach((e, i) => {
+            if (isObj(e) && usesParam(e.when))
+                warn(
+                    'cutscene-retry-route',
+                    `${path}/next/${i}/when`,
+                    'a mission_param edge after a cutscene can route differently on a retry tail'
+                );
+        });
+        void sid;
     }
 
     /** Ped specs: `model` is a role, `aiMode` one of PED_AI_MODES, `route` a list of locations. @param {any} spec @param {string} p */

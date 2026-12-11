@@ -172,8 +172,122 @@ export const EFFECT_TYPES = {
     clear_apb: {
         implemented: true,
         fields: { model: { kind: 'vehicle', hint: 'Omit to clear every APB' } }
+    },
+    // Phase 7: raise a bascule on purpose (forceBridge): WARNING -> LIFTING -> OPEN, then held open for `holdSec`. A refusal
+    // (another bridge is open, or this one is coming down) only puts a line on the pager.
+    lift_bridge: {
+        implemented: true,
+        fields: {
+            bridge: {
+                kind: 'str',
+                req: true,
+                hint: 'A bridge id such as "bridge:70" (studio://world/consequences lists them)'
+            },
+            holdSec: { kind: 'num', req: true, min: 0, max: 300, unit: 'sec', hint: 'Seconds held open after the lift' }
+        }
     }
 };
+
+/** Camera / rail easings (cutscene-math.js evaluates them). */
+export const EASINGS = ['linear', 'in', 'out', 'inOut'];
+
+/**
+ * Cutscene beats (Phase 7). Every beat also carries `atSec` (0..durationSec) and `type`.
+ * `replay` says what a retry tail / restoreCutsceneState does with a beat that sits before the re-entry time:
+ *   S = state (rebuilt), P = presentation (dropped), O = once (never re-fired; its flags already persist).
+ * An `anchor` is a LocationRef, a spawn handle, or the string "player".
+ */
+export const CUTSCENE_BEATS = {
+    caption: {
+        replay: 'P',
+        fields: {
+            speaker: { kind: 'npcId', req: true },
+            mood: { kind: 'enum', values: MOODS },
+            text: { kind: 'str', req: true },
+            durationSec: { kind: 'num', min: 0.2, unit: 'sec', hint: 'How long it stays up (default 3)' }
+        }
+    },
+    drive: {
+        replay: 'S',
+        fields: {
+            handle: {
+                kind: 'handle',
+                req: true,
+                hint: 'A vehicle handle (the getaway car may be the one the player sits in)'
+            },
+            path: {
+                kind: 'loc[]',
+                req: true,
+                hint: 'Waypoints; it starts from the vehicle spawn pose or where its previous drive ended'
+            },
+            speedPx: { kind: 'num', req: true, min: 1, unit: 'px/s', hint: 'Cruise speed' },
+            fromSpeedPx: { kind: 'num', min: 0, unit: 'px/s', hint: 'Speed at the start (default 0)' },
+            accelSec: {
+                kind: 'num',
+                min: 0,
+                unit: 'sec',
+                hint: 'Seconds to ramp from fromSpeedPx to speedPx (default 1)'
+            },
+            then: {
+                kind: 'enum',
+                values: ['stop', 'cruise'],
+                hint: 'At the last waypoint: brake to a halt, or keep rolling (default stop)'
+            }
+        }
+    },
+    walk: {
+        replay: 'S',
+        fields: {
+            handle: { kind: 'handle', req: true, hint: 'A ped handle' },
+            path: { kind: 'loc[]', req: true },
+            speedPx: { kind: 'num', min: 1, unit: 'px/s', hint: 'Default 58' }
+        }
+    },
+    seat_player: { replay: 'S', fields: { handle: { kind: 'handle', req: true } } },
+    gunfire: {
+        replay: 'P',
+        fields: {
+            from: { kind: 'anchor', req: true },
+            at: { kind: 'anchor', req: true },
+            durationSec: { kind: 'num', min: 0.1, unit: 'sec', hint: 'Default 1.5' },
+            rateHz: { kind: 'num', min: 0.5, max: 20, unit: 'Hz', hint: 'Shots per second (default 6)' }
+        }
+    },
+    explode: {
+        replay: 'O',
+        fields: {
+            at: { kind: 'anchor', req: true },
+            radiusPx: { kind: 'num', min: 20, max: 400, unit: 'px', hint: 'Default 125' },
+            damage: { kind: 'bool', hint: 'Hurt things in the radius (default false: effects only)' },
+            wreck: { kind: 'bool', hint: 'Destroy the vehicle the anchor names (a state change, rebuilt on retry)' }
+        }
+    },
+    despawn: { replay: 'S', fields: { handle: { kind: 'handle', req: true } } },
+    effects: { replay: 'O', fields: { effects: { kind: 'effects', req: true } } }
+};
+export const CUTSCENE_BEAT_TYPES = Object.keys(CUTSCENE_BEATS);
+/** Effects that must not sit in a beat: a retry tail would re-apply or skip them. Put them in `handoff.effects`. */
+export const CUTSCENE_HANDOFF_EFFECTS = [
+    'add_wanted',
+    'set_wanted',
+    'lift_bridge',
+    'mission_param',
+    'add_money',
+    'add_apb',
+    'queue_call'
+];
+/** Step fields a cutscene may not carry: it can never fail. */
+export const CUTSCENE_FORBIDDEN = [
+    'timerSec',
+    'minHealthPct',
+    'maxWanted',
+    'requiredVehicle',
+    'optional',
+    'onFail',
+    'failIf',
+    'marker',
+    'target'
+];
 
 /** Fields every step may carry, whatever its archetype. */
 export const STEP_COMMON_FIELDS = {
@@ -340,6 +454,29 @@ export const STEP_ARCHETYPES = {
     },
     // Done when the clock crosses `hour` (wrap-aware). If it is already past, that is the next day.
     wait_until_time: { implemented: true, fields: { hour: { kind: 'hour', req: true, unit: 'h' } } },
+    // Phase 7: a scripted widescreen sequence (camera keyframes + timed beats). Input is locked, the player is invulnerable and the
+    // step always completes; see CUTSCENE_BEATS for the beat vocabulary and handoff for how steering returns to the player.
+    cutscene: {
+        implemented: true,
+        fields: {
+            durationSec: { kind: 'num', req: true, min: 0.5, max: 90, unit: 'sec', default: 8 },
+            skippable: { kind: 'bool', default: true },
+            suppress: {
+                kind: 'json',
+                hint: '{ trafficRadiusPx?, center?: anchor } ghosts ambient traffic inside the radius'
+            },
+            camera: {
+                kind: 'json',
+                default: [],
+                hint: '[{ atSec, target: anchor, zoom?: number | "auto", ease?, cut? }]'
+            },
+            beats: { kind: 'json', default: [], hint: 'Timed beats, see CUTSCENE_BEATS' },
+            handoff: {
+                kind: 'json',
+                hint: '{ player?: handle, rolling?: bool, effects?: Effect[], retry?: { tailSec? } }'
+            }
+        }
+    },
     // The booth at `at` rings; answering it (walk up on foot) completes the step, after `dialogue` when one is set.
     answer_payphone: {
         implemented: true,
