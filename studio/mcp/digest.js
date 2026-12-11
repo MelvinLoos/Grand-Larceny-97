@@ -4,6 +4,7 @@ import * as schema from '../../src/sim/missions/schema.js';
 import { MAX_CHOICES } from '../../src/sim/missions/validate.js';
 import { STRUCTURAL } from '../server/store.js';
 import { missionFootprint, npcRefAt, passesHour, refTile } from '../shared/world-refs.js';
+import { describeConsequences } from './consequences.js';
 import { BOROUGHS, boroughAt, spotTiles, spots, tileInfo } from './map.js';
 
 // Compact, domain-shaped views of the campaign. Every function takes the raw campaign (`store.readAll().raw`) and the
@@ -222,6 +223,7 @@ export function describeSchema(raw, template) {
             step: Object.values(firstStep)[0] ?? null,
             dialogue: firstDialogue ? { key: firstDialogue[0], dialogue: firstDialogue[1] } : null
         },
+        consequences: describeConsequences(),
         missionTemplate: template
     };
 }

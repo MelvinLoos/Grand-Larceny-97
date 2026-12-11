@@ -100,17 +100,26 @@ describe('studio mcp: surface', () => {
                 'query_city_map',
                 'sync_storyline_doc',
                 'upsert_faction',
+                'simulate_world_state',
+                'upsert_favor',
                 'upsert_flag',
                 'upsert_mission',
                 'upsert_npc',
+                'upsert_world_patch',
+                'upsert_world_rule',
                 'validate_campaign'
             ].sort()
         );
         expect((await client.listResources()).resources.map((r) => r.uri).sort()).toEqual(
-            ['studio://campaign/roster', 'studio://schema', 'studio://world/spots'].sort()
+            [
+                'studio://campaign/roster',
+                'studio://schema',
+                'studio://world/consequences',
+                'studio://world/spots'
+            ].sort()
         );
         expect((await client.listPrompts()).prompts.map((p) => p.name).sort()).toEqual(
-            ['audit_campaign', 'author_dialogue_scene', 'pitch_new_mission'].sort()
+            ['audit_campaign', 'author_dialogue_scene', 'design_mission_consequences', 'pitch_new_mission'].sort()
         );
     });
 
@@ -611,7 +620,7 @@ describe('studio mcp: the stdio entry', () => {
         const child = new Client({ name: 'stdio-test', version: '1' });
         await child.connect(transport);
         try {
-            expect((await child.listTools()).tools.length).toBe(12);
+            expect((await child.listTools()).tools.length).toBe(16);
             const r = await child.callTool({ name: 'get_campaign_overview', arguments: {} });
             expect(r.structuredContent.totals.missions).toBe(3);
             const w = await child.callTool({ name: 'upsert_mission', arguments: { mission: NEW() } });
@@ -621,4 +630,173 @@ describe('studio mcp: the stdio entry', () => {
             await child.close();
         }
     }, 60_000);
+});
+
+describe('studio mcp: world consequences', () => {
+    const FLAG = { type: 'flag', key: 'faction.volta' };
+    const ALLEY = { x0: 3, y0: 20, x1: 5, y1: 20 };
+
+    it('studio://schema describes the consequence files and studio://world/consequences lists every target', async () => {
+        const s = await resource('studio://schema');
+        expect(s.effectTypes.add_apb.fields.model.kind).toBe('vehicle');
+        expect(s.consequences.vehicleModels).toContain('hellcrab');
+        expect(s.consequences.patchRules.join(' ')).toMatch(/rubble_alley/);
+        const c = await resource('studio://world/consequences');
+        const ids = c.services.map((x) => x.id);
+        expect(ids).toEqual(
+            expect.arrayContaining(['safehouse:sh-harbor', 'bay:spray-parkside', 'bay:bomb-harbor', 'shop:gun-w'])
+        );
+        expect(c.bridges.map((b) => b.id)).toEqual(['bridge:22', 'bridge:70']);
+        expect(c.compounds.map((x) => x.id)).toContain('precinct-east');
+        expect(c.world.patches['hookline-scar']).toBeDefined();
+    });
+
+    it('query_city_map: check_patch_rect, and the new landmark kinds', async () => {
+        const ok = await call('query_city_map', { op: 'check_patch_rect', ...ALLEY, mode: 'rubble_alley' });
+        expect(ok).toMatchObject({ ok: true, legal: true, connects: { axis: 'x' } });
+        expect(ok.ascii).toBe('BBB');
+        const bad = await call('query_city_map', {
+            op: 'check_patch_rect',
+            x0: 2,
+            y0: 19,
+            x1: 2,
+            y1: 21,
+            mode: 'crater'
+        });
+        expect(bad.legal).toBe(false);
+        expect(bad.illegal[0].reason).toMatch(/road/);
+        expect(bad.ascii).toBe('X\nX\nX');
+        const svc = await call('query_city_map', { op: 'landmarks', kind: 'service' });
+        expect(svc.landmarks.map((l) => l.id)).toContain('shop:gun-e');
+        expect((await call('query_city_map', { op: 'landmarks', kind: 'bridge' })).count).toBe(2);
+    });
+
+    it('simulate_world_state: nothing in a new game, the scar, the trap and the relocated NPC after the flags', async () => {
+        const start = await call('simulate_world_state', {});
+        expect(start).toMatchObject({ ok: true, patches: [], checkpoints: [], services: [] });
+        expect(start.favors.unlocked).toEqual([]);
+        const after = await call('simulate_world_state', {
+            flags: { 'faction.volta': 1, 'faction.dentist': 1 },
+            completedMissions: ['act1.hookline'],
+            hour: 14
+        });
+        expect(after.patches.map((p) => p.id)).toEqual(['hookline-scar']);
+        expect(after.checkpoints).toEqual(['harbor-bridge-70-east']);
+        expect(after.services.find((s) => s.id === 'bay:spray-parkside').modes).toEqual(['trap']);
+        expect(after.gates[0]).toMatchObject({ id: 'precinct-east-yard', state: 'hostile' });
+        expect(after.favors.unlocked).toEqual(['volta-clean-car']);
+        expect(after.favors.revoked).toEqual(['dentist-bridge']);
+        const dentist = after.npcs.find((n) => n.id === 'the-dentist');
+        expect(dentist).toMatchObject({ branch: 'conditional', landmark: 'safehouse:sh-harbor' });
+        expect(start.npcs.find((n) => n.id === 'the-dentist').branch).toBe('default');
+    });
+
+    it('upsert_world_patch writes through the guards: etag, issues, delta, live-sync file', async () => {
+        const patch = { label: 'p', when: FLAG, rect: ALLEY, mode: 'rubble_alley' };
+        const made = await call('upsert_world_patch', { id: 'p1', patch });
+        expect(made).toMatchObject({ ok: true, created: 'p1' });
+        expect(made.issues.errors).toEqual([]);
+        expect((await json('world.json')).patches.p1.mode).toBe('rubble_alley');
+        const stale = await call('upsert_world_patch', { id: 'p1', patch, etag: '"old"' });
+        expect(stale.error).toBe('conflict');
+        // an illegal rect is saved as a draft and reported, with the reason
+        const road = await call('upsert_world_patch', {
+            id: 'p2',
+            patch: { ...patch, rect: { x0: 2, y0: 19, x1: 2, y1: 21 }, mode: 'crater' }
+        });
+        expect(road.ok).toBe(true);
+        expect(codes(road.issues.errors)).toContain('patch-illegal-tile');
+        expect(codes(road.delta.newIssues)).toContain('patch-illegal-tile');
+        expect((await call('upsert_world_patch', { id: 'p2', remove: true })).removed).toBe('p2');
+    });
+
+    it('upsert_world_rule and upsert_favor, and a structural mistake is refused', async () => {
+        const rule = await call('upsert_world_rule', {
+            collection: 'serviceRules',
+            id: 'extort',
+            rule: { label: 'x', when: FLAG, target: { kind: 'spray', borough: 'midtown' }, mode: 'extort', priceMul: 2 }
+        });
+        expect(rule).toMatchObject({ ok: true, created: 'extort' });
+        const bad = await call('upsert_world_rule', {
+            collection: 'serviceRules',
+            id: 'bad',
+            rule: { label: 'x', when: FLAG, target: { id: 'bay:nowhere' }, mode: 'trap' }
+        });
+        expect(codes(bad.issues.errors)).toContain('unknown-service');
+        const fav = await call('upsert_favor', {
+            id: 'f1',
+            favor: {
+                title: 'T',
+                contactId: 'the-dentist',
+                description: 'd',
+                unlockWhen: FLAG,
+                cost: 10,
+                cooldownSec: 60,
+                action: { type: 'clear_apb' }
+            }
+        });
+        expect(fav).toMatchObject({ ok: true, created: 'f1' });
+        const refused = await call('upsert_world_patch', {
+            id: 'p3',
+            patch: { label: 'p', when: { type: 'sunny' }, rect: ALLEY, mode: 'crater' }
+        });
+        expect(refused.error).toBe('schema');
+        expect((await json('world.json')).patches.p3).toBeUndefined();
+    });
+
+    it('upsert_npc accepts a schedule branch with a `when`', async () => {
+        const npc = (await json('npcs.json')).npcs['cousin-ricky'];
+        const next = {
+            ...npc,
+            schedule: [
+                { startHour: 0, endHour: 0, location: { type: 'landmark', id: 'safehouse:sh-harbor' }, when: FLAG }
+            ]
+        };
+        const r = await call('upsert_npc', { id: 'cousin-ricky', npc: next });
+        expect(r.ok).toBe(true);
+        expect(codes(r.issues.errors)).not.toContain('schedule-overlap');
+        expect((await json('npcs.json')).npcs['cousin-ricky'].schedule[0].when).toEqual(FLAG);
+    });
+
+    it('get_mission and get_campaign_overview carry the consequence lineage', async () => {
+        const m = await call('get_mission', { id: 'act1.pinkslip' });
+        const rules = m.consequences.activates.map((a) => `${a.collection}/${a.id}`);
+        expect(rules).toEqual(expect.arrayContaining(['checkpoints/harbor-bridge-70-east', 'favors/volta-clean-car']));
+        expect(m.consequences.revokes.map((a) => a.id)).toContain('dentist-bridge');
+        const ov = await call('get_campaign_overview');
+        expect(ov.missions.find((x) => x.id === 'act1.pinkslip').consequenceCount).toBeGreaterThan(2);
+        expect(ov.orphanRules).toEqual([]);
+        await call('upsert_world_rule', {
+            collection: 'checkpoints',
+            id: 'dead',
+            rule: {
+                label: 'd',
+                when: { type: 'flag', key: 'faction.volta' },
+                at: { tx: 10, ty: 22 },
+                scan: ['wanted'],
+                heat: 1
+            }
+        });
+        await call('upsert_flag', { key: 'never.set', flag: { type: 'number', default: 0, description: 'x' } });
+        await call('upsert_world_rule', {
+            collection: 'checkpoints',
+            id: 'dead',
+            merge: true,
+            rule: { when: { type: 'flag', key: 'never.set' } }
+        });
+        expect((await call('get_campaign_overview')).orphanRules).toEqual(['checkpoints/dead']);
+    });
+
+    it('the design_mission_consequences prompt hands over real ids and legality rules', async () => {
+        const p = await client.getPrompt({
+            name: 'design_mission_consequences',
+            arguments: { missionId: 'act1.hookline' }
+        });
+        const text = p.messages[0].content.text;
+        expect(text).toMatch(/bay:spray-parkside/);
+        expect(text).toMatch(/check_patch_rect/);
+        expect(text).toMatch(/hookline-scar/);
+        const audit = await client.getPrompt({ name: 'audit_campaign', arguments: {} });
+        expect(audit.messages[0].content.text).toMatch(/consequence coverage/);
+    });
 });

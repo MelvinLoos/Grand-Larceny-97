@@ -4,19 +4,39 @@ import { footprint } from '../digest.js';
 import { BOROUGHS, rect, snap, spots, tileInfo } from '../map.js';
 import { hour, ok, tile } from '../util.js';
 import { fail } from '../util.js';
+import { checkPatchRect, consequenceLandmarks } from '../consequences.js';
 
 const borough = z.enum(BOROUGHS);
-const KINDS = ['payphone', 'hub', 'flavor', 'safehouse', 'garage', 'mission'];
+const KINDS = [
+    'payphone',
+    'hub',
+    'flavor',
+    'safehouse',
+    'garage',
+    'mission',
+    'service',
+    'compound',
+    'bridge',
+    'parking'
+];
 
 export function registerMapTools(server, ctx) {
     server.registerTool(
         'query_city_map',
         {
             title: 'Query the 96x96 city',
-            description: `Look at the real map before placing anything. op:"landmarks" {borough?, kind?} lists named spots; "tile" {tx,ty} says what one tile is (terrain, walkable, drivable, road, highway, borough); "rect" {x0,y0,x1,y1} (max 24x24) draws it in ASCII; "snap" {tx,ty,mode} moves a rough coordinate to the nearest valid tile and returns a ready LocationRef: mode "walk" = anywhere a person can stand, "drive" = anywhere the player can park a car (alleys, lots, bays), "road" = an active AI traffic lane. Tiles are 0..${MAP_SIZE - 1}.`,
+            description: `Look at the real map before placing anything. op:"landmarks" {borough?, kind?} lists named spots (kinds service / compound / bridge / parking are the ids a world rule may target: Spray-B-Gone and bomb bays, gun shops, safehouses, hospitals / precincts / firehouses, bascule bridges, parking lots); "check_patch_rect" {x0,y0,x1,y1,mode?} says whether a rect is a legal world patch (tile breakdown, what it collides with, which avenues a rubble_alley connects); "tile" {tx,ty} says what one tile is (terrain, walkable, drivable, road, highway, borough); "rect" {x0,y0,x1,y1} (max 24x24) draws it in ASCII; "snap" {tx,ty,mode} moves a rough coordinate to the nearest valid tile and returns a ready LocationRef: mode "walk" = anywhere a person can stand, "drive" = anywhere the player can park a car (alleys, lots, bays), "road" = an active AI traffic lane. Tiles are 0..${MAP_SIZE - 1}.`,
             inputSchema: z.discriminatedUnion('op', [
                 z.object({ op: z.literal('landmarks'), borough: borough.optional(), kind: z.enum(KINDS).optional() }),
                 z.object({ op: z.literal('tile'), tx: tile, ty: tile }),
+                z.object({
+                    op: z.literal('check_patch_rect'),
+                    x0: tile,
+                    y0: tile,
+                    x1: tile,
+                    y1: tile,
+                    mode: z.enum(['crater', 'rubble_alley', 'construction', 'restored']).default('crater')
+                }),
                 z.object({ op: z.literal('rect'), x0: tile, y0: tile, x1: tile, y1: tile }),
                 z.object({
                     op: z.literal('snap'),
@@ -29,8 +49,14 @@ export function registerMapTools(server, ctx) {
             annotations: { readOnlyHint: true }
         },
         async (a) => {
+            if (a.op === 'check_patch_rect') {
+                if (a.x1 < a.x0 || a.y1 < a.y0) return fail('bad-rect', { message: 'x1 >= x0 and y1 >= y0' });
+                if (a.x1 - a.x0 >= 24 || a.y1 - a.y0 >= 24)
+                    return fail('rect-too-large', { message: 'at most 24x24 tiles' });
+                return ok(await checkPatchRect(ctx, a));
+            }
             if (a.op === 'landmarks') {
-                const list = spots().filter(
+                const list = [...spots(), ...(await consequenceLandmarks(ctx))].filter(
                     (s) => (!a.borough || s.borough === a.borough) && (!a.kind || s.kind === a.kind)
                 );
                 return ok({ ok: true, count: list.length, landmarks: list });

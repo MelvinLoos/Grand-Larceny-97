@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MAX_CHOICES } from '../../src/sim/missions/validate.js';
 import { footprint, overview } from './digest.js';
 import { BOROUGHS } from './map.js';
+import { lineage, orphanRules, consequencesResource } from './consequences.js';
 import { readRoster, readSchema } from './resources.js';
 
 const msg = (text) => ({ messages: [{ role: 'user', content: { type: 'text', text } }] });
@@ -41,7 +42,7 @@ export function registerPrompts(server, ctx) {
                     `Contacts: ${j(giver.map((n) => ({ id: n.id, name: n.name, role: n.role, faction: n.faction })))}\n` +
                     `Registered flags: ${j(Object.keys(roster.flags))}\n` +
                     `Existing missions: ${j(ov.missions.map((m) => ({ id: m.id, title: m.title, act: m.act, borough: m.borough, giverId: m.giverId, requires: m.requires })))}\n\n` +
-                    `Pitch: title, giver, borough + 2-4 landmarks, the beat-by-beat steps (archetypes from studio://schema), the choice or consequence that sets a flag, and what unlocks it. Ground every place in the list above; verify tiles with query_city_map, then create it with upsert_mission as status "draft" and fix whatever the returned issues say.`
+                    `Pitch: title, giver, borough + 2-4 landmarks, the beat-by-beat steps (archetypes from studio://schema), the choice or consequence that sets a flag, what unlocks it, and the physical / systemic fallout of that flag (a scar or cut-through, a compromised service, a dispatch change, an NPC relocation, a Rolodex favor): after the mission exists, run the design_mission_consequences prompt for it. Ground every place in the list above; verify tiles with query_city_map, then create it with upsert_mission as status "draft" and fix whatever the returned issues say.`
             );
         }
     );
@@ -76,6 +77,33 @@ export function registerPrompts(server, ctx) {
     );
 
     server.registerPrompt(
+        'design_mission_consequences',
+        {
+            title: 'Design what a mission does to the city',
+            description:
+                'Suggest grounded, legal consequences for one mission: scars on real interior block rects, service and dispatch fallout on real service ids, NPC relocations and Rolodex favors.',
+            argsSchema: z.object({ missionId: z.string() })
+        },
+        async ({ missionId }) => {
+            const m = (await ctx.store.read('mission', missionId))?.value;
+            if (!m) throw new Error(`no mission "${missionId}"`);
+            const { raw } = await ctx.store.readAll();
+            const c = await consequencesResource(ctx);
+            const fp = footprint({ ...raw, missions: { [missionId]: m } });
+            return msg(
+                `Design the world's reaction to mission ${missionId} ("${m.title}", borough ${m.borough ?? 'any'}). Propose 2-4 consequences, then (once I agree) write them.\n\n` +
+                    `Flags and respect it sets / its completion are the triggers. Already wired to it: ${j(lineage(raw, m))}\n` +
+                    `Where it plays out (borough footprint): ${j(fp.byBorough)}\n` +
+                    `Targetable services (use these ids exactly): ${j(c.services.map((s) => ({ id: s.id, kind: s.kind, borough: s.borough })))}\n` +
+                    `Compounds: ${j(c.compounds.map((x) => x.id))}; bridges: ${j(c.bridges.map((x) => x.id))}; parking lots: ${j(c.parkingLots.map((x) => x.id))}\n` +
+                    `Vehicle models: ${j(c.vehicleModels)}. NPCs: ${j(Object.keys(raw.npcs?.npcs ?? {}))}\n` +
+                    `Existing rules: ${j({ patches: Object.keys(c.world.patches ?? {}), serviceRules: Object.keys(c.world.serviceRules ?? {}), boroughRules: Object.keys(c.world.boroughRules ?? {}), gates: Object.keys(c.world.gates ?? {}), checkpoints: Object.keys(c.world.checkpoints ?? {}), favors: Object.keys(c.favors.favors ?? {}) })}\n\n` +
+                    `Rules: a patch rect must be legal interior block tiles (a rubble_alley is a 3x1 / 1x3 cut across one block between two avenues): find candidates near the mission's places with query_city_map op:"check_patch_rect" and only use a rect that reports legal:true. A patch / gate condition must be story-only (flag, mission_completed, respect). If a patch covers where an NPC stands, add a schedule entry with a "when" for the same event. Gate every rule on the flag this mission sets (register it first with upsert_flag). Write with upsert_world_patch / upsert_world_rule / upsert_favor, read the returned issues, then preview with simulate_world_state.`
+            );
+        }
+    );
+
+    server.registerPrompt(
         'audit_campaign',
         {
             title: 'Audit the campaign',
@@ -105,7 +133,7 @@ export function registerPrompts(server, ctx) {
                     `Missions open by hour (time_window gates, 0-23): ${j(hist)}\n` +
                     `Validation issues grouped by code: ${j(warnings)}\n` +
                     `Draft vs live: ${j({ live: ov.totals.live, draft: ov.totals.missions - ov.totals.live })}\n\n` +
-                    `Cover: (1) chains where one mission blocks everything after it, (2) boroughs / hours with nothing to do, (3) every warning above and how to clear it, (4) flags set but never read or read but never set. Do not edit anything until I choose.`
+                    `Cover: (1) chains where one mission blocks everything after it, (2) boroughs / hours with nothing to do, (3) every warning above and how to clear it, (4) flags set but never read or read but never set, (5) consequence coverage: which missions switch on no world rule, patch, NPC branch or favor, and these rules nothing can trigger: ${j(orphanRules(raw))}. Do not edit anything until I choose.`
             );
         }
     );
