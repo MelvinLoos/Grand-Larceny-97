@@ -1,0 +1,13 @@
+{
+    "schemaVersion": 1,
+    "factions": {
+        "volta": {
+            "name": "VOLTA",
+            "color": "#ff6b2c"
+        },
+        "dentist": {
+            "name": "THE DENTIST",
+            "color": "#63e2b4"
+        }
+    }
+}

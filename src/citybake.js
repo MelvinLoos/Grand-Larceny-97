@@ -15,10 +15,10 @@ export const PX = MAP_SIZE * 20 <= 2048 ? 20 : 16; // baked pixels per tile: the
 
 // --- FOLD-OUT MAP STYLE (pass 1 / E) ---
 // A cartographic read of the same grid: muted building plates with an ink outline (so icons stand out), fp-sized plates so
-// the sidewalk ring shows, a road hierarchy (grey locals, pale cased arterials, amber expressway) and lighter shallows
+// the sidewalk ring shows, a road hierarchy (grey locals, pale cased arterials, steel-blue expressway) and lighter shallows
 // along every coast. Paint only: nothing here feeds back into the world.
 const PLATE_TINT = '#d9cdb4'; // paper tan the roof colours are blended toward
-const ROAD_FILL = ['#8a8f98', '#575b64', '#f0b93a']; // local, arterial, expressway
+const ROAD_FILL = ['#8a8f98', '#575b64', '#7b95b8']; // local, arterial, expressway (steel blue: the yellow mission marker must stand out on it)
 const SHORE_DIRS = [
     [1, 0],
     [-1, 0],
@@ -44,7 +44,7 @@ const roadClass = (tx, ty, t) => (isHighwayTile(tx, ty) ? 2 : isArterialRoad(tx,
 // Ink casing along the kerb sides of an arterial or the expressway (the sides with no road beyond them)
 function paintCasing(g, tx, ty, X, Y, cls) {
     if (!cls) return;
-    g.fillStyle = cls === 2 ? '#9a5a14' : INK;
+    g.fillStyle = cls === 2 ? '#34465e' : INK;
     const open = (x, y) => {
         const t = mapGrid[y]?.[x];
         return t === undefined || !isRoadTileType(t);
@@ -105,7 +105,7 @@ export function bakeCityCanvas(c) {
                 col = gd.walk; // the sidewalk ring; the building plate is painted over it below
             else if (t === T_ALLEY) {
                 const hw = apron[ty * MAP_SIZE + tx];
-                col = hw === APRON.HWY_PASS ? '#f6d57a' : hw === APRON.HWY_REFUGE ? '#e8e2cc' : '#8b5a45';
+                col = hw === APRON.HWY_PASS ? '#b9c8dc' : hw === APRON.HWY_REFUGE ? '#e8e2cc' : '#8b5a45';
             } else if (t === T_BAY) {
                 // compound forecourt / impound yard reads as a paved lot, not as a mechanic-garage floor
                 const lot = apron[ty * MAP_SIZE + tx];

@@ -1,17 +1,80 @@
 {
     "schemaVersion": 1,
     "favors": {
-        "dentist-bridge": {
-            "title": "Raise the bridge",
-            "contactId": "the-dentist",
-            "description": "The Dentist has a friend in the bridge crew.",
+        "bishop-clean-car": {
+            "title": "Clean car",
+            "contactId": "bishop",
+            "description": "Bishop has a kid leave an untraceable car in a nearby lot.",
             "unlockWhen": {
-                "type": "flag",
-                "key": "faction.dentist"
+                "type": "all",
+                "of": [
+                    {
+                        "type": "mission_completed",
+                        "id": "act1.morning-after"
+                    },
+                    {
+                        "type": "respect",
+                        "npcId": "bishop",
+                        "min": 10
+                    }
+                ]
+            },
+            "cost": 1500,
+            "cooldownSec": 600,
+            "action": {
+                "type": "drop_clean_car",
+                "model": "hellcrab",
+                "lot": "nearest"
             },
             "revokedWhen": {
                 "type": "flag",
-                "key": "faction.volta"
+                "key": "betrayed.parkside"
+            }
+        },
+        "gavin-bridge": {
+            "title": "Raise the Maple bridge",
+            "contactId": "gavin",
+            "description": "Gavin's friends in the bridge crew hold bridge 22 open for you.",
+            "unlockWhen": {
+                "type": "mission_completed",
+                "id": "act1.morning-after"
+            },
+            "cost": 1000,
+            "cooldownSec": 300,
+            "action": {
+                "type": "lift_bridge",
+                "bridge": "bridge:22",
+                "durationSec": 30
+            },
+            "revokedWhen": {
+                "type": "flag",
+                "key": "act1.gavin_exposed"
+            },
+            "onRevokedPassive": {
+                "type": "hostile_bridge_lift",
+                "borough": "parkside",
+                "minWanted": 2,
+                "radiusTiles": 10,
+                "cooldownSec": 240,
+                "durationSec": 20
+            }
+        },
+        "kowalski-bridge": {
+            "title": "Raise the bridge",
+            "contactId": "kowalski",
+            "description": "Local 4 runs the bascule crews and will lift the nearest span.",
+            "unlockWhen": {
+                "type": "all",
+                "of": [
+                    {
+                        "type": "mission_completed",
+                        "id": "act1.crane-log"
+                    },
+                    {
+                        "type": "flag",
+                        "key": "act1.log_to_kowalski"
+                    }
+                ]
             },
             "cost": 1500,
             "cooldownSec": 300,
@@ -19,6 +82,10 @@
                 "type": "lift_bridge",
                 "bridge": "nearest",
                 "durationSec": 45
+            },
+            "revokedWhen": {
+                "type": "flag",
+                "key": "betrayed.harbor"
             },
             "onRevokedPassive": {
                 "type": "hostile_bridge_lift",
@@ -29,20 +96,69 @@
                 "durationSec": 30
             }
         },
-        "volta-clean-car": {
-            "title": "Clean car",
-            "contactId": "cousin-ricky",
-            "description": "Ricky leaves an untraceable car in a nearby lot.",
+        "sal-clean-car": {
+            "title": "Yard van",
+            "contactId": "sal",
+            "description": "Sal leaves an unlogged van in the harbor yard lot.",
             "unlockWhen": {
                 "type": "flag",
-                "key": "faction.volta"
+                "key": "act1.log_to_sal"
+            },
+            "cost": 1200,
+            "cooldownSec": 600,
+            "action": {
+                "type": "drop_clean_car",
+                "model": "van",
+                "lot": "lot:harbor-yard"
+            },
+            "revokedWhen": {
+                "type": "flag",
+                "key": "betrayed.harbor"
+            }
+        },
+        "velvet-clear-apb": {
+            "title": "Wipe the books",
+            "contactId": "mama_velvet",
+            "description": "Mama Velvet's friends in dispatch lose every APB on file.",
+            "unlockWhen": {
+                "type": "all",
+                "of": [
+                    {
+                        "type": "mission_completed",
+                        "id": "act1.club-tape"
+                    },
+                    {
+                        "type": "flag",
+                        "key": "act1.tape_to_velvet"
+                    }
+                ]
+            },
+            "cost": 2500,
+            "cooldownSec": 900,
+            "action": {
+                "type": "clear_apb"
+            }
+        },
+        "nick-dispatch": {
+            "title": "Dirty dispatch",
+            "contactId": "nick",
+            "description": "Nick holds NBPD dispatch for a minute and takes a star off you.",
+            "unlockWhen": {
+                "type": "flag",
+                "key": "act1.nick_owes"
             },
             "cost": 2000,
             "cooldownSec": 600,
             "action": {
-                "type": "drop_clean_car",
-                "model": "blitz",
-                "lot": "nearest"
+                "type": "bribe_dispatch",
+                "borough": "downtown",
+                "freezeSec": 60,
+                "dropStars": 1
+            },
+            "revokedWhen": {
+                "type": "flag",
+                "key": "act1.fall_guy",
+                "equals": 3
             }
         }
     }

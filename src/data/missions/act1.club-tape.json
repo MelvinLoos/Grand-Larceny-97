@@ -1,0 +1,188 @@
+{
+    "schemaVersion": 1,
+    "id": "act1.club-tape",
+    "title": "CLUB TAPE",
+    "act": 1,
+    "status": "live",
+    "giverId": "mama_velvet",
+    "unlockConditions": {
+        "type": "all",
+        "of": [
+            { "type": "mission_completed", "id": "act1.fifth-cut" },
+            { "type": "time_window", "startHour": 20, "endHour": 4 }
+        ]
+    },
+    "startTrigger": { "type": "npc", "npcId": "mama_velvet" },
+    "briefing": "intro",
+    "retryIntro": "retry",
+    "rewards": { "cash": 2500, "score": 2500, "effects": [] },
+    "steps": {
+        "entry": "motel",
+        "nodes": {
+            "motel": {
+                "type": "go_to",
+                "objective": "DRIVE OUT TO THE STARLIGHT MOTEL LOT",
+                "marker": "goto",
+                "at": { "type": "tile", "tx": 16, "ty": 68 },
+                "radiusPx": 240,
+                "requiredVehicle": "any",
+                "onStart": [
+                    { "type": "banner", "title": "NEW JOB: CLUB TAPE", "sub": "MIDTOWN · STARLIGHT MOTEL" },
+                    {
+                        "type": "queue_call",
+                        "callerId": "candy",
+                        "dialogueId": "candy_call",
+                        "trigger": { "afterDistanceTiles": 4, "minDelaySec": 5 }
+                    }
+                ],
+                "next": "tape"
+            },
+            "tape": {
+                "type": "pickup_item",
+                "objective": "PULL THE LOT TAPE FROM THE MOTEL OFFICE",
+                "marker": "goto",
+                "at": { "type": "tile", "tx": 16, "ty": 68 },
+                "radiusPx": 90,
+                "maxWanted": 1,
+                "next": [
+                    { "when": { "type": "flag", "key": "act1.tape_to_candy" }, "to": "burn" },
+                    { "to": "degauss" }
+                ],
+                "item": "tape"
+            },
+            "burn": {
+                "type": "go_to",
+                "objective": "DEGAUSS THE TAPE AT THE SPRAY BAY FOR CANDY",
+                "marker": "goto",
+                "at": { "type": "tile", "tx": 32, "ty": 72 },
+                "radiusPx": 240,
+                "requiredVehicle": "any",
+                "onStart": [
+                    { "type": "add_respect", "npcId": "candy", "amount": 10 },
+                    { "type": "add_respect", "npcId": "mama_velvet", "amount": -10 },
+                    { "type": "pager", "text": "CANDY: THE BAY, THEN WE NEVER MET." }
+                ],
+                "next": null
+            },
+            "degauss": {
+                "type": "go_to",
+                "objective": "WIPE THE BACKUP REEL AT THE SPRAY BAY (OPTIONAL)",
+                "marker": "goto",
+                "at": { "type": "tile", "tx": 32, "ty": 72 },
+                "radiusPx": 240,
+                "timerSec": 60,
+                "requiredVehicle": "any",
+                "optional": true,
+                "next": "lounge",
+                "onFail": "sloppy"
+            },
+            "sloppy": {
+                "type": "lose_wanted",
+                "objective": "THE BACKUP REEL IS STILL OUT THERE",
+                "marker": "kill",
+                "onStart": [
+                    { "type": "set_flag", "key": "loose.club_tape", "value": 1 },
+                    {
+                        "type": "pager",
+                        "text": "A SECOND REEL OF THE LOT IS GOING AROUND MIDTOWN. THEY'LL SKIM YOUR PAY FOR THE TROUBLE."
+                    }
+                ],
+                "next": "lounge"
+            },
+            "lounge": {
+                "type": "go_to",
+                "objective": "BRING THE TAPE TO MAMA VELVET",
+                "marker": "goto",
+                "at": { "type": "landmark", "id": "hub:velvet-lounge" },
+                "radiusPx": 240,
+                "onStart": [
+                    { "type": "set_flag", "key": "act1.tape_to_velvet", "value": 1 },
+                    { "type": "add_respect", "npcId": "mama_velvet", "amount": 10 }
+                ],
+                "next": null
+            }
+        }
+    },
+    "dialogues": {
+        "intro": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "mama_velvet",
+                    "mood": "neutral",
+                    "lines": [
+                        "THE STARLIGHT MOTEL LOT HAS A CAMERA. LAST NIGHT IT SAW A COUPE I SOLD NO ONE.",
+                        "I WANT THAT TAPE IN MY HAND, NOT ON A COP'S DESK."
+                    ],
+                    "choices": [
+                        {
+                            "id": "take",
+                            "label": "I'LL BRING IT",
+                            "hint": "MIDTOWN · QUIET",
+                            "effects": [],
+                            "next": "go"
+                        },
+                        { "id": "ask", "label": "WHO'S ON IT?", "hint": "ASK", "effects": [], "next": "ask" }
+                    ]
+                },
+                "ask": {
+                    "speaker": "mama_velvet",
+                    "mood": "neutral",
+                    "lines": ["EVERYONE WHO PASSES THROUGH THIS CITY SHOWS UP ON SOMEONE'S TAPE, DARLING."],
+                    "next": "go"
+                },
+                "go": {
+                    "speaker": "mama_velvet",
+                    "mood": "neutral",
+                    "lines": ["BE GONE BY DAWN. AND SWEETHEART, DON'T WATCH IT."],
+                    "completes": true
+                }
+            }
+        },
+        "retry": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "mama_velvet",
+                    "mood": "neutral",
+                    "lines": ["THE TAPE IS STILL AT THE MOTEL. I DON'T LIKE WAITING."],
+                    "completes": true
+                }
+            }
+        },
+        "candy_call": {
+            "mode": "comms",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "candy",
+                    "mood": "smirk",
+                    "lines": [
+                        "WIPE IT. MAMA'S GIRLS ARE ON THAT TAPE AND SO ARE MY PLATES.",
+                        "BRING IT TO THE SPRAY BAY AND I'LL MAKE IT WORTH YOUR WHILE."
+                    ],
+                    "choices": [
+                        {
+                            "id": "deal",
+                            "label": "THE BAY. NO COPIES.",
+                            "hint": "CANDY OWES YOU",
+                            "effects": [{ "type": "set_flag", "key": "act1.tape_to_candy", "value": 1 }],
+                            "next": "ok"
+                        },
+                        {
+                            "id": "no",
+                            "label": "MAMA PAID FIRST",
+                            "hint": "STAY WITH VELVET",
+                            "effects": [],
+                            "next": "cold"
+                        }
+                    ]
+                },
+                "ok": { "speaker": "candy", "mood": "smirk", "lines": ["THAT'S MY DRIVER."], "completes": true },
+                "cold": { "speaker": "candy", "mood": "angry", "lines": ["YOUR FUNERAL, DRIVER."], "completes": true }
+            }
+        }
+    }
+}

@@ -1,0 +1,90 @@
+{
+    "schemaVersion": 1,
+    "boroughRules": {
+        "dentist-dirty-dispatch": {
+            "label": "Dirty dispatch in Midtown",
+            "borough": "midtown",
+            "when": {
+                "type": "flag",
+                "key": "faction.dentist"
+            },
+            "crimeDelaySec": 20,
+            "maxMinorStars": 2
+        }
+    },
+    "serviceRules": {
+        "volta-spray-trap": {
+            "label": "Parkside Spray-B-Gone is a setup",
+            "when": {
+                "type": "flag",
+                "key": "faction.dentist"
+            },
+            "target": {
+                "id": "bay:spray-parkside"
+            },
+            "mode": "trap",
+            "effects": [
+                {
+                    "type": "set_wanted",
+                    "stars": 2
+                }
+            ],
+            "bark": {
+                "speaker": "cop",
+                "text": "NBPD: GOT YOU, RIGHT WHERE WE WANTED YOU!"
+            }
+        }
+    },
+    "patches": {
+        "hookline-scar": {
+            "label": "Harbor cut-through",
+            "when": {
+                "type": "mission_completed",
+                "id": "act1.hookline"
+            },
+            "rect": {
+                "x0": 71,
+                "y0": 52,
+                "x1": 73,
+                "y1": 52
+            },
+            "mode": "rubble_alley"
+        }
+    },
+    "gates": {
+        "precinct-east-yard": {
+            "label": "Harbor precinct breach",
+            "compound": "precinct-east",
+            "at": {
+                "x0": 52,
+                "y0": 75,
+                "x1": 52,
+                "y1": 75
+            },
+            "whenOpen": {
+                "type": "flag",
+                "key": "faction.dentist"
+            },
+            "whenHostile": {
+                "type": "flag",
+                "key": "faction.volta"
+            },
+            "guards": 2
+        }
+    },
+    "checkpoints": {
+        "harbor-bridge-70-east": {
+            "label": "Harbor bridge checkpoint",
+            "when": {
+                "type": "flag",
+                "key": "faction.volta"
+            },
+            "at": {
+                "bridge": "bridge:70",
+                "side": "east"
+            },
+            "scan": ["damagedVehicle", "apbModel", "armedOnFoot"],
+            "heat": 1
+        }
+    }
+}

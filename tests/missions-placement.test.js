@@ -2,18 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { MAP_SIZE } from '../src/config.js';
 import { SPOT_IDS } from '../src/sim/missions/spots.js';
 import { validateCampaign } from '../src/sim/missions/validate.js';
-import factions from '../src/data/factions.json';
-import flags from '../src/data/flags.json';
-import npcs from '../src/data/npcs.json';
+import { fixtureMissions, mockFixtureCampaign, readFixture } from './helpers/campaign-fixture.js';
 import { tileAt, tileInfo } from '../studio/server/city.js';
 
-const missionFiles = import.meta.glob('../src/data/missions/*.json', { eager: true, import: 'default' });
+// the frozen placeholder campaign (tests/fixtures/campaign), never src/data
+mockFixtureCampaign();
+const factions = readFixture('factions.json');
+const flags = readFixture('flags.json');
+const npcs = readFixture('npcs.json');
 const real = () =>
     structuredClone({
         npcs,
         flags,
         factions,
-        missions: Object.fromEntries(Object.values(missionFiles).map((m) => [m.id, m]))
+        missions: fixtureMissions()
     });
 const world = (extra = {}) => ({
     spotIds: SPOT_IDS,
