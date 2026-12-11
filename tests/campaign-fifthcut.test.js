@@ -218,7 +218,7 @@ async function toScrub() {
     place(coupe, { type: 'tile', tx: 70, ty: 18 });
     sim.tick(2);
     expect(mission.step).toBe('staging');
-    place(coupe, { type: 'landmark', id: 'hub:pier-4' });
+    place(coupe, { type: 'tile', tx: 64, ty: 88 });
     sim.tick(2);
     expect(mission.step).toBe('ambush');
     sim.tick(secs(17) + 10);
@@ -344,5 +344,32 @@ describe('act1.fall-guy, scripted', () => {
         cw.updateWorldRules();
         expect(cw.currentWorld().checkpoints.sort()).toEqual(['cw-bridge22-east', 'cw-bridge70-west']);
         void sim;
+    });
+});
+
+// Regression: the staging mark once sat on hub:pier-4, whose south side is a container building, so a car driving in from the
+// causeway jammed 1.6 tiles short and the mission never advanced.
+describe('act1.fifth-cut staging', () => {
+    it('is reachable by driving in along the Pier 4 causeway, and starts the ambush', async () => {
+        const sim = await boot(1997);
+        const missions = await import('../src/sim/missions/index.js');
+        const spots = await import('../src/sim/missions/spots.js');
+        const { player, mission } = sim.state;
+        missions.startMission('act1.fifth-cut');
+        missions.dialogueClose();
+        sim.tick(2);
+        const coupe = mission.entities.coupe;
+        player.inCar = coupe;
+        sim.tick(2);
+        const from = spots.resolveLocation({ type: 'tile', tx: 58, ty: 89 });
+        coupe.x = player.x = from.x;
+        coupe.y = player.y = from.y;
+        coupe.angle = 0; // east along the causeway road
+        for (let i = 0; i < 900 && mission.step === 'staging'; i++) {
+            sim.state.keys.KeyW = true;
+            sim.tick(1);
+        }
+        sim.state.keys.KeyW = false;
+        expect(mission.step).toBe('ambush');
     });
 });
