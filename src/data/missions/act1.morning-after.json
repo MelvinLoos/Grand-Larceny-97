@@ -56,7 +56,7 @@
                 "objective": "FOLLOW THE TRAIL TO THE LOT BY THE PARK",
                 "marker": "goto",
                 "at": { "type": "tile", "tx": 72, "ty": 28 },
-                "radiusPx": 60,
+                "radiusPx": 90,
                 "onStart": [
                     { "type": "set_flag", "key": "act1.gavin_exposed", "value": 1 },
                     { "type": "add_respect", "npcId": "bishop", "amount": 10 },
@@ -71,7 +71,7 @@
                 "objective": "SHOW BISHOP THE PAGER",
                 "marker": "goto",
                 "at": { "type": "landmark", "id": "hub:overlook-courts" },
-                "radiusPx": 130,
+                "radiusPx": 240,
                 "next": null
             },
             "report": {
@@ -79,7 +79,7 @@
                 "objective": "TELL BISHOP YOU FOUND NOTHING",
                 "marker": "goto",
                 "at": { "type": "landmark", "id": "hub:overlook-courts" },
-                "radiusPx": 130,
+                "radiusPx": 240,
                 "onStart": [{ "type": "add_respect", "npcId": "bishop", "amount": -5 }],
                 "next": null
             }

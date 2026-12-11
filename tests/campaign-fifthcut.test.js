@@ -218,7 +218,7 @@ async function toScrub() {
     place(coupe, { type: 'tile', tx: 70, ty: 18 });
     sim.tick(2);
     expect(mission.step).toBe('staging');
-    place(coupe, { type: 'tile', tx: 64, ty: 88 });
+    place(coupe, { type: 'landmark', id: 'hub:pier-4' });
     sim.tick(2);
     expect(mission.step).toBe('ambush');
     sim.tick(secs(17) + 10);
@@ -350,7 +350,7 @@ describe('act1.fall-guy, scripted', () => {
 // Regression: the staging mark once sat on hub:pier-4, whose south side is a container building, so a car driving in from the
 // causeway jammed 1.6 tiles short and the mission never advanced.
 describe('act1.fifth-cut staging', () => {
-    it('is reachable by driving in along the Pier 4 causeway, and starts the ambush', async () => {
+    it('is reachable by driving up the Pier 4 quay, and starts the ambush', async () => {
         const sim = await boot(1997);
         const missions = await import('../src/sim/missions/index.js');
         const spots = await import('../src/sim/missions/spots.js');
@@ -361,10 +361,14 @@ describe('act1.fifth-cut staging', () => {
         const coupe = mission.entities.coupe;
         player.inCar = coupe;
         sim.tick(2);
-        const from = spots.resolveLocation({ type: 'tile', tx: 58, ty: 89 });
+        const from = spots.resolveLocation({ type: 'tile', tx: 64, ty: 89 });
         coupe.x = player.x = from.x;
         coupe.y = player.y = from.y;
-        coupe.angle = 0; // east along the causeway road
+        coupe.angle = -Math.PI / 2; // north up the quay
+        // Regression: a delivery's marker used to ride along with the car being driven instead of staying on the destination
+        sim.tick(2);
+        const pier = spots.resolveLocation({ type: 'landmark', id: 'hub:pier-4' });
+        expect([mission.targetX, mission.targetY]).toEqual([pier.x, pier.y]);
         for (let i = 0; i < 900 && mission.step === 'staging'; i++) {
             sim.state.keys.KeyW = true;
             sim.tick(1);

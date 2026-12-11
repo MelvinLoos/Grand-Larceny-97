@@ -24,7 +24,7 @@
                 "objective": "GET TO THE YARD OFFICE",
                 "marker": "goto",
                 "at": { "type": "landmark", "id": "export-board" },
-                "radiusPx": 120,
+                "radiusPx": 240,
                 "requiredVehicle": "any",
                 "onStart": [
                     { "type": "banner", "title": "NEW JOB: CRANE LOG", "sub": "LOCAL 4 · THE YARD" },
@@ -50,7 +50,7 @@
                     }
                 },
                 "at": { "type": "landmark", "id": "harbor-drop" },
-                "radiusPx": 70,
+                "radiusPx": 90,
                 "next": "camera",
                 "item": "log"
             },
@@ -85,7 +85,7 @@
                 "objective": "BRING THE LOG TO KOWALSKI AT UNION HALL",
                 "marker": "goto",
                 "at": { "type": "tile", "tx": 72, "ty": 56 },
-                "radiusPx": 130,
+                "radiusPx": 240,
                 "onStart": [
                     { "type": "set_flag", "key": "act1.log_to_kowalski", "value": 1 },
                     { "type": "add_respect", "npcId": "kowalski", "amount": 10 }
@@ -97,7 +97,7 @@
                 "objective": "BRING THE LOG TO SAL AT PIER 9",
                 "marker": "goto",
                 "at": { "type": "tile", "tx": 72, "ty": 64 },
-                "radiusPx": 130,
+                "radiusPx": 240,
                 "onStart": [
                     { "type": "add_respect", "npcId": "sal", "amount": 10 },
                     { "type": "add_money", "amount": 1500 },

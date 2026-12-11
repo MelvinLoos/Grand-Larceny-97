@@ -24,7 +24,7 @@
                 "objective": "DRIVE OUT TO THE STARLIGHT MOTEL LOT",
                 "marker": "goto",
                 "at": { "type": "tile", "tx": 16, "ty": 68 },
-                "radiusPx": 120,
+                "radiusPx": 240,
                 "requiredVehicle": "any",
                 "onStart": [
                     { "type": "banner", "title": "NEW JOB: CLUB TAPE", "sub": "MIDTOWN · STARLIGHT MOTEL" },
@@ -42,7 +42,7 @@
                 "objective": "PULL THE LOT TAPE FROM THE MOTEL OFFICE",
                 "marker": "goto",
                 "at": { "type": "tile", "tx": 16, "ty": 68 },
-                "radiusPx": 60,
+                "radiusPx": 90,
                 "maxWanted": 1,
                 "next": [
                     { "when": { "type": "flag", "key": "act1.tape_to_candy" }, "to": "burn" },
@@ -55,7 +55,7 @@
                 "objective": "DEGAUSS THE TAPE AT THE SPRAY BAY FOR CANDY",
                 "marker": "goto",
                 "at": { "type": "tile", "tx": 32, "ty": 72 },
-                "radiusPx": 100,
+                "radiusPx": 240,
                 "requiredVehicle": "any",
                 "onStart": [
                     { "type": "add_respect", "npcId": "candy", "amount": 10 },
@@ -69,7 +69,7 @@
                 "objective": "WIPE THE BACKUP REEL AT THE SPRAY BAY (OPTIONAL)",
                 "marker": "goto",
                 "at": { "type": "tile", "tx": 32, "ty": 72 },
-                "radiusPx": 100,
+                "radiusPx": 240,
                 "timerSec": 60,
                 "requiredVehicle": "any",
                 "optional": true,
@@ -94,7 +94,7 @@
                 "objective": "BRING THE TAPE TO MAMA VELVET",
                 "marker": "goto",
                 "at": { "type": "landmark", "id": "hub:velvet-lounge" },
-                "radiusPx": 120,
+                "radiusPx": 240,
                 "onStart": [
                     { "type": "set_flag", "key": "act1.tape_to_velvet", "value": 1 },
                     { "type": "add_respect", "npcId": "mama_velvet", "amount": 10 }

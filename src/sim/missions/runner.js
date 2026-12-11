@@ -62,9 +62,12 @@ const spawnAll = (step) => {
 // The handle the tailing / escort steps watch when they name none: the ped an `npcId` step spawns for itself.
 const NPC_HANDLE = 'npc';
 const WALKER_STEPS = new Set(['follow_npc', 'escort']);
-// Steps whose marker stays on their own location instead of riding along with the target entity.
+// Steps whose marker stays on their own location instead of riding along with the target entity. A delivery / tow marks the
+// DESTINATION: riding along with the car you are driving would point at your own bumper and never show where to go.
 const FIXED_MARKER = new Set([
     'go_to',
+    'deliver_vehicle',
+    'tow_vehicle',
     'stunt_jump',
     'escort',
     'pickup_item',
