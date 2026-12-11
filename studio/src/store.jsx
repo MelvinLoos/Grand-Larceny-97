@@ -11,7 +11,9 @@ import { classify, getFile, isDirty, isMission, pathOf, pruneUi, rebase, swapFil
 const Ctx = createContext(null);
 export const useStudio = () => useContext(Ctx);
 
-export const fileKeys = (draft) => ['npcs', 'flags', 'factions', ...Object.keys(draft.missions).map((id) => `m:${id}`)];
+const REGISTRY_KEYS = ['npcs', 'flags', 'factions', 'world', 'favors'];
+export const fileKeys = (draft) => [...REGISTRY_KEYS, ...Object.keys(draft.missions).map((id) => `m:${id}`)];
+const registryEtags = (tags) => Object.fromEntries(REGISTRY_KEYS.map((k) => [k, tags[k]]));
 const HISTORY = 100;
 
 export const initial = {
@@ -219,7 +221,7 @@ export function StudioProvider({ children }) {
         if (!r.ok) return dispatch({ type: 'error', error: r.data?.error ?? `HTTP ${r.status}` });
         const { meta, ...draft } = r.data;
         const { etags: tags, ...world } = meta;
-        const etags = { npcs: tags.npcs, flags: tags.flags, factions: tags.factions };
+        const etags = registryEtags(tags);
         for (const [id, e] of Object.entries(tags.missions)) etags[`m:${id}`] = e;
         dispatch({ type: 'loaded', draft, etags, meta: world });
     }, []);
@@ -274,7 +276,7 @@ export function StudioProvider({ children }) {
             const r = await api.campaign();
             if (!r.ok) return;
             const tags = r.data.meta.etags;
-            const now = { npcs: tags.npcs, flags: tags.flags, factions: tags.factions };
+            const now = registryEtags(tags);
             for (const [id, e] of Object.entries(tags.missions)) now[`m:${id}`] = e;
             for (const key of new Set([...Object.keys(now), ...Object.keys(ref.current.etags)])) {
                 handleExternal({ key, etag: now[key] ?? null });
