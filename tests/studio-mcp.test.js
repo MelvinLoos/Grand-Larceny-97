@@ -800,3 +800,98 @@ describe('studio mcp: world consequences', () => {
         expect(audit.messages[0].content.text).toMatch(/consequence coverage/);
     });
 });
+
+describe('studio mcp: cutscene steps', () => {
+    const CUT = () => {
+        const m = NEW();
+        m.id = 'act2.cut';
+        m.steps.nodes.a = {
+            type: 'cutscene',
+            objective: 'OPENER',
+            durationSec: 10,
+            spawn: {
+                car: { entity: 'vehicle', model: 'blitz', at: { type: 'tile', tx: 28, ty: 30 }, angle: 0 },
+                goon: { entity: 'ped', model: 'gangster', at: { type: 'tile', tx: 30, ty: 30 } }
+            },
+            camera: [
+                { atSec: 0, target: { type: 'tile', tx: 28, ty: 30 }, zoom: 0.8 },
+                { atSec: 6, target: 'car', zoom: 1 },
+                { atSec: 9, target: 'player', zoom: 'auto' }
+            ],
+            beats: [
+                {
+                    atSec: 4,
+                    type: 'drive',
+                    handle: 'car',
+                    path: [
+                        { type: 'tile', tx: 34, ty: 30 },
+                        { type: 'tile', tx: 40, ty: 30 }
+                    ],
+                    speedPx: 300,
+                    then: 'cruise'
+                },
+                { atSec: 5, type: 'effects', effects: [{ type: 'set_flag', key: 'faction.volta', value: 1 }] },
+                { atSec: 5.5, type: 'seat_player', handle: 'car' }
+            ],
+            handoff: { player: 'car', effects: [{ type: 'set_wanted', stars: 1 }], retry: { tailSec: 2 } },
+            next: 'b'
+        };
+        return m;
+    };
+
+    it('studio://schema describes the cutscene: beats, easings, hand-off rules and a worked example', async () => {
+        const s = await resource('studio://schema');
+        expect(Object.keys(s.stepArchetypes)).toContain('cutscene');
+        expect(Object.keys(s.cutscene.beats)).toEqual(
+            expect.arrayContaining([
+                'caption',
+                'drive',
+                'walk',
+                'seat_player',
+                'gunfire',
+                'explode',
+                'despawn',
+                'effects'
+            ])
+        );
+        expect(s.cutscene.easings).toEqual(['linear', 'in', 'out', 'inOut']);
+        expect(s.cutscene.handoffRules.join(' ')).toMatch(/EVERY exit path/);
+        expect(s.cutscene.example.handoff.effects[0].type).toBe('lift_bridge');
+        expect(Object.keys(s.effectTypes)).toContain('lift_bridge');
+        expect(s.cutscene.forbiddenOnStep).toContain('timerSec');
+    });
+
+    it('upsert_mission accepts a cutscene and a beat set_flag shows up in the consequence lineage', async () => {
+        const r = await call('upsert_mission', { mission: CUT() });
+        expect(r.ok).toBe(true);
+        expect(codes(r.issues.errors)).toEqual([]);
+        const m = await call('get_mission', { id: 'act2.cut' });
+        const rules = m.consequences.activates.map((a) => `${a.collection}/${a.id}`);
+        expect(rules).toContain('checkpoints/harbor-bridge-70-east'); // set by a beat effect, found all the same
+        expect((await json('missions/act2.cut.json')).steps.nodes.a.beats).toHaveLength(3);
+    });
+
+    it('patch_mission_graph upsert_step replaces a cutscene, and bad ones come back with cutscene-* issues (saved as a draft)', async () => {
+        await call('upsert_mission', { mission: CUT() });
+        const bad = CUT().steps.nodes.a;
+        bad.beats[0].atSec = 99;
+        bad.timerSec = 5;
+        const r = await call('patch_mission_graph', {
+            missionId: 'act2.cut',
+            ops: [{ op: 'upsert_step', id: 'a', step: bad }]
+        });
+        expect(r.ok).toBe(true);
+        expect(codes(r.issues.errors)).toEqual(expect.arrayContaining(['cutscene-bad-time', 'cutscene-modifier']));
+        expect((await json('missions/act2.cut.json')).steps.nodes.a.timerSec).toBe(5);
+    });
+
+    it("analyze_campaign_footprint counts a cutscene's camera points and every waypoint of its paths", async () => {
+        const before = await call('analyze_campaign_footprint', {});
+        await call('upsert_mission', { mission: CUT() });
+        const after = await call('analyze_campaign_footprint', {});
+        const sum = (f, k) => Object.values(f.byBorough).reduce((n, b) => n + b[k], 0);
+        expect(sum(after, 'cameraPoints') - sum(before, 'cameraPoints')).toBe(2); // the tile target and the car's spawn
+        expect(sum(after, 'pathPoints') - sum(before, 'pathPoints')).toBe(3); // spawn + 2 waypoints
+        expect(sum(after, 'spawns') - sum(before, 'spawns')).toBe(2);
+    });
+});

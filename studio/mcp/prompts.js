@@ -42,7 +42,7 @@ export function registerPrompts(server, ctx) {
                     `Contacts: ${j(giver.map((n) => ({ id: n.id, name: n.name, role: n.role, faction: n.faction })))}\n` +
                     `Registered flags: ${j(Object.keys(roster.flags))}\n` +
                     `Existing missions: ${j(ov.missions.map((m) => ({ id: m.id, title: m.title, act: m.act, borough: m.borough, giverId: m.giverId, requires: m.requires })))}\n\n` +
-                    `Pitch: title, giver, borough + 2-4 landmarks, the beat-by-beat steps (archetypes from studio://schema), the choice or consequence that sets a flag, what unlocks it, and the physical / systemic fallout of that flag (a scar or cut-through, a compromised service, a dispatch change, an NPC relocation, a Rolodex favor): after the mission exists, run the design_mission_consequences prompt for it. Ground every place in the list above; verify tiles with query_city_map, then create it with upsert_mission as status "draft" and fix whatever the returned issues say.`
+                    `Pitch: title, giver, borough + 2-4 landmarks, the beat-by-beat steps (archetypes from studio://schema; a "cutscene" step can open the job with a rolling hand-off or stage an on-camera consequence reveal, see its worked example in the schema), the choice or consequence that sets a flag, what unlocks it, and the physical / systemic fallout of that flag (a scar or cut-through, a compromised service, a dispatch change, an NPC relocation, a Rolodex favor): after the mission exists, run the design_mission_consequences prompt for it. Ground every place in the list above; verify tiles with query_city_map, then create it with upsert_mission as status "draft" and fix whatever the returned issues say.`
             );
         }
     );
