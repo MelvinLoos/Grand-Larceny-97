@@ -4,7 +4,7 @@ import { etagArg, fail, graphId, obj } from '../util.js';
 
 // npcs.json / flags.json / factions.json are each one file: a tool reads it, changes one entry and writes it back with the
 // etag of the version it read (so a concurrent edit makes the write fail instead of being clobbered).
-async function edit(ctx, { kind, coll, id, value, merge, remove, etag }) {
+export async function edit(ctx, { kind, coll, id, value, merge, remove, etag }) {
     const current = await ctx.store.read(kind);
     if (!current) return fail('not-found', { message: `${kind}.json is missing` });
     if (etag && etag !== current.etag)
@@ -32,7 +32,7 @@ export function registerRegistryTools(server, ctx) {
         {
             title: 'Add, change or remove an NPC',
             description:
-                'Write one NPC in npcs.json: { name, role, color, faction, portrait, moods[], voice{f0,f1,vowel[2],gain,every,rate}, defaultLocation (LocationRef|null), schedule[{startHour,endHour,location,activity}] }. merge:true shallow-merges into the existing NPC; remove:true deletes it. The delta lists the missions a removal breaks. Read studio://campaign/roster for the existing ones (valid moods, portrait art on disk).',
+                'Write one NPC in npcs.json: { name, role, color, faction, portrait, moods[], voice{f0,f1,vowel[2],gain,every,rate}, defaultLocation (LocationRef|null), schedule[{startHour,endHour,location,activity,when?}] } (a schedule entry with a `when` Condition is a story branch: the first entry whose hours AND condition hold wins, so an NPC can relocate after a mission; entries without `when` must not overlap) }. merge:true shallow-merges into the existing NPC; remove:true deletes it. The delta lists the missions a removal breaks. Read studio://campaign/roster for the existing ones (valid moods, portrait art on disk).',
             inputSchema: z.object({
                 id: graphId,
                 npc: obj.optional(),

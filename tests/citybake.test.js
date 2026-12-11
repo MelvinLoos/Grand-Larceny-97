@@ -63,8 +63,17 @@ describe('studio map helpers', () => {
             defaultLocation: home,
             schedule: [{ startHour: 9, endHour: 21, location: work, activity: 'work' }]
         };
-        expect(npcRefAt(npc, 10)).toEqual({ ref: work, activity: 'work' });
-        expect(npcRefAt(npc, 22).ref).toBe(home);
+        expect(npcRefAt(npc, 10)).toEqual({ ref: work, activity: 'work', branch: 'scheduled' });
+        expect(npcRefAt(npc, 22)).toMatchObject({ ref: home, branch: 'default' });
+        // a story branch needs a context in which its condition holds
+        const away = { type: 'landmark', id: 'away' };
+        const story = {
+            defaultLocation: home,
+            schedule: [{ startHour: 0, endHour: 0, location: away, when: { type: 'flag', key: 'burned' } }]
+        };
+        expect(npcRefAt(story, 10).ref).toBe(home);
+        expect(npcRefAt(story, 10, { flags: {} }).ref).toBe(home);
+        expect(npcRefAt(story, 10, { flags: { burned: 1 } })).toMatchObject({ ref: away, branch: 'conditional' });
     });
 
     it('missionFootprint lists every location a mission uses', async () => {

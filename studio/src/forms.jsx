@@ -6,6 +6,7 @@ import {
     MARKERS,
     MOODS
 } from '@game/sim/missions/schema.js';
+import { VEHICLE_MODELS } from '@game/sim/consequences/schema.js';
 import { createContext, useContext } from 'react';
 import { useStudio } from './store.jsx';
 import { useUi } from './ui.jsx';
@@ -121,8 +122,9 @@ export function LocationEditor({ value, onChange }) {
     const set = (patch) => onChange({ ...v, ...patch });
     const switchType = (type) => {
         if (type === 'landmark') onChange({ type, id: meta.spotIds[0] });
-        else if (type === 'tile') onChange({ type, tx: 48, ty: 48 });
-        else if (type === 'rect') onChange({ type, x0: 40, y0: 40, x1: 44, y1: 44 });
+        // (48, 48) is the river: a fresh location there warns loc-solid at once. (28, 30) is a plain avenue tile.
+        else if (type === 'tile') onChange({ type, tx: 28, ty: 30 });
+        else if (type === 'rect') onChange({ type, x0: 27, y0: 30, x1: 29, y1: 30 });
         else onChange({ type, id: npcIds[0] ?? '' });
     };
     const max = meta.mapSize - 1;
@@ -203,6 +205,8 @@ export function FieldInput({ name, desc, value, onChange, refs }) {
             return <EffectsEditor value={value ?? []} onChange={onChange} />;
         case 'npcId':
             return <Select value={value} onChange={onChange} options={refs.npcIds} empty="(pick an NPC)" />;
+        case 'vehicle':
+            return <Select value={value} onChange={onChange} options={VEHICLE_MODELS} empty="(pick a model)" />;
         case 'flagKey':
             return <Select value={value} onChange={onChange} options={refs.flagKeys} empty="(pick a flag)" />;
         case 'missionId':

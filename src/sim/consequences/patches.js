@@ -18,7 +18,34 @@ let pending = false;
 export const baselineOf = (/** @type {number} */ i) => baseline.get(i);
 export const patchesPending = () => pending;
 
+/** @type {Map<number,string>} */
+let serviceDecals = new Map();
+
+/**
+ * Decals that mark a compromised service (not a tile change): tape on a seized safehouse, scorch on a burned one. Same
+ * worldOverlay + tileDirty path as a patch, so the ground page, the radar and the fold-out map all show it.
+ * @param {Map<number,string>} want tile index -> decal
+ */
+export function syncServiceDecals(want) {
+    let changed = false;
+    for (const [i] of serviceDecals) {
+        if (want.has(i)) continue;
+        worldOverlay.delete(i);
+        tileDirty.tiles.add(i);
+        changed = true;
+    }
+    for (const [i, d] of want) {
+        if (worldOverlay.get(i) === d) continue;
+        worldOverlay.set(i, d);
+        tileDirty.tiles.add(i);
+        changed = true;
+    }
+    serviceDecals = new Map(want);
+    if (changed) tileDirty.version++;
+}
+
 export function resetPatches() {
+    serviceDecals = new Map();
     baseline.clear();
     appliedSig = '';
     pending = false;

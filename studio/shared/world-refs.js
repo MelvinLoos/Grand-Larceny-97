@@ -1,4 +1,4 @@
-import { inTimeWindow } from '../../src/sim/missions/conditions.js';
+import { evalCondition, inTimeWindow } from '../../src/sim/missions/conditions.js';
 
 // Pure LocationRef / schedule helpers shared by the Studio map and the MCP footprint analysis. No DOM, no game state.
 
@@ -16,9 +16,14 @@ export function refTile(ref, world, npcs, depth = 0) {
 }
 
 /** Where an NPC stands at `hour`: the schedule entry covering it, else its default location. */
-export function npcRefAt(npc, hour) {
-    const hit = (npc?.schedule ?? []).find((s) => inTimeWindow(hour, s.startHour, s.endHour));
-    return hit ? { ref: hit.location, activity: hit.activity } : { ref: npc?.defaultLocation, activity: null };
+export function npcRefAt(npc, hour, ctx = null) {
+    // an entry with a `when` is a story branch: it needs `ctx` (flags, completed missions...) and the condition to hold
+    const hit = (npc?.schedule ?? []).find(
+        (s) => inTimeWindow(hour, s.startHour, s.endHour) && (!s.when || (ctx !== null && evalCondition(s.when, ctx)))
+    );
+    return hit
+        ? { ref: hit.location, activity: hit.activity, branch: hit.when ? 'conditional' : 'scheduled' }
+        : { ref: npc?.defaultLocation, activity: null, branch: 'default' };
 }
 
 const STEP_COLORS = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#9775fa', '#f783ac'];

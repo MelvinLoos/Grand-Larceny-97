@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStudio } from './store.jsx';
 import { useUi } from './ui.jsx';
-import { loadWorld, missionFootprint, npcRefAt, refTile } from './world.js';
+import { applySimulation, loadWorld, missionFootprint, npcRefAt, refTile, simCtx, simulateWorld } from './world.js';
 
 // --- MAP DRAWER: the baked game city + landmark / mission-footprint / NPC overlays, and the click-to-pick tool ---
 const SNAP_TILES = 1.5;
@@ -17,10 +17,21 @@ export function MapPanel() {
     const [hover, setHover] = useState(null);
     const [drag, setDrag] = useState(null); // { a:{tx,ty}, b:{tx,ty} } while shift-dragging a rect
     const cv = useRef(null);
+    const [simEv, setSimEv] = useState(null); // the world rules for the simulated story state (null = simulation off)
+    const [rev, setRev] = useState(0); // bumps when the simulation re-baked the map
 
     useEffect(() => {
         loadWorld().then(setWorld, (e) => setErr(String(e?.message ?? e)));
     }, []);
+
+    // Simulate Flags: patch the Studio's own grid with what the world rules do in the picked story state, re-bake once.
+    // Turning it off syncs with no patches, which puts every tile back and re-bakes the clean map.
+    useEffect(() => {
+        if (!world) return;
+        const ev = ui.sim.on ? simulateWorld(world, draft, ui.sim, ui.hourOn ? ui.hour : 12) : null;
+        if (applySimulation(world, draft, ev)) setRev((r) => r + 1);
+        setSimEv(ev);
+    }, [world, ui.sim, draft.world, draft.favors, ui.hour, ui.hourOn]);
 
     // keep the whole city inside the panel (never cropped) however the window is sized
     useEffect(() => {
@@ -81,9 +92,11 @@ export function MapPanel() {
             g.fillStyle = '#14130f';
             g.fillText(p.label, t.tx * PX + 7, t.ty * PX + 4);
         }
-        if (ui.hourOn) {
+        if (simEv) drawBadges(g, world, draft, simEv);
+        if (ui.hourOn || ui.sim.on) {
+            const ctx = ui.sim.on ? simCtx(ui.sim, ui.hourOn ? ui.hour : 12) : null;
             for (const [id, n] of Object.entries(npcs ?? {})) {
-                const { ref, activity } = npcRefAt(n, ui.hour);
+                const { ref, activity } = npcRefAt(n, ui.hourOn ? ui.hour : 12, ctx);
                 const t = refTile(ref, world, npcs);
                 if (!t) continue;
                 g.fillStyle = n.color || '#fff';
@@ -114,7 +127,21 @@ export function MapPanel() {
             g.lineWidth = 2;
             g.strokeRect(hover.tx * PX, hover.ty * PX, PX, PX);
         }
-    }, [world, ui.mapOpen, prints.length, JSON.stringify(prints), npcs, ui.hour, ui.hourOn, hover, drag, zoom >= 0.9]);
+    }, [
+        world,
+        ui.mapOpen,
+        prints.length,
+        JSON.stringify(prints),
+        npcs,
+        ui.hour,
+        ui.hourOn,
+        ui.sim,
+        simEv,
+        rev,
+        hover,
+        drag,
+        zoom >= 0.9
+    ]);
 
     const tileAt = (e) => {
         const r = cv.current.getBoundingClientRect();
@@ -209,4 +236,59 @@ export function MapPanel() {
             </div>
         </section>
     );
+}
+
+const MODE_BADGE = {
+    trap: 'TRAP',
+    extort: 'EXTORT',
+    seized: 'SEIZED',
+    burned: 'BURNED',
+    supply: 'SUPPLY',
+    export: 'EXPORT'
+};
+
+function badge(g, text, x, y, color) {
+    g.font = 'bold 10px sans-serif';
+    const w = g.measureText(text).width + 8;
+    g.fillStyle = color;
+    g.fillRect(x - w / 2, y - 16, w, 14);
+    g.fillStyle = '#fff';
+    g.fillText(text, x - w / 2 + 4, y - 5);
+}
+
+/** What the simulated story state does to the services, gates, checkpoints and payphones, drawn on the map. */
+function drawBadges(g, world, draft, ev) {
+    const { PX, catalogue } = world;
+    for (const [id, st] of Object.entries(ev.services)) {
+        const s = catalogue.services.find((x) => x.id === id);
+        if (!s) continue;
+        const parts = st.modes.map((m) => MODE_BADGE[m] ?? m);
+        if (st.stingEveryN) parts.push(`STING/${st.stingEveryN}`);
+        badge(g, parts.join('+'), (s.tx + 0.5) * PX, s.ty * PX, '#c2410c');
+    }
+    for (const id of ev.checkpoints) {
+        const at = draft.world.checkpoints[id]?.at;
+        if (!at) continue;
+        const row = at.bridge ? Number(String(at.bridge).split(':')[1]) : at.ty;
+        const tx = at.bridge ? (at.side === 'west' ? 46 : 50) : at.tx;
+        badge(g, 'CHECKPOINT', (tx + 0.5) * PX, row * PX, '#1d4ed8');
+    }
+    for (const [id, gate] of Object.entries(ev.gates)) {
+        const at = draft.world.gates[id]?.at;
+        if (at && (gate.open || gate.hostile))
+            badge(
+                g,
+                gate.hostile ? 'GUARDS' : 'OPEN GATE',
+                ((at.x0 + at.x1) / 2 + 0.5) * PX,
+                at.y0 * PX,
+                gate.hostile ? '#b91c1c' : '#15803d'
+            );
+    }
+    for (const ph of catalogue.payphones) {
+        const n = ev.favors.unlocked.filter((id) => {
+            const p = draft.favors.favors[id]?.phones;
+            return !p || p.includes(ph.id);
+        }).length;
+        if (n) badge(g, `PHONE x${n}`, (ph.tx + 0.5) * PX, ph.ty * PX, '#7c3aed');
+    }
 }

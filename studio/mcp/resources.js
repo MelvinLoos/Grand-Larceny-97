@@ -1,3 +1,4 @@
+import { consequencesResource } from './consequences.js';
 import { describeSchema, roster } from './digest.js';
 import { spots } from './map.js';
 import { BOROUGHS } from './map.js';
@@ -42,6 +43,17 @@ export function registerResources(server, ctx) {
             mimeType: 'application/json'
         },
         (uri) => json(uri, { count: spots().length, spots: spots() })
+    );
+    server.registerResource(
+        'world-consequences',
+        'studio://world/consequences',
+        {
+            title: 'World consequences',
+            description:
+                'Everything a world.json / favors.json rule can target (safehouses, Spray-B-Gone and bomb bays, gun shops, compounds, bascule bridges, parking lots, payphones, vehicle models) with its tile and borough, plus the current world and favors definitions, their etags and issues.',
+            mimeType: 'application/json'
+        },
+        async (uri) => json(uri, await consequencesResource(ctx))
     );
     server.registerResource(
         'campaign-roster',

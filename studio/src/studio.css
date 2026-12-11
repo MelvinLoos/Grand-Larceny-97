@@ -42,6 +42,7 @@ code {
 }
 header {
     display: flex;
+    flex-wrap: wrap; /* the simulate / hour controls may not push Save off a narrow window */
     gap: 8px;
     align-items: center;
     padding: 6px 10px;
@@ -688,4 +689,25 @@ th {
 .external .row {
     gap: 8px;
     align-items: center;
+}
+
+.scrub {
+    position: relative;
+}
+.simpop {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 30;
+    margin-top: 6px;
+    min-width: 180px;
+    max-height: 320px;
+    overflow: auto;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
 }

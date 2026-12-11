@@ -10,6 +10,7 @@ import {
     StepInspector
 } from './Inspector.jsx';
 import { FactionsView, FlagsView, NpcsView } from './Registries.jsx';
+import { FavorsView, WorldView } from './World.jsx';
 import { ENTRY_ID, dialogueGraph, macroGraph, stepGraph } from './graph.js';
 import { addNext, addRequirement, freshId, removeNext, removeRequirement } from './ops.js';
 import { MapPanel } from './MapPanel.jsx';
@@ -464,6 +465,61 @@ function MapToggle() {
     );
 }
 
+// Simulate Flags: pick a story state (flags set, missions done) and the map previews what the world rules do with it.
+function SimPicker() {
+    const ui = useUi();
+    const { draft } = useStudio();
+    const [open, setOpen] = useState(false);
+    const { sim } = ui;
+    const flags = Object.keys(draft.flags.flags);
+    const missions = Object.keys(draft.missions);
+    const toggleFlag = (k, on) => ui.setSim({ ...sim, flags: { ...sim.flags, [k]: on ? 1 : 0 } });
+    const toggleDone = (id, on) =>
+        ui.setSim({ ...sim, completed: on ? [...sim.completed, id] : sim.completed.filter((x) => x !== id) });
+    return (
+        <span className="scrub" data-testid="sim-picker">
+            <label>
+                <input
+                    type="checkbox"
+                    data-testid="sim-on"
+                    checked={sim.on}
+                    onChange={(e) => ui.setSim({ ...sim, on: e.target.checked })}
+                />{' '}
+                simulate flags
+            </label>
+            <button className="mini" onClick={() => setOpen(!open)} aria-expanded={open}>
+                {open ? 'hide' : 'pick'}
+            </button>
+            {open && (
+                <div className="simpop" data-testid="sim-pop">
+                    <b>flags</b>
+                    {flags.map((k) => (
+                        <label key={k} className="check">
+                            <input
+                                type="checkbox"
+                                checked={!!sim.flags[k]}
+                                onChange={(e) => toggleFlag(k, e.target.checked)}
+                            />{' '}
+                            {k}
+                        </label>
+                    ))}
+                    <b>missions done</b>
+                    {missions.map((id) => (
+                        <label key={id} className="check">
+                            <input
+                                type="checkbox"
+                                checked={sim.completed.includes(id)}
+                                onChange={(e) => toggleDone(id, e.target.checked)}
+                            />{' '}
+                            {id}
+                        </label>
+                    ))}
+                </div>
+            )}
+        </span>
+    );
+}
+
 // 00-23: NPCs stand where their schedule puts them, missions whose time_window is shut dim, gated choices show a clock.
 function HourScrubber() {
     const ui = useUi();
@@ -511,7 +567,9 @@ export function App() {
         ['macro', 'Campaign'],
         ['npcs', 'NPCs'],
         ['flags', 'Flags'],
-        ['factions', 'Factions']
+        ['factions', 'Factions'],
+        ['world', 'World'],
+        ['favors', 'Favors']
     ];
     return (
         <div className="app">
@@ -540,6 +598,7 @@ export function App() {
                 <NewMission />
                 <MapToggle />
                 <HourScrubber />
+                <SimPicker />
                 <span className="spacer" />
                 <button onClick={undo} disabled={!past.length} title="Ctrl+Z">
                     Undo
@@ -568,6 +627,8 @@ export function App() {
                     {view.mode === 'npcs' && <NpcsView />}
                     {view.mode === 'flags' && <FlagsView />}
                     {view.mode === 'factions' && <FactionsView />}
+                    {view.mode === 'world' && <WorldView />}
+                    {view.mode === 'favors' && <FavorsView />}
                 </div>
                 {(view.mode === 'macro' || view.mode === 'mission') && (
                     <aside className="inspector">

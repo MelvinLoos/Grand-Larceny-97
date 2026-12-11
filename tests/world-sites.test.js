@@ -204,3 +204,72 @@ describe('forceBridge', () => {
         void MAP_SIZE;
     }, 60000);
 });
+
+describe('closing gates and compromised safehouses', () => {
+    it('a closing gate waits while a car is stopped inside it, then solidifies once it leaves', async () => {
+        const t = await setup({
+            gates: { g: { label: 'g', compound: 'precinct-east', at: GATE_AT, whenOpen: FLAG } }
+        });
+        t.on();
+        tick(t);
+        expect(t.sim.state.mapGrid[20][4]).toBe(T_ALLEY);
+        const car = t.sim.entities.createCar('hellcrab', 4.5 * TILE, 20.5 * TILE, 0, 'parked');
+        t.sim.entities.addCar(car);
+        t.story.setFlag('x', 0);
+        tick(t);
+        expect(t.sim.state.mapGrid[20][4]).toBe(T_ALLEY); // not walled in on top of the car
+        tick(t, 5);
+        expect(t.sim.state.mapGrid[20][4]).toBe(T_ALLEY);
+        car.x = 30 * TILE; // driven away
+        tick(t);
+        expect(t.sim.state.mapGrid[20][4]).toBe(T_BLDG);
+    });
+
+    it('a seized safehouse gets tape and a burned one scorch on its entrance, and both clear again', async () => {
+        const t = await setup({
+            serviceRules: {
+                a: { label: 'a', when: FLAG, target: { id: 'safehouse:sh-harbor' }, mode: 'seized' },
+                b: { label: 'b', when: FLAG, target: { id: 'safehouse:sh-midtown' }, mode: 'burned' }
+            }
+        });
+        const grid = await import('../src/world/grid.js');
+        const { SAFEHOUSE_DEFS } = await import('../src/safehouses.js');
+        const at = (id) => {
+            const [tx, ty] = SAFEHOUSE_DEFS.find((d) => d.id === id).tiles[0];
+            return ty * MAP_SIZE + tx;
+        };
+        tick(t);
+        expect(grid.worldOverlay.size).toBe(0);
+        t.on();
+        tick(t);
+        expect(grid.worldOverlay.get(at('sh-harbor'))).toBe('tape');
+        expect(grid.worldOverlay.get(at('sh-midtown'))).toBe('scorch');
+        expect(grid.tileDirty.version).toBeGreaterThan(0);
+        t.story.setFlag('x', 0);
+        tick(t);
+        expect(grid.worldOverlay.size).toBe(0);
+    });
+
+    it('checkpoint cops stand a tile clear of every lane when there is room', async () => {
+        const t = await setup({
+            checkpoints: { c: { label: 'c', when: FLAG, at: { tx: 10, ty: 22 }, scan: ['wanted'], heat: 1 } }
+        });
+        t.sim.state.player.x = 10.5 * TILE;
+        t.sim.state.player.y = 22.5 * TILE;
+        t.on();
+        tick(t, 2);
+        const cops = t.sim.state.peds.filter((p) => p.checkpoint);
+        expect(cops.length).toBe(2);
+        for (const p of cops) {
+            for (const [dx, dy] of [
+                [1, 0],
+                [-1, 0],
+                [0, 1],
+                [0, -1]
+            ]) {
+                const tt = t.sim.city.tileAtWorld(p.x + dx * TILE * 0.5, p.y + dy * TILE * 0.5);
+                expect([3, 4, 5]).not.toContain(tt);
+            }
+        }
+    });
+});

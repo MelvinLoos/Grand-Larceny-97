@@ -1,5 +1,5 @@
 import { isSolidAt, tileAtWorld } from '../../city.js';
-import { TILE, T_ROAD_H, T_ROAD_V, T_ROAD_X } from '../../config.js';
+import { MAP_SIZE, TILE, T_ROAD_H, T_ROAD_V, T_ROAD_X } from '../../config.js';
 import { freePed, newPed } from '../../ecs/peds.js';
 import { showPager } from '../../feedback.js';
 import { trickleHeat } from '../../heat.js';
@@ -10,7 +10,9 @@ import { RIVER } from '../../river.js';
 import { simClock } from '../clock.js';
 import { missionPedFields } from '../missions/peds.js';
 import { defs } from './data.js';
-import { activeApb, currentWorld } from './world.js';
+import { syncServiceDecals } from './patches.js';
+import { activeApb, boroughAtPoint, currentWorld, serviceState } from './world.js';
+import { SAFEHOUSE_DEFS } from '../../safehouses.js';
 
 // --- GATE GUARDS AND BRIDGE CHECKPOINTS (runtime) ---
 // Both are placed with hash01 only (never simRand) and only exist while their rule is active and the player is near. Cops of a
@@ -49,7 +51,27 @@ function release(/** @type {string} */ key) {
     crews.delete(key);
 }
 
+/** Entrance art for a compromised safehouse: crime-scene tape when seized, scorch when burned. */
+let decalsFor = null;
+function syncSafehouseDecals(cur) {
+    if (cur === decalsFor) return;
+    decalsFor = cur;
+    const want = new Map();
+    for (const def of SAFEHOUSE_DEFS) {
+        const [tx, ty] = def.tiles[0];
+        const st = serviceState({
+            id: `safehouse:${def.id}`,
+            kind: 'safehouse',
+            borough: boroughAtPoint((tx + 0.5) * TILE, (ty + 0.5) * TILE)
+        });
+        const decal = st?.modes.includes('burned') ? 'scorch' : st?.modes.includes('seized') ? 'tape' : null;
+        if (decal) want.set(ty * MAP_SIZE + tx, decal);
+    }
+    syncServiceDecals(want);
+}
+
 export function resetSites() {
+    decalsFor = null;
     for (const key of [...crews.keys()]) release(key);
     lastScan.clear();
 }
@@ -67,12 +89,36 @@ function spotsAround(
     const ring = [];
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) ring.push([dx, dy]);
     ring.sort((p, q) => p[0] ** 2 + p[1] ** 2 - (q[0] ** 2 + q[1] ** 2) || p[1] - q[1] || p[0] - q[0]);
-    for (let k = 0; k < ring.length && out.length < n; k++) {
-        const x = cx + ring[k][0] * TILE + (hash01(seed, 5 + k, 1) - 0.5) * TILE * 0.5;
-        const y = cy + ring[k][1] * TILE + (hash01(seed, 7 + k, 1) - 0.5) * TILE * 0.5;
+    // Two passes: first spots a full tile clear of every lane (out of reach of turning traffic and its swept path), then, only
+    // if the surroundings are cramped, any open non-lane spot. A post that traffic runs down stops scanning for good.
+    const isLane = (x, y) => {
         const t = tileAtWorld(x, y);
-        if (isSolidAt(x, y, 8) || t === T_ROAD_H || t === T_ROAD_V || t === T_ROAD_X) continue;
-        out.push({ x, y });
+        return t === T_ROAD_H || t === T_ROAD_V || t === T_ROAD_X;
+    };
+    const clearOfLanes = (x, y) => {
+        for (const [dx, dy] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+            [1, 1],
+            [-1, -1],
+            [1, -1],
+            [-1, 1]
+        ])
+            if (isLane(x + dx * TILE * 0.5, y + dy * TILE * 0.5)) return false;
+        return true;
+    };
+    for (const deep of [true, false]) {
+        for (let k = 0; k < ring.length && out.length < n; k++) {
+            // deep spots stand at the tile centre; the jitter only applies where there is room for it
+            const j = deep ? 0.2 : 0.5;
+            const x = cx + ring[k][0] * TILE + (hash01(seed, 5 + k, 1) - 0.5) * TILE * j;
+            const y = cy + ring[k][1] * TILE + (hash01(seed, 7 + k, 1) - 0.5) * TILE * j;
+            if (isSolidAt(x, y, 8) || isLane(x, y) || out.some((o) => Math.hypot(o.x - x, o.y - y) < 40)) continue;
+            if (deep && !clearOfLanes(x, y)) continue;
+            out.push({ x, y });
+        }
     }
     return out;
 }
@@ -95,6 +141,7 @@ function post(
 
 export function updateSites() {
     const cur = currentWorld();
+    syncSafehouseDecals(cur);
     const wanted = new Set();
 
     // gate guards: armed, hostile, posted on the apron beside an allied-closed gate while whenHostile holds

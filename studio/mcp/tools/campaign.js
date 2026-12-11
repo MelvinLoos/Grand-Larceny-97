@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { buildCampaign } from '../../../src/sim/missions/load.js';
 import { renderStoryline } from '../../../scripts/lib/storyline.mjs';
+import { lineage, orphanRules } from '../consequences.js';
 import { overview } from '../digest.js';
 import { bucket, fail, missionId, obj, ok } from '../util.js';
 
@@ -19,7 +20,12 @@ export function registerCampaignTools(server, ctx) {
         },
         async () => {
             const { raw, etags } = await ctx.store.readAll();
-            return ok(overview(raw, etags, await ctx.store.validate(raw)));
+            const ov = overview(raw, etags, await ctx.store.validate(raw));
+            for (const m of ov.missions) {
+                const l = lineage(raw, raw.missions[m.id]);
+                m.consequenceCount = l.activates.length + l.revokes.length;
+            }
+            return ok({ ...ov, orphanRules: orphanRules(raw) });
         }
     );
 
@@ -40,7 +46,15 @@ export function registerCampaignTools(server, ctx) {
                     hint: 'get_campaign_overview lists the ids'
                 });
             const issues = under(await ctx.issuesNow(), `/missions/${id}`);
-            return ok({ ok: true, mission: f.value, etag: f.etag, issues: bucket(issues) });
+            const { raw } = await ctx.store.readAll();
+            return ok({
+                ok: true,
+                mission: f.value,
+                etag: f.etag,
+                issues: bucket(issues),
+                // world rules, favors and NPC schedule branches this mission's flags / completion can switch on or off
+                consequences: lineage(raw, f.value)
+            });
         }
     );
 

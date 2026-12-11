@@ -5,18 +5,18 @@ import { expect, test } from '@playwright/test';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const MISSION = fileURLToPath(new URL('../src/data/missions/act1.pinkslip.json', import.meta.url));
-let original;
+const FILES = ['missions/act1.pinkslip.json', 'world.json', 'favors.json', 'npcs.json'].map((f) =>
+    fileURLToPath(new URL(`../src/data/${f}`, import.meta.url))
+);
+let originals;
 
-// The save test really writes src/data; whatever happens, the file goes back byte for byte.
+// The save tests really write src/data; whatever happens, every file goes back byte for byte.
+const restore = () => FILES.forEach((f, i) => writeFileSync(f, originals[i]));
 test.beforeAll(() => {
-    original = readFileSync(MISSION);
+    originals = FILES.map((f) => readFileSync(f));
 });
-test.afterEach(() => {
-    writeFileSync(MISSION, original); // every test starts from the shipped file
-});
-test.afterAll(() => {
-    writeFileSync(MISSION, original);
-});
+test.afterEach(restore); // every test starts from the shipped files
+test.afterAll(restore);
 
 async function openPinkslip(page) {
     await page.goto('/');
@@ -173,4 +173,105 @@ test('saving from the Studio does not flash a notice for its own write', async (
     await page.waitForTimeout(800); // longer than the watcher's debounce: the echo has arrived by now
     await expect(page.getByTestId('external-change')).toHaveCount(0);
     await expect(page.getByTestId('save')).not.toContainText('(');
+});
+
+test('World tab: pick a rect with Shift+drag, see it judged legal, save it, and the favors tab round-trips', async ({
+    page
+}) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'World', exact: true }).click();
+    await expect(page.getByTestId('world-view')).toBeVisible();
+    // the shipped scar is a legal rubble alley
+    await page.getByRole('button', { name: 'hookline-scar', exact: true }).click();
+    await expect(page.getByTestId('verdict')).toContainText('legal');
+    // a new patch, its rect picked on the map with Shift+drag over the block-centre row (3..5, 20)
+    await page.getByLabel('new patches id').fill('e2e-scar');
+    await page.getByRole('button', { name: '+ add' }).first().click();
+    await page.getByTestId('pick-rect').click();
+    const map = page.getByTestId('map-canvas');
+    await expect(map).toBeVisible({ timeout: 30_000 });
+    const box = await map.boundingBox();
+    const at = (tx, ty) => [box.x + ((tx + 0.5) / 96) * box.width, box.y + ((ty + 0.5) / 96) * box.height];
+    const [x0, y0] = at(3, 20);
+    const [x1, y1] = at(5, 20);
+    await page.keyboard.down('Shift');
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    await page.mouse.move(x1, y1, { steps: 6 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await page.getByTestId('map-panel').getByRole('button', { name: '✕' }).click();
+    await expect(page.getByLabel(/^x0 \[tile\]/)).toHaveValue('3');
+    await expect(page.getByLabel(/^x1 \[tile\]/)).toHaveValue('5');
+    await expect(page.getByTestId('verdict')).toContainText('legal');
+    // an illegal rect (a road tile) is called out
+    await page.getByLabel(/^x0 \[tile\]/).fill('2');
+    await expect(page.getByTestId('verdict')).toContainText(/rubble_alley|road/);
+    await page.getByLabel(/^x0 \[tile\]/).fill('3');
+    await page.getByTestId('save').click();
+    await expect(page.getByTestId('message')).toContainText('Saved');
+    expect(JSON.parse(readFileSync(FILES[1], 'utf8')).patches['e2e-scar'].rect).toEqual({
+        x0: 3,
+        y0: 20,
+        x1: 5,
+        y1: 20
+    });
+    // favors
+    await page.getByRole('button', { name: 'Favors', exact: true }).click();
+    await expect(page.getByTestId('favors-view')).toBeVisible();
+    await page.getByRole('button', { name: 'volta-clean-car', exact: true }).click();
+    await page.getByLabel('cost').first().fill('2500');
+    await page.getByTestId('save').click();
+    await expect(page.getByTestId('message')).toContainText('Saved');
+    expect(JSON.parse(readFileSync(FILES[2], 'utf8')).favors['volta-clean-car'].cost).toBe(2500);
+    expect(errors).toEqual([]);
+});
+
+test('Simulate Flags: the cut-through appears on the map for the story state, and turning it off restores the clean map', async ({
+    page
+}) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/');
+    // the shipped alley is at (71..73, 52); sample its middle tile (PX = 20) with the map open
+    const map = page.getByTestId('map-canvas');
+    const pixel = async () => {
+        await page.getByTestId('map-toggle').click();
+        await expect(map).toBeVisible({ timeout: 30_000 });
+        const px = await map.evaluate((c) =>
+            Array.from(c.getContext('2d').getImageData(72 * 20 + 10, 52 * 20 + 10, 1, 1).data)
+        );
+        await page.getByTestId('map-panel').getByRole('button', { name: '✕' }).click();
+        return px;
+    };
+    const clean = await pixel();
+    // the simulation is switched in the header, the map (a centred panel) only shows it
+    await page.getByTestId('sim-picker').getByRole('button', { name: 'pick' }).click();
+    await page.getByTestId('sim-pop').getByLabel('act1.hookline').check();
+    await page.getByTestId('sim-picker').getByRole('button', { name: 'hide' }).click();
+    await page.getByTestId('sim-on').check();
+    await expect.poll(pixel).not.toEqual(clean); // rubble now
+    // the legality verdict still describes the city, not the simulated grid
+    await page.getByRole('button', { name: 'World', exact: true }).click();
+    await page.getByRole('button', { name: 'hookline-scar', exact: true }).click();
+    await expect(page.getByTestId('verdict')).toContainText('legal');
+    await page.getByTestId('sim-on').uncheck();
+    await expect.poll(pixel).toEqual(clean); // back to the baseline, byte for byte
+    expect(errors).toEqual([]);
+});
+
+test('an NPC schedule entry can carry a story condition', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'NPCs', exact: true }).click();
+    // the shipped Dentist already has a story branch (after the Volta win he hides at the Harbor bunkhouse)
+    await page.getByRole('button', { name: 'the-dentist' }).click();
+    await expect(page.getByText('story branch').first()).toBeVisible();
+    // and any other NPC can get one
+    await page.getByRole('button', { name: 'cousin-ricky' }).click();
+    await page.getByRole('button', { name: '+ schedule entry' }).click();
+    await page.getByTestId('add-when').first().click();
+    await expect(page.getByLabel('when')).toBeVisible();
+    await expect(page.getByTestId('save')).toContainText('(1)');
 });

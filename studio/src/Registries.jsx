@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Portrait } from './Portrait.jsx';
-import { Check, Field, LocationEditor, NumInput, Select, TextInput } from './forms.jsx';
+import { Check, ConditionEditor, Field, LocationEditor, NumInput, Select, TextInput } from './forms.jsx';
 import { useStudio } from './store.jsx';
 import { MOODS } from '@game/sim/missions/schema.js';
 
@@ -9,7 +9,7 @@ import { MOODS } from '@game/sim/missions/schema.js';
 
 const ID = /^[a-z0-9][a-z0-9._-]*$/;
 
-function IdAdder({ label, taken, onAdd }) {
+export function IdAdder({ label, taken, onAdd }) {
     const [v, setV] = useState('');
     const bad = !!v && (!ID.test(v) || taken.includes(v));
     return (
@@ -219,8 +219,9 @@ export function NpcsView() {
                     )}
                     <h4>schedule</h4>
                     <p className="hint">
-                        Daily; hours 0-23, start &gt; end wraps midnight. The game does not read schedules until Phase
-                        4.
+                        Daily; hours 0-23, start &gt; end wraps midnight. The first entry whose hours AND story
+                        condition hold wins; an entry with a condition is a story branch (the club burned down, the
+                        faction won).
                     </p>
                     {(n.schedule ?? []).map((s, i) => (
                         <div className="effect" key={i}>
@@ -257,6 +258,31 @@ export function NpcsView() {
                                 value={s.location}
                                 onChange={(v) => upd((x) => (x.schedule[i].location = v))}
                             />
+                            {s.when ? (
+                                <Field label="when" hint="story branch: only while this holds" wide>
+                                    <ConditionEditor
+                                        value={s.when}
+                                        onChange={(v) => upd((x) => (x.schedule[i].when = v))}
+                                        onRemove={() => upd((x) => delete x.schedule[i].when)}
+                                    />
+                                </Field>
+                            ) : (
+                                <button
+                                    className="mini"
+                                    data-testid="add-when"
+                                    onClick={() =>
+                                        upd(
+                                            (x) =>
+                                                (x.schedule[i].when = {
+                                                    type: 'flag',
+                                                    key: Object.keys(draft.flags.flags)[0] ?? ''
+                                                })
+                                        )
+                                    }
+                                >
+                                    + story condition
+                                </button>
+                            )}
                         </div>
                     ))}
                     <button
