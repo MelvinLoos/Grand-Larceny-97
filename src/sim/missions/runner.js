@@ -11,6 +11,14 @@ import { openRolodex, phoneHasFavors, rolodex } from '../consequences/rolodex.js
 import { resetSites } from '../consequences/sites.js';
 import { modsFor } from '../consequences/world.js';
 import { updateCalls } from './calls.js';
+import {
+    abortCutscene,
+    finishCutscene,
+    releaseCutscene,
+    startCutscene,
+    tickCutscene,
+    tickCutsceneGhosts
+} from './cutscene.js';
 import { clearMissionEntities, spawnEntity, spawnOrSchedule, updateScheduledSpawns } from './spawn.js';
 import { applyEffects, dialogueAdvance, dialogueClose, dlg, openDialogue } from './dialogue.js';
 import { routeNext } from './conditions.js';
@@ -87,7 +95,7 @@ function startWalker(step) {
 }
 
 // Sets the facade fields for step `id` and performs its spawns + onStart effects.
-function prepareStep(id) {
+function prepareStep(id, { fromSec = 0 } = {}) {
     const def = mission.definition;
     const step = def.steps.nodes[id];
     mission.path.push(id);
@@ -132,7 +140,9 @@ function prepareStep(id) {
     mission.timer = step.timerSec ?? 0;
     mission.deadline = step.timerSec ? simClock.now + step.timerSec : 0;
 
-    applyEffects(step.onStart);
+    // a cutscene retry tail re-enters mid-step: only the state half of onStart (its spawns) is rebuilt, the rest already ran
+    applyEffects(fromSec > 0 ? step.onStart.filter((e) => e.type === 'spawn_entity') : step.onStart);
+    if (step.type === 'cutscene') startCutscene(step, { fromSec });
     if (step.type === 'custom') HANDLERS[step.handlerId]?.start?.(api(0));
     updateHUD();
 }
@@ -170,6 +180,7 @@ export function startMission(id, { retry = false } = {}) {
     mission.step = null;
     mission.stage = 0;
     mission.stageDef = null;
+    abortCutscene();
     mission.path = saved?.step ? saved.path.slice(0, -1) : [];
     replaySpawns(mission.path);
     const entry = saved?.step ?? (typeof def.steps.entry === 'string' ? def.steps.entry : null);
@@ -245,6 +256,7 @@ function failStep(reason) {
 
 export function failMission(reason) {
     if (!mission.active) return;
+    abortCutscene();
     story.retry = { id: mission.id, step: mission.step, path: [...mission.path] };
     story.lastResult = 'failed';
     story.dirty = true;
@@ -263,6 +275,7 @@ const fmtCash = (n) => `$${n.toLocaleString('en-US')}`;
 export function completeMission() {
     const def = mission.definition;
     if (!def) return;
+    abortCutscene();
     applyEffects(def.rewards.effects); // flags, plus any add_money which joins the payout below
     const gross = def.rewards.cash + (mission.params.payout ?? 0);
     // world.json borough rules: a leak in the organisation skims the job, a rival's grip shrinks it
@@ -313,6 +326,7 @@ export function updateMissions(dt) {
     updateScheduledNpcs(player, undefined, conditionCtx()); // schedule-bound contacts stand where the clock puts them (no-op without schedules)
     updateCalls(); // queued phone calls that have come due
     updateScheduledSpawns(); // spawn_entity atHour: fires when the clock crosses the hour
+    tickCutsceneGhosts(); // hidden traffic returns once it is off screen
     if (!mission.active) {
         updatePayphones(dt);
         return;
@@ -336,6 +350,15 @@ export function updateMissions(dt) {
     }
     const step = mission.stageDef;
 
+    if (step.type === 'cutscene') {
+        if (tickCutscene(step, dt)) {
+            finishCutscene(step); // may set the flags the next edge tests, so route afterwards
+            const id = routeNext(step.next, conditionCtx());
+            releaseCutscene(id != null && mission.definition.steps.nodes[id]?.type === 'cutscene');
+            advanceStep();
+        }
+        return;
+    }
     if (step.type === 'talk_to_npc') {
         if (dlg.lastCompleted === step.dialogueId) {
             dlg.lastCompleted = null;
@@ -472,6 +495,7 @@ export function storyContextAction() {
 
 /** Full reset for a new run / populateWorld(): no active stage, no pins, no dialogue, no progress. */
 export function resetMissions() {
+    abortCutscene();
     clearMissionCars();
     resetScheduledNpcs();
     resetSites();

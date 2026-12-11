@@ -38,6 +38,9 @@ function handle(name, a) {
             return closeDialogue();
         case 'bark':
             return bark(a[0], a[1], a[2]);
+        case 'caption':
+        case 'captionHide':
+            return; // the letterbox caption view lands with the shell commit
         case 'buzz':
             return buzz(a[0]);
         case 'breath':

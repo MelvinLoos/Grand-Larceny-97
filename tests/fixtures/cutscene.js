@@ -1,12 +1,13 @@
 // Shared fixture for the cutscene tests: the Pier 4 cold open from the Phase 7 plan, as a one-mission campaign.
-const t = (tx, ty) => ({ type: 'tile', tx, ty });
+const tile = (tx, ty) => ({ type: 'tile', tx, ty });
 
 export const FLAG_ADD = {
     schemaVersion: 1,
     flags: { 'act1.pier4_burned': { type: 'number', default: 0, description: 'The Pier 4 vans burned' } }
 };
 
-export const pier4Step = () => ({
+/** `t` maps the authored tile to the one used: tests pass a mapper that lays the scene along an open run of ground. */
+export const pier4Step = (t = tile) => ({
     type: 'cutscene',
     objective: 'PIER 4 — 02:10',
     durationSec: 14,
@@ -55,8 +56,8 @@ export const pier4Step = () => ({
 });
 
 /** One mission file: opener (cutscene) -> escape (go_to, 25 s). `patch(step)` may edit the cutscene before it is returned. */
-export function pier4Mission(patch) {
-    const opener = pier4Step();
+export function pier4Mission(patch, t = tile) {
+    const opener = pier4Step(t);
     patch?.(opener);
     return {
         schemaVersion: 1,
@@ -74,7 +75,7 @@ export function pier4Mission(patch) {
                 escape: {
                     type: 'go_to',
                     objective: 'GET ACROSS THE BRIDGE',
-                    at: t(70, 60),
+                    at: t(70, 66),
                     radiusPx: 140,
                     timerSec: 25,
                     next: null

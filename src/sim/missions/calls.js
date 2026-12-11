@@ -1,5 +1,5 @@
 import { TILE } from '../../config.js';
-import { game, mission, player, story } from '../../state.js';
+import { cutscene, game, mission, player, story } from '../../state.js';
 import { audio } from '../audio.js';
 import { simClock } from '../clock.js';
 import { OP, emit } from '../events.js';
@@ -31,7 +31,7 @@ export function queueCall(e) {
 
 /** Rings the first pending call that is due. One call per tick; none while any dialogue is open. */
 export function updateCalls() {
-    if (!story.pendingCalls.length || game.dialogue || dlg.active || player.deadTimer > 0) return;
+    if (!story.pendingCalls.length || cutscene.active || game.dialogue || dlg.active || player.deadTimer > 0) return;
     const tx = tileOf(player.x);
     const ty = tileOf(player.y);
     const i = story.pendingCalls.findIndex(

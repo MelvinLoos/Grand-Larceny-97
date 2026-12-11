@@ -181,7 +181,7 @@ export const EFFECT_TYPES = {
             bridge: {
                 kind: 'str',
                 req: true,
-                hint: 'A bridge id such as "bridge:70" (studio://world/consequences lists them)'
+                hint: 'A bridge id such as "bridge:70"'
             },
             holdSec: { kind: 'num', req: true, min: 0, max: 300, unit: 'sec', hint: 'Seconds held open after the lift' }
         }

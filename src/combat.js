@@ -14,7 +14,7 @@ import { buzz } from './feedback.js';
 import { impoundableVehicle } from './respawn.js';
 import { addCrime, clearHeat } from './heat.js';
 import { pedLook } from './palette.js';
-import { camera, cars, emergency, game, mission, mouse, particles, peds, player } from './state.js';
+import { camera, cars, cutscene, emergency, game, mission, mouse, particles, peds, player } from './state.js';
 import { newPed } from './ecs/peds.js';
 import { spawnBullet } from './ecs/world.js';
 import { addCorpse } from './world/decals.js';
@@ -78,7 +78,7 @@ export function alertGangs(x, y) {
 
 // --- ENTER / EXIT VEHICLE ---
 export function toggleEnterExitVehicle() {
-    if (player.deadTimer > 0 || player.inCar?.serviceLock) return;
+    if (player.deadTimer > 0 || player.inCar?.serviceLock || cutscene.lock) return;
     audio.init();
 
     if (player.inCar) {
@@ -452,17 +452,28 @@ function afterPlayerShot(x, y) {
 
 // level: the stacked floor the blast goes off on. It only hurts bodies on that floor (and cars in the air); storefront
 // glass and the bank vault are ground-plane fixtures, so a blast up on a deck leaves them alone.
-export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul = 1, level = 0) {
+// `rng`: the random source for the crater and fireball (a cutscene passes a hash01 stream so it never touches the gameplay RNG).
+// `fxOnly`: sound, shockwave, glass, crater and flames only: nothing is hurt, no crime, no vault breach (scripted blasts).
+export function triggerExplosion(
+    x,
+    y,
+    radius = 125,
+    fromPlayer = true,
+    dmgMul = 1,
+    level = 0,
+    rng = simRand,
+    fxOnly = false
+) {
     audio.explosion(x, y, dmgMul > 1);
     blasts.add(x, y, radius, dmgMul > 1 ? 1.5 : 1); // the renderer's shockwave
     blastLamps(x, y, radius * 1.2);
     if (level === 0) shatterGlassAt(x, y, 2); // a blast blows every storefront pane in reach
     camera.shake = Math.max(camera.shake, 18);
-    addDecal('crater', x, y, simRand() * 6.28, radius * 0.42, 'rgba(15, 15, 15, 0.72)');
+    addDecal('crater', x, y, rng() * 6.28, radius * 0.42, 'rgba(15, 15, 15, 0.72)');
 
     // PR 19: a blast that lands on the bank vault door, or in the rear alley within 110 px of the vault's rear wall,
     // breaches the vault instantly (blast path -> 3 stars SWAT). Disjoint from the drill's 2-star start, so no 4-star stack.
-    const breached = level === 0 && (breachVaultDoorAt(x, y) || breachBankVaultAt(x, y));
+    const breached = !fxOnly && level === 0 && (breachVaultDoorAt(x, y) || breachBankVaultAt(x, y));
     if (breached) {
         breached.hostile = true;
         breached.alarmT = 3.6;
@@ -475,19 +486,21 @@ export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul =
 
     // Fireball particles
     for (let i = 0; i < 32; i++) {
-        const a = simRand() * Math.PI * 2;
-        const spd = 40 + simRand() * 260;
+        const a = rng() * Math.PI * 2;
+        const spd = 40 + rng() * 260;
         particles.spawn(
             x,
             y,
             Math.cos(a) * spd,
             Math.sin(a) * spd,
-            10 + simRand() * 18,
+            10 + rng() * 18,
             i % 3 === 0 ? '#fef08a' : i % 2 === 0 ? '#ff8a2a' : '#b8322a',
-            0.35 + simRand() * 0.45,
+            0.35 + rng() * 0.45,
             0.8
         );
     }
+
+    if (fxOnly) return;
 
     // Damage nearby peds. The match list is snapshotted first: `pedHash.out` is a single shared buffer, so a
     // re-entrant query from inside `damagePed` (a future chain reaction, say) must not clobber the loop.
@@ -527,6 +540,7 @@ export function triggerExplosion(x, y, radius = 125, fromPlayer = true, dmgMul =
 // Every point of damage a car takes goes through here, so an archetype's `armor` multiplier (default 1) applies
 // uniformly to ramming, bullets, blasts and landings. Fire burn stays raw. Returns the HP actually removed.
 export function damageCar(c, amt) {
+    if (cutscene.active && c === player.inCar) return 0; // the player's ride is untouchable mid-scene
     const dealt = amt * (c.spec?.armor ?? 1);
     c.hp -= dealt;
     return dealt;
@@ -595,7 +609,7 @@ export function damagePed(ped, amount, byPlayer = true) {
 }
 
 export function damagePlayer(amount) {
-    if (player.deadTimer > 0 || game.state !== 'play') return;
+    if (player.deadTimer > 0 || game.state !== 'play' || cutscene.active) return;
     if (player.armor > 0) {
         const absorbed = Math.min(player.armor, amount * 0.75);
         player.armor -= absorbed;
