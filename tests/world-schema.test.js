@@ -481,6 +481,27 @@ describe('evaluateWorld and helpers', () => {
     ];
     const ctxOn = { flags: { x: 1 }, done: () => false };
 
+    it('hits a repeated catalogue id once: a kind rule on the two Harbor export bays does not square its payout', () => {
+        const twin = [
+            { id: 'bay:export-harbor', kind: 'export', borough: 'harbor' },
+            { id: 'bay:export-harbor', kind: 'export', borough: 'harbor' }
+        ];
+        const rules = {
+            serviceRules: {
+                sting: {
+                    when: { type: 'flag', key: 'x' },
+                    target: { kind: 'export', borough: 'harbor' },
+                    mode: 'export',
+                    payoutMul: 0.8,
+                    effects: [{ type: 'set_wanted', stars: 2 }]
+                }
+            }
+        };
+        const e = evaluateWorld({ world: rules }, ctxOn, twin);
+        expect(e.services['bay:export-harbor'].ruleIds).toEqual(['sting']);
+        expect(e.services['bay:export-harbor'].payoutMul).toBe(0.8);
+        expect(e.services['bay:export-harbor'].effects).toHaveLength(1);
+    });
     it('is inert for a new game', () => {
         const e = evaluateWorld(defs, { flags: {}, done: () => false }, cat);
         expect(e.patches).toEqual([]);
