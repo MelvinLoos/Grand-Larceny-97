@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
     ENTRY_ID,
@@ -11,8 +10,9 @@ import {
     stepLayoutInput
 } from '../studio/shared/layout.js';
 import { dialogueGraph, macroGraph, stepGraph } from '../studio/src/graph.js';
+import { readFixture } from './helpers/campaign-fixture.js';
 
-const load = (id) => JSON.parse(readFileSync(new URL(`../src/data/missions/${id}.json`, import.meta.url), 'utf8'));
+const load = (id) => readFixture(`missions/${id}.json`);
 const strip = (m) => {
     const c = structuredClone(m);
     delete c.ui;

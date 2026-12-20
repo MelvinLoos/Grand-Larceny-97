@@ -1,6 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CAR_TYPES, SHOP_ITEMS } from '../src/config.js';
 import { SHOP_ITEM_KEYS, VEHICLE_MODELS } from '../src/sim/consequences/schema.js';
@@ -14,9 +13,9 @@ import {
 } from '../src/sim/consequences/evaluate.js';
 import { validateCampaign } from '../src/sim/missions/validate.js';
 import { createNodeDeps } from '../studio/server/node-deps.js';
+import { FIXTURE_DIR } from './helpers/campaign-fixture.js';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const DATA = join(ROOT, 'src', 'data');
+const DATA = FIXTURE_DIR; // the frozen placeholder campaign (tests/fixtures/campaign)
 const read = (f) => JSON.parse(readFileSync(join(DATA, f), 'utf8'));
 
 let world;
@@ -482,6 +481,27 @@ describe('evaluateWorld and helpers', () => {
     ];
     const ctxOn = { flags: { x: 1 }, done: () => false };
 
+    it('hits a repeated catalogue id once: a kind rule on the two Harbor export bays does not square its payout', () => {
+        const twin = [
+            { id: 'bay:export-harbor', kind: 'export', borough: 'harbor' },
+            { id: 'bay:export-harbor', kind: 'export', borough: 'harbor' }
+        ];
+        const rules = {
+            serviceRules: {
+                sting: {
+                    when: { type: 'flag', key: 'x' },
+                    target: { kind: 'export', borough: 'harbor' },
+                    mode: 'export',
+                    payoutMul: 0.8,
+                    effects: [{ type: 'set_wanted', stars: 2 }]
+                }
+            }
+        };
+        const e = evaluateWorld({ world: rules }, ctxOn, twin);
+        expect(e.services['bay:export-harbor'].ruleIds).toEqual(['sting']);
+        expect(e.services['bay:export-harbor'].payoutMul).toBe(0.8);
+        expect(e.services['bay:export-harbor'].effects).toHaveLength(1);
+    });
     it('is inert for a new game', () => {
         const e = evaluateWorld(defs, { flags: {}, done: () => false }, cat);
         expect(e.patches).toEqual([]);

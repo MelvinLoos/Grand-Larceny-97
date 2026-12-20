@@ -18,8 +18,9 @@ import { renderStoryline } from './lib/storyline.mjs';
 import { validateCampaign } from '../src/sim/missions/validate.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(ROOT, 'docs', 'storyline.md');
-const DATA = join(ROOT, 'src', 'data');
+// STUDIO_DOCS_FILE / STUDIO_DATA_DIR retarget the check (the Studio e2e suite runs it against its throwaway campaign)
+const OUT = process.env.STUDIO_DOCS_FILE || join(ROOT, 'docs', 'storyline.md');
+const DATA = process.env.STUDIO_DATA_DIR || join(ROOT, 'src', 'data');
 const CHECK = process.argv.includes('--check');
 
 // --- 1. LOAD ---------------------------------------------------------------------------------

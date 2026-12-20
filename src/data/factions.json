@@ -1,13 +1,21 @@
 {
     "schemaVersion": 1,
     "factions": {
-        "volta": {
-            "name": "VOLTA",
-            "color": "#ff6b2c"
+        "parkside": {
+            "name": "PARKSIDE HOODS",
+            "color": "#6fd36a"
         },
-        "dentist": {
-            "name": "THE DENTIST",
-            "color": "#63e2b4"
+        "harbor": {
+            "name": "LOCAL 4 DOCKERS",
+            "color": "#ff8c2c"
+        },
+        "neon": {
+            "name": "NEON LADIES",
+            "color": "#ff4fa3"
+        },
+        "syndicate": {
+            "name": "STERLING TRUST",
+            "color": "#d8c26a"
         }
     }
 }

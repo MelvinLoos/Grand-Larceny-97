@@ -15,3 +15,4 @@ docs/storyline.md
 .cache
 .codex
 docs/redesign/*.html
+tests/fixtures/campaign/storyline.md

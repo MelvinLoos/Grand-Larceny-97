@@ -1,75 +1,355 @@
 {
     "schemaVersion": 1,
     "npcs": {
-        "mama-volta": {
-            "name": "MAMA VOLTA",
-            "role": "HARBOR MATRIARCH",
-            "color": "#ff6b2c",
-            "faction": "volta",
-            "portrait": null,
-            "moods": ["neutral", "smirk", "angry", "panicked"],
+        "bishop": {
+            "name": "BISHOP",
+            "role": "PARKSIDE ELDER",
+            "color": "#6fd36a",
+            "faction": "parkside",
+            "portrait": "bishop",
+            "moods": ["neutral"],
             "voice": {
-                "f0": 132,
-                "f1": 118,
-                "vowel": [520, 940],
+                "f0": 98,
+                "f1": 90,
+                "vowel": [480, 1050],
                 "gain": 0.055,
                 "every": 2,
-                "rate": 1.08
-            },
-            "defaultLocation": null,
-            "schedule": []
-        },
-        "the-dentist": {
-            "name": "THE DENTIST",
-            "role": "FIXER",
-            "color": "#63e2b4",
-            "faction": "dentist",
-            "portrait": null,
-            "moods": ["neutral", "smirk", "angry", "panicked"],
-            "voice": {
-                "f0": 108,
-                "f1": 96,
-                "vowel": [430, 1650],
-                "gain": 0.06,
-                "every": 3,
-                "rate": 0.95
+                "rate": 0.9
             },
             "defaultLocation": {
                 "type": "landmark",
-                "id": "safehouse:sh-midtown"
+                "id": "hub:overlook-courts"
+            },
+            "schedule": [
+                {
+                    "startHour": 6,
+                    "endHour": 16,
+                    "location": {
+                        "type": "landmark",
+                        "id": "hub:overlook-courts"
+                    }
+                },
+                {
+                    "startHour": 16,
+                    "endHour": 6,
+                    "location": {
+                        "type": "tile",
+                        "tx": 72,
+                        "ty": 28
+                    }
+                }
+            ]
+        },
+        "gavin": {
+            "name": "GAVIN",
+            "role": "BISHOP'S NEPHEW",
+            "color": "#6fd36a",
+            "faction": "parkside",
+            "portrait": "gavin",
+            "moods": ["neutral", "smirk", "angry"],
+            "voice": {
+                "f0": 156,
+                "f1": 146,
+                "vowel": [600, 1250],
+                "gain": 0.05,
+                "every": 2,
+                "rate": 1.2
+            },
+            "defaultLocation": {
+                "type": "tile",
+                "tx": 79,
+                "ty": 14
             },
             "schedule": [
                 {
                     "startHour": 0,
                     "endHour": 0,
                     "location": {
-                        "type": "landmark",
-                        "id": "safehouse:sh-harbor"
+                        "type": "tile",
+                        "tx": 40,
+                        "ty": 55
                     },
                     "when": {
                         "type": "flag",
-                        "key": "faction.volta"
+                        "key": "act1.gavin_exposed"
+                    }
+                },
+                {
+                    "startHour": 10,
+                    "endHour": 20,
+                    "location": {
+                        "type": "tile",
+                        "tx": 79,
+                        "ty": 14
+                    }
+                },
+                {
+                    "startHour": 20,
+                    "endHour": 10,
+                    "location": {
+                        "type": "tile",
+                        "tx": 40,
+                        "ty": 55
                     }
                 }
             ]
         },
-        "cousin-ricky": {
-            "name": "COUSIN RICKY",
-            "role": "MUSCLE",
-            "color": "#d23a2a",
-            "faction": "volta",
-            "portrait": null,
-            "moods": ["neutral", "smirk", "angry", "panicked"],
+        "kowalski": {
+            "name": "KOWALSKI",
+            "role": "LOCAL 4 BOSS",
+            "color": "#ff8c2c",
+            "faction": "harbor",
+            "portrait": "kowalski",
+            "moods": ["neutral"],
             "voice": {
-                "f0": 164,
-                "f1": 152,
-                "vowel": [610, 1180],
+                "f0": 88,
+                "f1": 80,
+                "vowel": [430, 900],
+                "gain": 0.06,
+                "every": 3,
+                "rate": 0.92
+            },
+            "defaultLocation": {
+                "type": "tile",
+                "tx": 72,
+                "ty": 56
+            },
+            "schedule": [
+                {
+                    "startHour": 0,
+                    "endHour": 0,
+                    "location": {
+                        "type": "tile",
+                        "tx": 72,
+                        "ty": 64
+                    },
+                    "when": {
+                        "type": "flag",
+                        "key": "scar.union_annex_bombed"
+                    }
+                },
+                {
+                    "startHour": 7,
+                    "endHour": 19,
+                    "location": {
+                        "type": "tile",
+                        "tx": 72,
+                        "ty": 56
+                    }
+                },
+                {
+                    "startHour": 19,
+                    "endHour": 7,
+                    "location": {
+                        "type": "tile",
+                        "tx": 72,
+                        "ty": 64
+                    }
+                }
+            ]
+        },
+        "sal": {
+            "name": "SAL",
+            "role": "PORT DISPATCHER",
+            "color": "#ff8c2c",
+            "faction": "harbor",
+            "portrait": "sal",
+            "moods": ["neutral", "smirk", "angry"],
+            "voice": {
+                "f0": 122,
+                "f1": 116,
+                "vowel": [560, 1500],
                 "gain": 0.05,
+                "every": 2,
+                "rate": 1.05
+            },
+            "defaultLocation": {
+                "type": "landmark",
+                "id": "export-board"
+            },
+            "schedule": [
+                {
+                    "startHour": 6,
+                    "endHour": 18,
+                    "location": {
+                        "type": "landmark",
+                        "id": "export-board"
+                    }
+                },
+                {
+                    "startHour": 18,
+                    "endHour": 6,
+                    "location": {
+                        "type": "landmark",
+                        "id": "hub:pier-4"
+                    }
+                }
+            ]
+        },
+        "mama_velvet": {
+            "name": "MAMA VELVET",
+            "role": "VELVET LOUNGE",
+            "color": "#ff4fa3",
+            "faction": "neon",
+            "portrait": "mama_velvet",
+            "moods": ["neutral"],
+            "voice": {
+                "f0": 176,
+                "f1": 162,
+                "vowel": [520, 1100],
+                "gain": 0.05,
+                "every": 2,
+                "rate": 0.88
+            },
+            "defaultLocation": {
+                "type": "landmark",
+                "id": "hub:velvet-lounge"
+            },
+            "schedule": [
+                {
+                    "startHour": 20,
+                    "endHour": 5,
+                    "location": {
+                        "type": "landmark",
+                        "id": "hub:velvet-lounge"
+                    }
+                },
+                {
+                    "startHour": 5,
+                    "endHour": 20,
+                    "location": {
+                        "type": "tile",
+                        "tx": 28,
+                        "ty": 56
+                    }
+                }
+            ]
+        },
+        "candy": {
+            "name": "CANDY",
+            "role": "MIDTOWN FIXER",
+            "color": "#ff4fa3",
+            "faction": "neon",
+            "portrait": "candy",
+            "moods": ["neutral", "smirk", "angry"],
+            "voice": {
+                "f0": 210,
+                "f1": 198,
+                "vowel": [700, 1700],
+                "gain": 0.048,
                 "every": 2,
                 "rate": 1.22
             },
-            "defaultLocation": null,
-            "schedule": []
+            "defaultLocation": {
+                "type": "landmark",
+                "id": "hub:velvet-lounge"
+            },
+            "schedule": [
+                {
+                    "startHour": 22,
+                    "endHour": 6,
+                    "location": {
+                        "type": "tile",
+                        "tx": 16,
+                        "ty": 68
+                    }
+                },
+                {
+                    "startHour": 6,
+                    "endHour": 22,
+                    "location": {
+                        "type": "landmark",
+                        "id": "hub:velvet-lounge"
+                    }
+                }
+            ]
+        },
+        "sterling": {
+            "name": "STERLING",
+            "role": "RESERVE CLEARINGHOUSE",
+            "color": "#d8c26a",
+            "faction": "syndicate",
+            "portrait": "sterling",
+            "moods": ["neutral"],
+            "voice": {
+                "f0": 112,
+                "f1": 104,
+                "vowel": [440, 1700],
+                "gain": 0.055,
+                "every": 3,
+                "rate": 0.98
+            },
+            "defaultLocation": {
+                "type": "landmark",
+                "id": "financial-plaza"
+            },
+            "schedule": [
+                {
+                    "startHour": 8,
+                    "endHour": 18,
+                    "location": {
+                        "type": "landmark",
+                        "id": "financial-plaza"
+                    }
+                },
+                {
+                    "startHour": 18,
+                    "endHour": 23,
+                    "location": {
+                        "type": "landmark",
+                        "id": "hub:vanguard-plaza"
+                    }
+                },
+                {
+                    "startHour": 23,
+                    "endHour": 8,
+                    "location": {
+                        "type": "tile",
+                        "tx": 7,
+                        "ty": 9
+                    }
+                }
+            ]
+        },
+        "nick": {
+            "name": "NICK",
+            "role": "SYNDICATE FIXER",
+            "color": "#d8c26a",
+            "faction": "syndicate",
+            "portrait": "nick",
+            "moods": ["neutral", "smirk", "angry"],
+            "voice": {
+                "f0": 168,
+                "f1": 160,
+                "vowel": [640, 1900],
+                "gain": 0.045,
+                "every": 2,
+                "rate": 1.15
+            },
+            "defaultLocation": {
+                "type": "tile",
+                "tx": 7,
+                "ty": 28
+            },
+            "schedule": [
+                {
+                    "startHour": 8,
+                    "endHour": 17,
+                    "location": {
+                        "type": "tile",
+                        "tx": 7,
+                        "ty": 28
+                    }
+                },
+                {
+                    "startHour": 17,
+                    "endHour": 8,
+                    "location": {
+                        "type": "landmark",
+                        "id": "midtown-courtyard"
+                    }
+                }
+            ]
         },
         "dispatcher": {
             "name": "NBPD DISPATCH",

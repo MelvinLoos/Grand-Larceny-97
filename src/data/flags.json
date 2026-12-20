@@ -1,15 +1,85 @@
 {
     "schemaVersion": 1,
     "flags": {
-        "faction.volta": {
+        "act1.gavin_exposed": {
             "type": "number",
             "default": 0,
-            "description": "Set when a mission pays out on the volta side"
+            "description": "You handed Bishop the pager that damns Gavin"
         },
-        "faction.dentist": {
+        "act1.gavin_covered": {
             "type": "number",
             "default": 0,
-            "description": "Set when a mission pays out on the dentist side"
+            "description": "You let Gavin shake the tail and kept his secret"
+        },
+        "act1.log_to_kowalski": {
+            "type": "number",
+            "default": 0,
+            "description": "The Pier 4 crane log went back to Kowalski"
+        },
+        "act1.log_to_sal": {
+            "type": "number",
+            "default": 0,
+            "description": "The Pier 4 crane log went to Sal instead"
+        },
+        "act1.tape_to_candy": {
+            "type": "number",
+            "default": 0,
+            "description": "You took Candy's deal on the Starlight Motel tape"
+        },
+        "act1.tape_to_velvet": {
+            "type": "number",
+            "default": 0,
+            "description": "The Starlight Motel tape went to Mama Velvet"
+        },
+        "act1.nick_owes": {
+            "type": "number",
+            "default": 0,
+            "description": "Nick got the wire slip and owes you"
+        },
+        "act1.fall_guy": {
+            "type": "number",
+            "default": 0,
+            "description": "Who took the fall for Pier 4: 1 Harbor, 2 Parkside, 3 Nick"
+        },
+        "loose.crane_cam": {
+            "type": "number",
+            "default": 0,
+            "description": "The gate-camera van at the YARD was left standing"
+        },
+        "loose.club_tape": {
+            "type": "number",
+            "default": 0,
+            "description": "The motel backup reel was left behind"
+        },
+        "scar.union_annex_bombed": {
+            "type": "number",
+            "default": 0,
+            "description": "The Union Hall annex was bombed"
+        },
+        "scar.parkside_ramraid": {
+            "type": "number",
+            "default": 0,
+            "description": "Parkside's Maple block was rammed through"
+        },
+        "scar.downtown_cut": {
+            "type": "number",
+            "default": 0,
+            "description": "Downtown's Reserve block was cut through"
+        },
+        "betrayed.harbor": {
+            "type": "number",
+            "default": 0,
+            "description": "Harbor took the fall because of you"
+        },
+        "betrayed.parkside": {
+            "type": "number",
+            "default": 0,
+            "description": "Parkside took the fall because of you"
+        },
+        "act2.cold_war": {
+            "type": "number",
+            "default": 0,
+            "description": "The four-borough cold war has started"
         }
     }
 }

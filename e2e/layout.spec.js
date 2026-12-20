@@ -40,8 +40,8 @@ for (const c of CASES) {
             await start.click();
             await expect(page.locator('#hud')).toHaveClass(/(^|\s)on(\s|$)/);
 
-            // Real job: Mama Volta's first call, played through to the active objective (same path as dialogue.spec.js).
-            expect(await page.evaluate(() => window.__gl.missions.startMission('act1.pinkslip'))).toBe(true);
+            // Real job: Candy's first call, played through to the active objective (same path as dialogue.spec.js).
+            expect(await page.evaluate(() => window.__gl.missions.startMission('act1.fifth-cut'))).toBe(true);
             const frame = page.locator('#dialogue');
             await expect(frame).toBeVisible();
             for (let i = 0; i < 8 && !(await page.locator('.dlg-choice').count()); i++)

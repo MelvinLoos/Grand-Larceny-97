@@ -4,13 +4,13 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const MISSION = fileURLToPath(new URL('../src/data/missions/act1.pinkslip.json', import.meta.url));
-const FILES = ['missions/act1.pinkslip.json', 'world.json', 'favors.json', 'npcs.json'].map((f) =>
-    fileURLToPath(new URL(`../src/data/${f}`, import.meta.url))
-);
+// playwright.studio.config.js points the Studio at a throwaway copy of tests/fixtures/campaign
+const DATA = process.env.STUDIO_DATA_DIR;
+const MISSION = `${DATA}/missions/act1.pinkslip.json`;
+const FILES = ['missions/act1.pinkslip.json', 'world.json', 'favors.json', 'npcs.json'].map((f) => `${DATA}/${f}`);
 let originals;
 
-// The save tests really write src/data; whatever happens, every file goes back byte for byte.
+// The save tests really write the data dir; whatever happens, every file goes back byte for byte.
 const restore = () => FILES.forEach((f, i) => writeFileSync(f, originals[i]));
 test.beforeAll(() => {
     originals = FILES.map((f) => readFileSync(f));
@@ -52,7 +52,11 @@ test('edits a step objective, saves it to disk, and missions:graph:check still p
 
     const onDisk = JSON.parse(readFileSync(MISSION, 'utf8'));
     expect(onDisk.steps.nodes.steal.objective).toBe('STEAL THE PINK HELLCRAB (E2E EDIT)');
-    const out = execFileSync('node', ['scripts/missions-graph.mjs', '--check'], { cwd: ROOT, encoding: 'utf8' });
+    const out = execFileSync('node', ['scripts/missions-graph.mjs', '--check'], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        env: { ...process.env, STUDIO_DATA_DIR: DATA, STUDIO_DOCS_FILE: process.env.STUDIO_DOCS_FILE }
+    });
     expect(out).toContain('storyline: ok');
 });
 
@@ -83,7 +87,7 @@ test('registry tabs: flags can be registered, NPCs and factions are inspectable'
     await page.getByRole('button', { name: 'Factions' }).click();
     await expect(page.locator('tbody tr', { hasText: 'dentist' }).locator('input').first()).toHaveValue('THE DENTIST');
     // nothing was saved: the registry on disk is untouched
-    expect(readFileSync(new URL('../src/data/flags.json', import.meta.url), 'utf8')).not.toContain('e2e.scratch');
+    expect(readFileSync(`${DATA}/flags.json`, 'utf8')).not.toContain('e2e.scratch');
 });
 
 test('map picker: Pick on map rewrites a step location; the scrubber and portraits render', async ({ page }) => {

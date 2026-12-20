@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { RIVER } from '../src/river.js';
 import { TILE } from '../src/config.js';
+import { mockFixtureCampaign } from './helpers/campaign-fixture.js';
 import { boot } from './harness.js';
+
+mockFixtureCampaign(); // the favors here are synthetic but name the fixture contact `the-dentist`
 
 // Phase 6B: the payphone Rolodex (favors.json) and the hostile bridge lift of a revoked favor.
 

@@ -1,0 +1,49 @@
+{
+    "schemaVersion": 1,
+    "favors": {
+        "dentist-bridge": {
+            "title": "Raise the bridge",
+            "contactId": "the-dentist",
+            "description": "The Dentist has a friend in the bridge crew.",
+            "unlockWhen": {
+                "type": "flag",
+                "key": "faction.dentist"
+            },
+            "revokedWhen": {
+                "type": "flag",
+                "key": "faction.volta"
+            },
+            "cost": 1500,
+            "cooldownSec": 300,
+            "action": {
+                "type": "lift_bridge",
+                "bridge": "nearest",
+                "durationSec": 45
+            },
+            "onRevokedPassive": {
+                "type": "hostile_bridge_lift",
+                "borough": "harbor",
+                "minWanted": 2,
+                "radiusTiles": 12,
+                "cooldownSec": 180,
+                "durationSec": 30
+            }
+        },
+        "volta-clean-car": {
+            "title": "Clean car",
+            "contactId": "cousin-ricky",
+            "description": "Ricky leaves an untraceable car in a nearby lot.",
+            "unlockWhen": {
+                "type": "flag",
+                "key": "faction.volta"
+            },
+            "cost": 2000,
+            "cooldownSec": 600,
+            "action": {
+                "type": "drop_clean_car",
+                "model": "blitz",
+                "lot": "nearest"
+            }
+        }
+    }
+}

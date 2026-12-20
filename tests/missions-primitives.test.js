@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { MAP_SIZE, TILE } from '../src/config.js';
 import { evalCondition } from '../src/sim/missions/conditions.js';
 import { buildCampaign } from '../src/sim/missions/load.js';
-import factions from '../src/data/factions.json';
-import flags from '../src/data/flags.json';
-import npcs from '../src/data/npcs.json';
+import { mockFixtureCampaign, readFixture } from './helpers/campaign-fixture.js';
 import { boot } from './harness.js';
+
+// the frozen placeholder campaign (tests/fixtures/campaign), never src/data
+mockFixtureCampaign();
+const factions = readFixture('factions.json');
+const flags = readFixture('flags.json');
+const npcs = readFixture('npcs.json');
 
 async function open() {
     const sim = await boot(1997, { populate: false });

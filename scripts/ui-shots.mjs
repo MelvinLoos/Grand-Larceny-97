@@ -54,7 +54,7 @@ for (const [tag, viewport, touch] of VIEWS) {
     await p.keyboard.press('Escape');
     await p.waitForTimeout(400);
     // Dev hook, same entry point e2e/dialogue.spec.js uses.
-    await p.evaluate(() => window.__gl?.missions?.startMission('act1.pinkslip'));
+    await p.evaluate(() => window.__gl?.missions?.startMission('act1.fifth-cut'));
     await p.waitForTimeout(1200);
     await snap(p, `${tag}-dialogue`);
     for (let i = 0; i < 8 && !(await p.locator('.dlg-choice').count()); i++) {

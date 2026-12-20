@@ -1,0 +1,93 @@
+{
+    "schemaVersion": 1,
+    "npcs": {
+        "mama-volta": {
+            "name": "MAMA VOLTA",
+            "role": "HARBOR MATRIARCH",
+            "color": "#ff6b2c",
+            "faction": "volta",
+            "portrait": null,
+            "moods": ["neutral", "smirk", "angry", "panicked"],
+            "voice": {
+                "f0": 132,
+                "f1": 118,
+                "vowel": [520, 940],
+                "gain": 0.055,
+                "every": 2,
+                "rate": 1.08
+            },
+            "defaultLocation": null,
+            "schedule": []
+        },
+        "the-dentist": {
+            "name": "THE DENTIST",
+            "role": "FIXER",
+            "color": "#63e2b4",
+            "faction": "dentist",
+            "portrait": null,
+            "moods": ["neutral", "smirk", "angry", "panicked"],
+            "voice": {
+                "f0": 108,
+                "f1": 96,
+                "vowel": [430, 1650],
+                "gain": 0.06,
+                "every": 3,
+                "rate": 0.95
+            },
+            "defaultLocation": {
+                "type": "landmark",
+                "id": "safehouse:sh-midtown"
+            },
+            "schedule": [
+                {
+                    "startHour": 0,
+                    "endHour": 0,
+                    "location": {
+                        "type": "landmark",
+                        "id": "safehouse:sh-harbor"
+                    },
+                    "when": {
+                        "type": "flag",
+                        "key": "faction.volta"
+                    }
+                }
+            ]
+        },
+        "cousin-ricky": {
+            "name": "COUSIN RICKY",
+            "role": "MUSCLE",
+            "color": "#d23a2a",
+            "faction": "volta",
+            "portrait": null,
+            "moods": ["neutral", "smirk", "angry", "panicked"],
+            "voice": {
+                "f0": 164,
+                "f1": 152,
+                "vowel": [610, 1180],
+                "gain": 0.05,
+                "every": 2,
+                "rate": 1.22
+            },
+            "defaultLocation": null,
+            "schedule": []
+        },
+        "dispatcher": {
+            "name": "NBPD DISPATCH",
+            "role": "RADIO",
+            "color": "#8fa3b8",
+            "faction": null,
+            "portrait": null,
+            "moods": ["neutral", "smirk", "angry", "panicked"],
+            "voice": {
+                "f0": 148,
+                "f1": 140,
+                "vowel": [700, 1900],
+                "gain": 0.045,
+                "every": 3,
+                "rate": 1
+            },
+            "defaultLocation": null,
+            "schedule": []
+        }
+    }
+}

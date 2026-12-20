@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { completeLine, createLine, tickLine, visibleText } from '../src/dialogue/typewriter.js';
+import { mockFixtureCampaign } from './helpers/campaign-fixture.js';
+
+mockFixtureCampaign(); // the walker tests drive the frozen act1.pinkslip briefing (tests/fixtures/campaign)
 
 // The presentation rule players feel: press once and the line snaps to full, press again and it advances. The
 // typewriter is a pure state machine so that rule is locked here rather than in a browser test.

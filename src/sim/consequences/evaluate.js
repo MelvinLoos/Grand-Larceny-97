@@ -53,11 +53,12 @@ export function resolveBoroughMods(rules) {
 }
 
 /**
- * Which service ids does a rule target? `catalogue` is the list from world/services.js.
+ * Which service ids does a rule target? `catalogue` is the list from world/services.js. A catalogue id may repeat (the two
+ * Harbor export bays are both `bay:export-harbor`); the rule still hits that id once, or its multipliers would apply twice.
  * @param {any} rule @param {{id:string, kind:string, borough:string}[]} catalogue
  */
 export function ruleTargets(rule, catalogue) {
-    return catalogue.filter((s) => targetMatches(rule.target, s)).map((s) => s.id);
+    return [...new Set(catalogue.filter((s) => targetMatches(rule.target, s)).map((s) => s.id))];
 }
 
 /**

@@ -1,0 +1,313 @@
+{
+    "schemaVersion": 1,
+    "id": "act1.fall-guy",
+    "title": "FALL GUY",
+    "act": 1,
+    "status": "live",
+    "giverId": "kowalski",
+    "unlockConditions": {
+        "type": "all",
+        "of": [
+            { "type": "mission_completed", "id": "act1.fifth-cut" },
+            { "type": "mission_completed", "id": "act1.morning-after" },
+            { "type": "mission_completed", "id": "act1.crane-log" },
+            { "type": "mission_completed", "id": "act1.club-tape" },
+            { "type": "mission_completed", "id": "act1.transfer-slip" },
+            { "type": "time_window", "startHour": 22, "endHour": 4 }
+        ]
+    },
+    "startTrigger": { "type": "payphone", "at": { "type": "landmark", "id": "payphone:harbor-yard" } },
+    "briefing": "intro",
+    "retryIntro": "retry",
+    "rewards": { "cash": 4000, "score": 4000, "effects": [{ "type": "set_flag", "key": "act2.cold_war", "value": 1 }] },
+    "steps": {
+        "entry": "sitdown",
+        "nodes": {
+            "sitdown": {
+                "type": "cutscene",
+                "objective": "THE SIT-DOWN",
+                "spawn": {
+                    "g1": {
+                        "entity": "ped",
+                        "model": "gangster",
+                        "at": { "type": "tile", "tx": 60, "ty": 60 },
+                        "aiMode": "stationary"
+                    },
+                    "g2": {
+                        "entity": "ped",
+                        "model": "gangster",
+                        "at": { "type": "tile", "tx": 52, "ty": 60 },
+                        "aiMode": "stationary"
+                    }
+                },
+                "durationSec": 10,
+                "camera": [
+                    { "atSec": 0, "target": { "type": "landmark", "id": "harbor-drop" }, "zoom": 0.8 },
+                    { "atSec": 8.2, "target": "player", "zoom": "auto", "ease": "out" }
+                ],
+                "beats": [
+                    {
+                        "atSec": 0.6,
+                        "type": "caption",
+                        "speaker": "bishop",
+                        "mood": "neutral",
+                        "text": "WE'RE HERE, KOWALSKI. SO TALK.",
+                        "durationSec": 2.8
+                    },
+                    {
+                        "atSec": 3.6,
+                        "type": "caption",
+                        "speaker": "kowalski",
+                        "mood": "neutral",
+                        "text": "SOMEONE SOLD MY PIER. THE DRIVER KNOWS WHO.",
+                        "durationSec": 3
+                    },
+                    {
+                        "atSec": 6.8,
+                        "type": "caption",
+                        "speaker": "bishop",
+                        "mood": "neutral",
+                        "text": "THEN LET THE DRIVER SAY IT.",
+                        "durationSec": 2.2
+                    }
+                ],
+                "next": "verdict"
+            },
+            "verdict": {
+                "type": "talk_to_npc",
+                "objective": "TELL THEM WHO TAKES THE FALL",
+                "marker": "phone",
+                "dialogue": "verdict",
+                "next": [
+                    { "when": { "type": "flag", "key": "act1.fall_guy", "equals": 1 }, "to": "reveal_harbor" },
+                    { "when": { "type": "flag", "key": "act1.fall_guy", "equals": 2 }, "to": "reveal_parkside" },
+                    { "to": "reveal_downtown" }
+                ]
+            },
+            "reveal_harbor": {
+                "type": "cutscene",
+                "objective": "THE CITY ANSWERS",
+                "durationSec": 9,
+                "suppress": { "trafficRadiusPx": 800, "center": { "type": "tile", "tx": 72, "ty": 60 } },
+                "camera": [
+                    { "atSec": 0, "target": { "type": "tile", "tx": 72, "ty": 60 }, "zoom": 0.75 },
+                    { "atSec": 7.5, "target": "player", "zoom": "auto", "ease": "out" }
+                ],
+                "beats": [
+                    {
+                        "atSec": 0.6,
+                        "type": "caption",
+                        "speaker": "sal",
+                        "mood": "angry",
+                        "text": "THEY'RE BLOWING THE ANNEX!",
+                        "durationSec": 2.6
+                    },
+                    { "atSec": 2.2, "type": "explode", "at": { "type": "tile", "tx": 72, "ty": 60 }, "radiusPx": 170 },
+                    {
+                        "atSec": 2.4,
+                        "type": "effects",
+                        "effects": [{ "type": "set_flag", "key": "scar.union_annex_bombed", "value": 1 }]
+                    }
+                ],
+                "next": "hit"
+            },
+            "reveal_parkside": {
+                "type": "cutscene",
+                "objective": "THE CITY ANSWERS",
+                "durationSec": 9,
+                "suppress": { "trafficRadiusPx": 800, "center": { "type": "tile", "tx": 58, "ty": 8 } },
+                "camera": [
+                    { "atSec": 0, "target": { "type": "tile", "tx": 58, "ty": 8 }, "zoom": 0.75 },
+                    { "atSec": 7.5, "target": "player", "zoom": "auto", "ease": "out" }
+                ],
+                "beats": [
+                    {
+                        "atSec": 0.6,
+                        "type": "caption",
+                        "speaker": "gavin",
+                        "mood": "angry",
+                        "text": "NOT THE MAPLE BLOCK!",
+                        "durationSec": 2.6
+                    },
+                    { "atSec": 2.2, "type": "explode", "at": { "type": "tile", "tx": 58, "ty": 8 }, "radiusPx": 170 },
+                    {
+                        "atSec": 2.4,
+                        "type": "effects",
+                        "effects": [{ "type": "set_flag", "key": "scar.parkside_ramraid", "value": 1 }]
+                    }
+                ],
+                "next": "hit"
+            },
+            "reveal_downtown": {
+                "type": "cutscene",
+                "objective": "THE CITY ANSWERS",
+                "durationSec": 9,
+                "suppress": { "trafficRadiusPx": 800, "center": { "type": "tile", "tx": 16, "ty": 26 } },
+                "camera": [
+                    { "atSec": 0, "target": { "type": "tile", "tx": 16, "ty": 26 }, "zoom": 0.75 },
+                    { "atSec": 7.5, "target": "player", "zoom": "auto", "ease": "out" }
+                ],
+                "beats": [
+                    {
+                        "atSec": 0.6,
+                        "type": "caption",
+                        "speaker": "nick",
+                        "mood": "angry",
+                        "text": "I NEVER TOUCHED THAT BOX!",
+                        "durationSec": 2.6
+                    },
+                    { "atSec": 2.2, "type": "explode", "at": { "type": "tile", "tx": 16, "ty": 26 }, "radiusPx": 170 },
+                    {
+                        "atSec": 2.4,
+                        "type": "effects",
+                        "effects": [{ "type": "set_flag", "key": "scar.downtown_cut", "value": 1 }]
+                    }
+                ],
+                "next": "hit"
+            },
+            "hit": {
+                "type": "survive_area",
+                "objective": "HOLD THE YARD UNTIL THE CREWS BACK OFF",
+                "marker": "kill",
+                "spawn": {
+                    "h1": {
+                        "entity": "ped",
+                        "model": "gangster",
+                        "at": { "type": "tile", "tx": 59, "ty": 62 },
+                        "aiMode": "hostile"
+                    },
+                    "h2": {
+                        "entity": "ped",
+                        "model": "gangster",
+                        "at": { "type": "tile", "tx": 60, "ty": 60 },
+                        "aiMode": "hostile"
+                    },
+                    "h3": {
+                        "entity": "ped",
+                        "model": "gangster",
+                        "at": { "type": "tile", "tx": 53, "ty": 62 },
+                        "aiMode": "hostile"
+                    }
+                },
+                "at": { "type": "landmark", "id": "payphone:harbor-yard" },
+                "radiusPx": 260,
+                "holdSec": 25,
+                "minHealthPct": 15,
+                "onStart": [{ "type": "pager", "text": "THE LOSING CREW IS COMING FOR WHOEVER DROVE. HOLD THE YARD." }],
+                "next": "lose_heat"
+            },
+            "lose_heat": {
+                "type": "lose_wanted",
+                "objective": "LOSE THE HEAT",
+                "marker": "kill",
+                "timerSec": 150,
+                "onStart": [{ "type": "add_wanted", "amount": 1.5, "source": "scripted" }],
+                "next": null
+            }
+        }
+    },
+    "dialogues": {
+        "intro": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "kowalski",
+                    "mood": "neutral",
+                    "lines": [
+                        "FOUR BOSSES, FOUR LIES, ONE DEAD TRUCE. YOU'VE SEEN THE LOG, THE PAGER, THE TAPE AND THE SLIP.",
+                        "BISHOP'S ON HIS WAY. WE WANT AN ANSWER THAT ISN'T OUR OWN."
+                    ],
+                    "choices": [
+                        {
+                            "id": "go",
+                            "label": "I'LL BE THERE",
+                            "hint": "HARBOR YARD · SIT-DOWN",
+                            "effects": [],
+                            "next": "go"
+                        },
+                        { "id": "ask", "label": "AND IF I WON'T?", "hint": "ASK", "effects": [], "next": "ask" }
+                    ]
+                },
+                "ask": {
+                    "speaker": "kowalski",
+                    "mood": "neutral",
+                    "lines": ["THEN SOMEONE ELSE ANSWERS FOR YOU."],
+                    "next": "go"
+                },
+                "go": {
+                    "speaker": "kowalski",
+                    "mood": "neutral",
+                    "lines": ["BE AT THE YARD PAYPHONE. WALK, DON'T RUN."],
+                    "completes": true
+                }
+            }
+        },
+        "retry": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "kowalski",
+                    "mood": "neutral",
+                    "lines": ["BISHOP'S STILL WAITING AT THE YARD."],
+                    "completes": true
+                }
+            }
+        },
+        "verdict": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "bishop",
+                    "mood": "neutral",
+                    "lines": [
+                        "FOUR OF OURS WENT ONTO THAT QUAY AND ONE DIDN'T COME OFF. SOMEBODY SOLD US.",
+                        "SAY WHERE THE PAPER POINTS."
+                    ],
+                    "choices": [
+                        {
+                            "id": "harbor",
+                            "label": "THE LOG POINTS AT HARBOR",
+                            "hint": "KOWALSKI PAYS",
+                            "effects": [
+                                { "type": "set_flag", "key": "act1.fall_guy", "value": 1 },
+                                { "type": "set_flag", "key": "betrayed.harbor", "value": 1 },
+                                { "type": "add_respect", "npcId": "kowalski", "amount": -15 }
+                            ],
+                            "next": "done"
+                        },
+                        {
+                            "id": "parkside",
+                            "label": "THE PAGER POINTS AT PARKSIDE",
+                            "hint": "BISHOP PAYS",
+                            "effects": [
+                                { "type": "set_flag", "key": "act1.fall_guy", "value": 2 },
+                                { "type": "set_flag", "key": "betrayed.parkside", "value": 1 },
+                                { "type": "add_respect", "npcId": "bishop", "amount": -15 }
+                            ],
+                            "next": "done"
+                        },
+                        {
+                            "id": "nick",
+                            "label": "THE SLIP POINTS AT NICK",
+                            "hint": "DOWNTOWN PAYS",
+                            "effects": [
+                                { "type": "set_flag", "key": "act1.fall_guy", "value": 3 },
+                                { "type": "add_respect", "npcId": "nick", "amount": -15 }
+                            ],
+                            "next": "done"
+                        }
+                    ]
+                },
+                "done": {
+                    "speaker": "kowalski",
+                    "mood": "neutral",
+                    "lines": ["THEN IT'S DONE. DON'T BE HERE WHEN THE LIGHTS COME ON."],
+                    "completes": true
+                }
+            }
+        }
+    }
+}

@@ -25,7 +25,7 @@ export const pier4Step = (t = tile) => ({
         { atSec: 12.5, target: 'player', zoom: 'auto', ease: 'out' }
     ],
     beats: [
-        { atSec: 0.4, type: 'caption', speaker: 'cousin-ricky', mood: 'panicked', text: 'GO, GO!', durationSec: 3 },
+        { atSec: 0.4, type: 'caption', speaker: 'sal', mood: 'angry', text: 'GO, GO!', durationSec: 3 },
         { atSec: 1.0, type: 'drive', handle: 'van1', path: [t(55, 73)], speedPx: 240, then: 'stop' },
         { atSec: 3.0, type: 'gunfire', from: 'gun1', at: 'getaway', durationSec: 2.5 },
         { atSec: 5.5, type: 'explode', at: 'van2', radiusPx: 120, wreck: true },
@@ -41,7 +41,7 @@ export const pier4Step = (t = tile) => ({
             accelSec: 2.5,
             then: 'cruise'
         },
-        { atSec: 10.5, type: 'caption', speaker: 'cousin-ricky', mood: 'angry', text: 'FLOOR IT!' }
+        { atSec: 10.5, type: 'caption', speaker: 'sal', mood: 'angry', text: 'FLOOR IT!' }
     ],
     handoff: {
         player: 'getaway',
@@ -64,9 +64,9 @@ export function pier4Mission(patch, t = tile, mutate) {
         id: 'fx.pier4',
         title: 'PIER 4',
         status: 'live',
-        giverId: 'cousin-ricky',
+        giverId: 'sal',
         unlockConditions: { type: 'all', of: [] },
-        startTrigger: { type: 'npc', npcId: 'cousin-ricky', at: { type: 'landmark', id: 'hub:pier-4' } },
+        startTrigger: { type: 'payphone', at: { type: 'landmark', id: 'payphone:pier4' } },
         rewards: { cash: 100 },
         steps: {
             entry: 'opener',

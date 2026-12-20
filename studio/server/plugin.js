@@ -10,7 +10,8 @@ export function missionStudioApi({ root }) {
         name: 'mission-studio-api',
         apply: 'serve',
         configureServer(server) {
-            const dataDir = join(root, 'src', 'data');
+            // STUDIO_DATA_DIR points the Studio at another campaign (the Playwright suite uses a throwaway copy of the fixture)
+            const dataDir = process.env.STUDIO_DATA_DIR || join(root, 'src', 'data');
             // The Studio's Vite root is studio/, so game modules are addressed by absolute path.
             const load = (file) => server.ssrLoadModule(join(root, file));
             const api = createApi({

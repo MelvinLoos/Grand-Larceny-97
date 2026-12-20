@@ -1,0 +1,266 @@
+{
+    "schemaVersion": 1,
+    "id": "act1.fifth-cut",
+    "title": "THE FIFTH CUT",
+    "act": 1,
+    "status": "live",
+    "giverId": "candy",
+    "unlockConditions": { "type": "all", "of": [] },
+    "startTrigger": { "type": "payphone", "at": { "type": "landmark", "id": "payphone:central-park-north" } },
+    "briefing": "intro",
+    "retryIntro": "retry",
+    "rewards": { "cash": 2500, "score": 2500, "effects": [] },
+    "steps": {
+        "entry": "coupe",
+        "nodes": {
+            "coupe": {
+                "type": "steal_vehicle",
+                "objective": "TAKE CANDY'S CLEAN COUPE FROM OVERLOOK COURTS",
+                "marker": "goto",
+                "target": "coupe",
+                "spawn": {
+                    "coupe": {
+                        "entity": "vehicle",
+                        "model": "blitz",
+                        "at": { "type": "landmark", "id": "hub:overlook-courts" },
+                        "color": "#2a2d36"
+                    }
+                },
+                "onStart": [{ "type": "banner", "title": "NEW JOB: THE FIFTH CUT", "sub": "CLEAN COUPE · PIER 4" }],
+                "next": "staging"
+            },
+            "staging": {
+                "type": "deliver_vehicle",
+                "objective": "BRING THE COUPE TO PIER 4. KEEP IT CLEAN.",
+                "marker": "goto",
+                "target": "coupe",
+                "at": { "type": "landmark", "id": "hub:pier-4" },
+                "radiusPx": 360,
+                "timerSec": 360,
+                "maxWanted": 1,
+                "failIf": { "targetDestroyed": true },
+                "onStart": [
+                    {
+                        "type": "bark",
+                        "speaker": "candy",
+                        "mood": "smirk",
+                        "text": "PIER 4. THE BOX IS ALREADY ON THE QUAY."
+                    }
+                ],
+                "next": "ambush"
+            },
+            "ambush": {
+                "type": "cutscene",
+                "objective": "PIER 4 - NIGHT ZERO",
+                "spawn": {
+                    "box": {
+                        "entity": "vehicle",
+                        "model": "armored_van",
+                        "at": { "type": "tile", "tx": 62, "ty": 83 },
+                        "angle": 1.57,
+                        "aiMode": "parked"
+                    },
+                    "getaway": {
+                        "entity": "vehicle",
+                        "model": "blitz",
+                        "at": { "type": "tile", "tx": 64, "ty": 86 },
+                        "angle": 1.57,
+                        "color": "#2a2d36"
+                    },
+                    "raid1": {
+                        "entity": "vehicle",
+                        "model": "hellcrab",
+                        "at": { "type": "tile", "tx": 66, "ty": 81 },
+                        "angle": 3.14,
+                        "aiMode": "parked"
+                    },
+                    "raid2": {
+                        "entity": "vehicle",
+                        "model": "van",
+                        "at": { "type": "tile", "tx": 67, "ty": 86 },
+                        "angle": 3.14,
+                        "aiMode": "parked"
+                    },
+                    "gun1": {
+                        "entity": "ped",
+                        "model": "gangster",
+                        "at": { "type": "tile", "tx": 65, "ty": 80 },
+                        "aiMode": "stationary"
+                    },
+                    "gun2": {
+                        "entity": "ped",
+                        "model": "gangster",
+                        "at": { "type": "tile", "tx": 67, "ty": 84 },
+                        "aiMode": "stationary"
+                    }
+                },
+                "durationSec": 17,
+                "suppress": { "trafficRadiusPx": 900, "center": { "type": "landmark", "id": "hub:pier-4" } },
+                "camera": [
+                    { "atSec": 0, "target": { "type": "landmark", "id": "hub:pier-4" }, "zoom": 0.7 },
+                    { "atSec": 7.4, "target": "getaway", "zoom": 1.05, "ease": "inOut" },
+                    { "atSec": 15, "target": "player", "zoom": "auto", "ease": "out" }
+                ],
+                "beats": [
+                    {
+                        "atSec": 0.4,
+                        "type": "caption",
+                        "speaker": "gavin",
+                        "mood": "smirk",
+                        "text": "TWO POINT FOUR MILLION. TRUCE MONEY. WHO'S COUNTING?",
+                        "durationSec": 3
+                    },
+                    {
+                        "atSec": 3.4,
+                        "type": "caption",
+                        "speaker": "sal",
+                        "mood": "smirk",
+                        "text": "CRACK IT. WE'RE ALL SQUARE ON THIS.",
+                        "durationSec": 2.4
+                    },
+                    {
+                        "atSec": 5.2,
+                        "type": "caption",
+                        "speaker": "candy",
+                        "mood": "angry",
+                        "text": "THOSE LIGHTS AREN'T OURS.",
+                        "durationSec": 1.8
+                    },
+                    { "atSec": 6, "type": "gunfire", "from": "gun1", "at": "box", "durationSec": 2.4, "rateHz": 8 },
+                    { "atSec": 6.9, "type": "explode", "at": "box", "radiusPx": 150, "wreck": true },
+                    {
+                        "atSec": 7,
+                        "type": "caption",
+                        "speaker": "nick",
+                        "mood": "angry",
+                        "text": "GO! GO! GO!",
+                        "durationSec": 2
+                    },
+                    { "atSec": 7.4, "type": "seat_player", "handle": "getaway" },
+                    {
+                        "atSec": 7.8,
+                        "type": "drive",
+                        "handle": "getaway",
+                        "path": [
+                            { "type": "tile", "tx": 64, "ty": 88 },
+                            { "type": "tile", "tx": 64, "ty": 89 },
+                            { "type": "tile", "tx": 56, "ty": 89 },
+                            { "type": "tile", "tx": 54, "ty": 88 },
+                            { "type": "tile", "tx": 54, "ty": 74 }
+                        ],
+                        "speedPx": 430,
+                        "fromSpeedPx": 0,
+                        "accelSec": 1.8,
+                        "then": "cruise"
+                    }
+                ],
+                "handoff": {
+                    "player": "getaway",
+                    "rolling": true,
+                    "effects": [
+                        { "type": "lift_bridge", "bridge": "bridge:70", "holdSec": 12 },
+                        { "type": "set_wanted", "stars": 2 },
+                        { "type": "add_apb", "model": "blitz", "durationHours": 6 }
+                    ],
+                    "retry": { "tailSec": 3 }
+                },
+                "next": "escape"
+            },
+            "escape": {
+                "type": "go_to",
+                "objective": "CROSS THE BRIDGE BEFORE IT CLOSES ON YOU!",
+                "marker": "goto",
+                "at": { "type": "tile", "tx": 44, "ty": 70 },
+                "radiusPx": 240,
+                "timerSec": 60,
+                "onStart": [{ "type": "pager", "text": "THE BRIDGE BELLS ARE RINGING. GET WEST OF THE RIVER." }],
+                "next": "lose_heat"
+            },
+            "lose_heat": {
+                "type": "lose_wanted",
+                "objective": "LOSE THE HEAT",
+                "marker": "kill",
+                "timerSec": 150,
+                "next": "scrub"
+            },
+            "scrub": {
+                "type": "destroy_vehicle",
+                "objective": "TORCH THE HOT COUPE (OPTIONAL)",
+                "marker": "kill",
+                "target": "getaway",
+                "timerSec": 70,
+                "optional": true,
+                "onStart": [{ "type": "pager", "text": "CANDY: BURN THE COUPE OR THE PLATES COME BACK TO ME." }],
+                "next": null,
+                "onFail": "dirty"
+            },
+            "dirty": {
+                "type": "lose_wanted",
+                "objective": "THE COUPE IS STILL HOT",
+                "marker": "kill",
+                "onStart": [
+                    { "type": "add_apb", "model": "blitz", "durationHours": 24 },
+                    { "type": "pager", "text": "NBPD KEEPS THE COUPE ON FILE. IT WILL BE LOOKING FOR IT." }
+                ],
+                "next": null
+            }
+        }
+    },
+    "dialogues": {
+        "intro": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "candy",
+                    "mood": "smirk",
+                    "lines": [
+                        "TWO A.M. AT PIER 4. A BOX WORTH MORE THAN THE BLOCK.",
+                        "FOUR OF US CRACK IT. WE NEED A FIFTH PAIR OF HANDS ON THE WHEEL. CLEAN CAR, A FACE NOBODY KNOWS."
+                    ],
+                    "choices": [
+                        {
+                            "id": "in",
+                            "label": "I'M YOUR WHEEL",
+                            "hint": "PIER 4 · KEEP IT CLEAN",
+                            "effects": [{ "type": "mission_param", "key": "heat", "value": 0.5 }],
+                            "next": "go"
+                        },
+                        { "id": "cut", "label": "WHAT'S MY CUT?", "hint": "ASK", "effects": [], "next": "cut" },
+                        { "id": "wary", "label": "SOUNDS LIKE A SET-UP", "hint": "ASK", "effects": [], "next": "wary" }
+                    ]
+                },
+                "wary": {
+                    "speaker": "candy",
+                    "mood": "smirk",
+                    "lines": ["FOUR OF US AND A DRIVER. WHO SETS UP THE DRIVER?"],
+                    "next": "go"
+                },
+                "cut": {
+                    "speaker": "candy",
+                    "mood": "smirk",
+                    "lines": ["A FIFTH OF A FIFTH. DON'T WORRY ABOUT THE MATH."],
+                    "next": "go"
+                },
+                "go": {
+                    "speaker": "candy",
+                    "mood": "neutral",
+                    "lines": ["BLACK COUPE AT OVERLOOK COURTS. CLEAN PLATES. DON'T SCRATCH IT."],
+                    "completes": true
+                }
+            }
+        },
+        "retry": {
+            "mode": "modal",
+            "entry": "open",
+            "nodes": {
+                "open": {
+                    "speaker": "candy",
+                    "mood": "angry",
+                    "lines": ["THE COUPE IS STILL AT OVERLOOK. QUIT STALLING."],
+                    "completes": true
+                }
+            }
+        }
+    }
+}

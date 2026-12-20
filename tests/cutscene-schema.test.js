@@ -6,10 +6,12 @@ import { buildCampaign } from '../src/sim/missions/load.js';
 import factions from '../src/data/factions.json';
 import npcs from '../src/data/npcs.json';
 import realFlags from '../src/data/flags.json';
+import { portraitKeys } from '../studio/server/node-deps.js';
 import { FLAG_ADD, pier4Mission } from './fixtures/cutscene.js';
 
 const FLAGS = { ...realFlags, flags: { ...realFlags.flags, ...FLAG_ADD.flags } };
-const WORLD = { spotIds: SPOT_IDS, portraitKeys: {}, handlerIds: [], mapSize: MAP_SIZE };
+// the real portrait art on disk, so the shipped NPCs (which all have a portrait key) validate
+const WORLD = { spotIds: SPOT_IDS, portraitKeys: await portraitKeys(), handlerIds: [], mapSize: MAP_SIZE };
 const raw = (patch) => ({ npcs, flags: FLAGS, factions, missions: { 'fx.pier4': pier4Mission(patch) } });
 const issues = (patch, world = WORLD) => validateCampaign(raw(patch), world);
 const codes = (patch, world) => issues(patch, world).map((i) => `${i.severity}:${i.code}`);

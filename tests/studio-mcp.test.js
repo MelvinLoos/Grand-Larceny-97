@@ -8,8 +8,9 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NODE_H, NODE_W } from '../studio/shared/layout.js';
 import { createMcpServer } from '../studio/mcp/server.js';
+import { FIXTURE_DIR } from './helpers/campaign-fixture.js';
 
-// The MCP server runs against a throwaway copy of src/data and docs/storyline.md, driven through a real MCP client over
+// The MCP server runs against a throwaway copy of the frozen placeholder campaign (tests/fixtures/campaign), never src/data, driven through a real MCP client over
 // an in-memory transport. One test spawns the actual stdio entry as a child process.
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const sha1 = (t) => `"${createHash('sha1').update(t).digest('hex')}"`;
@@ -21,8 +22,8 @@ beforeEach(async () => {
     const tmp = await mkdtemp(join(tmpdir(), 'gl97-mcp-'));
     dir = join(tmp, 'data');
     docs = join(tmp, 'storyline.md');
-    await cp(join(ROOT, 'src', 'data'), dir, { recursive: true });
-    await cp(join(ROOT, 'docs', 'storyline.md'), docs);
+    await cp(FIXTURE_DIR, dir, { recursive: true, filter: (p) => !p.endsWith('storyline.md') });
+    await cp(join(FIXTURE_DIR, 'storyline.md'), docs);
     const { server } = createMcpServer({ dataDir: dir, docsFile: docs });
     const [ct, st] = InMemoryTransport.createLinkedPair();
     await server.connect(st);
@@ -625,7 +626,7 @@ describe('studio mcp: the stdio entry', () => {
             expect(r.structuredContent.totals.missions).toBe(3);
             const w = await child.callTool({ name: 'upsert_mission', arguments: { mission: NEW() } });
             expect(w.structuredContent.created).toBe(true);
-            expect(await readdir(join(dir, 'missions'))).toContain('act2.test_job.json'); // wrote to the temp dir, not src/data
+            expect(await readdir(join(dir, 'missions'))).toContain('act2.test_job.json'); // wrote to the temp dir, not the fixture
         } finally {
             await child.close();
         }

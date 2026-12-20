@@ -5,18 +5,20 @@ import { buildCampaign, stepOrder } from '../src/sim/missions/load.js';
 import { SPOT_IDS } from '../src/sim/missions/spots.js';
 import { evalStep } from '../src/sim/missions/stages.js';
 import { validateCampaign } from '../src/sim/missions/validate.js';
-import factions from '../src/data/factions.json';
-import flags from '../src/data/flags.json';
-import npcs from '../src/data/npcs.json';
+import { fixtureMissions, mockFixtureCampaign, readFixture } from './helpers/campaign-fixture.js';
 import { boot } from './harness.js';
 
-const missionFiles = import.meta.glob('../src/data/missions/*.json', { eager: true, import: 'default' });
+// the frozen placeholder campaign (tests/fixtures/campaign), never src/data
+mockFixtureCampaign();
+const factions = readFixture('factions.json');
+const flags = readFixture('flags.json');
+const npcs = readFixture('npcs.json');
 const real = () =>
     structuredClone({
         npcs,
         flags,
         factions,
-        missions: Object.fromEntries(Object.values(missionFiles).map((m) => [m.id, m]))
+        missions: fixtureMissions()
     });
 const WORLD = {
     spotIds: SPOT_IDS,
